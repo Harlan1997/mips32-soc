@@ -3,11 +3,98 @@
 Plan date: 2026-09-20
 
 Status:
-- Historical blocking bounded terminal differential (`4074659`, 2026-10-25): `PASS` (`70,056,146` compared records)
-- Historical nonblocking bounded terminal differential (`ff76b15`, 2026-11-17): `PASS` (`66,914,265` compared records, `41` classified RTL alignment records)
-- Current `HEAD` (`502dfb3`) `start_kernel` focus differential (2026-11-21): `PASS` (`17` records, 3-way QEMU / blocking / nonblocking)
-- Current `HEAD` (`502dfb3`) full blocking & nonblocking Linux differentials: `PENDING RE-VERIFICATION` (subsequent MDU/FPU fixes landed after `ff76b15`)
+- Current `HEAD` (`4cade80`) nonblocking full Linux terminal differential (2026-11-21): `PASS` (`66,895,442` compared records, `42` classified RTL alignment records, `LINUX_DIFFERENTIAL_MANIFEST_PASS`)
+- Current `HEAD` (`4cade80`) blocking full Linux terminal differential (2026-11-22): `PASS` (`65,203,337` compared records, `41` classified RTL alignment records, `LINUX_DIFFERENTIAL_MANIFEST_PASS`, `QEMU_TERMINAL_DRAIN_RECORDS=43`)
+- Current `HEAD` (`502dfb3`/`4cade80`) `start_kernel` focus differential (2026-11-21): `PASS` (`17` records, 3-way QEMU / blocking / nonblocking)
+- Current `HEAD` (`502dfb3`) full differential closure criteria audit (2026-11-21): `AUDIT_GAPS_OPEN` (P0/P1 gate, validator, stream-accounting, and manifest gaps documented below remain open for hardening)
 - Current `HEAD` (`502dfb3`) random ISA ISG (`SEEDS=1..15`, `INSN_COUNT=250`): `PASS` (`15/15` non-FPU `6,287` records; `15/15` FPU `6,651` records; `fpu_single` `sdxc1` `mem_wdata_hi` open)
+- Historical reference closures: blocking (`4074659`, 2026-10-25, `70,056,146` records) and nonblocking (`ff76b15`, 2026-11-17, `66,914,265` records)
+
+### 2026-11-21 Full differential closure criteria audit
+
+A line-by-line review of the documented closure rules (`AGENTS.md`, this plan,
+`docs/signoff_criteria.md`, `docs/vplan.md`) against the active gate scripts and
+validators (`Makefile`, `tb/isa_ref/run_qemu_linux_full_closure_gate.sh`,
+`tb/linux_boot/run_rtl_linux_progress_gate.sh`, `tb/isa_ref/trace_compare.py`,
+`tb/isa_ref/qemu_system_state_to_jsonl_stream.py`,
+`scripts/validate_linux_differential.py`,
+`scripts/validate_qemu_linux_terminal.py`, and `scripts/qemu/mips32_soc_ref.c`)
+established that full differential closure is a **bounded full-stream retire
+differential** on the declared seeded generic Linux workload (`~66.9M-70.1M`
+instructions, not the strategic `docs/vplan.md` `>10^9` cosim target or
+unrestricted Linux), and identified the following gaps that must be closed:
+
+1. **P0 — `Makefile` entrypoint aliasing and missing arguments**:
+   - `make qemu-system-linux-full-closure-gate` (and `FULL_QEMU_CLOSURE=1` in
+     `tb/isa_ref/run_qemu_linux_differential_gate.sh`) invokes
+     `tb/isa_ref/run_qemu_linux_terminal_closure_gate.sh` (`QEMU_SUMMARY_ONLY=1`,
+     `SKIP_COMPARE=1`), which is a **QEMU-only** run with no RTL execution or
+     retire comparison.
+   - `make qemu-system-linux-full-differential-gate` invokes the real live-FIFO
+     gate (`tb/isa_ref/run_qemu_linux_full_closure_gate.sh`), but omits required
+     `RTL_SIM_SEED` (causing immediate exit `2` unless set externally) and
+     `LINUX_VCS_EXTRA_ARGS`.
+   - `make qemu-system-linux-bounded-retire-differential-gate` referenced in
+     this plan is absent from `Makefile`.
+2. **P0 — Missing 12-marker order & fatal-log checks, plus validator order conflict**:
+   - `run_qemu_linux_full_closure_gate.sh` verifies only `MIPS32_SOC_LINUX_TERMINAL`
+     count (`== 1`) and `BOOT_SUCCESS` (`>= 1`); it does not run the 12-marker
+     workload check or the `Kernel panic|Oops:|BUG:|MIPS32_SOC_LINUX_*_FAILURE`
+     scan on `rtl/sim/uart.transcript` and `qemu/qemu_stdout.log`.
+   - `scripts/validate_qemu_linux_terminal.py` (`YIELD_SUCCESS` before
+     `EXEC_SUCCESS`) and `tb/linux_boot/run_rtl_linux_generic_userspace_gate.sh`
+     (`EXEC_SUCCESS` before `YIELD_SUCCESS`) enforce opposite strict orderings
+     across the concurrent `fork`/`execve`/`sched_yield` window in
+     `tb/linux_boot/init.S`.
+3. **P0 — RTL nonzero-exit / timeout masking**:
+   - `tb/linux_boot/run_rtl_linux_progress_gate.sh` converts any nonzero
+     simulator status (`status -ne 0`, including host timeout `124` or simulator
+     fatal exit) into `status=0` (`marker_recovered=1`) when
+     `LINUX_REQUIRE_USERSPACE=1` and the terminal marker was already emitted,
+     violating `AGENTS.md` ("no watchdog or EOF condition"). The full closure
+     gate never asserts `marker_recovered=0` or `LINUX_TERMINAL_STOP_COMPLETE`.
+4. **P1 — Producer-vs-consumer accounting & silent stream/schedule resyncs**:
+   - `run_qemu_linux_full_closure_gate.sh` sets `rtl_records` from comparator
+     `rtl_consumed` and logs `rtl_produced` (`RETIRE_TRACE_CAPTURE_FINAL`)
+     without asserting `rtl_produced == rtl_consumed`.
+   - `tb/isa_ref/qemu_system_state_to_jsonl_stream.py` (`StateWindow.align_current`
+     and `EventWindow.__next__`) can silently drop up to 8 mismatched state or
+     event records per step without recording resync counts in
+     `qemu_stream_status.json`, and the gate does not audit
+     `qemu_stream_status.json` or cross-check `qemu_capture_status.txt`
+     (`record + QEMU_TERMINAL_DRAIN_RECORDS`).
+   - `scripts/qemu/mips32_soc_ref.c` fast-forwards `cpu_cycle_retire_seq` on
+     `sample.retire_seq > cpu_cycle_retire_seq + 1` for arbitrary lag
+     (`SOC_REF_CP0_COUNT_SCHEDULE_SEQ_RESYNC`), which the gate never bounds.
+5. **P1 — Unaudited schedule reuse & two-pass RTL overwrite**:
+   - `REUSE_LINUX_IMAGE` defaults to `1`, and `REUSE_*_SCHEDULE` overrides check
+     only non-emptiness and `start_pc`, without verifying manifest commit,
+     `RTL_SIM_SEED`, defines, or image hashes (recording reuse provenance only
+     for `irq_schedule_source`).
+   - Fresh schedule capture (Pass 1) and live-FIFO comparison (Pass 2) share
+     `RUN_DIR="${RUN_DIR}/rtl"`, overwriting Pass 1 logs without verifying Pass 1
+     vs. Pass 2 schedule identity.
+6. **P1 — Manifest schema gaps & guest configuration drift**:
+   - `scripts/validate_linux_differential.py` validates only legacy
+     bounded-prefix keys, ignores full-closure record/schedule/define fields,
+     forces `RTL_WATCHDOG_CYCLES` into `retire_bound`, and does not verify the 7
+     required nonblocking defines in `AGENTS.md`.
+   - Guest RAM and bootargs differ across closure gates (`64M` + DTB bootargs in
+     terminal closure, `128M` + custom `-append` in full closure, `32M` +
+     duplicated `0x04000000`/`0x40000000` `earlycon` in focus differential).
+7. **P2 — Comparator alignment bounds & architectural field exclusions**:
+   - `validate_alignment_summary()` imposes no upper bound on allowed alignment
+     reasons (for example, `rtl:first_pc_prefix` is not pinned to the 23
+     Boot-ROM instructions).
+   - `validate_rtl_sync_exception_state()` checks `ExcCode`, `BD`, and `EPC`
+     but not `BadVAddr` on synchronous address/TLB faults; async interrupt
+     boundaries strip `next_pc`/`except`/`except_code`/`bd` without a direct
+     `EPC`/`BD` check in `trace_compare.py`.
+   - Store byte enables (`mem_be`) are excluded on `SB`/`SH`/`SWL`/`SWR`, so
+     byte-lane corruption is caught only if later read back.
+   - Streaming full closure disables FPU (`+RETIRE_TRACE_COMPACT_FPR=1`, `-cpu 24Kc`)
+     and `stream_compare()` lacks `fpu_state_matches_window()`, leaving Linux+FPU
+     full-stream differential open alongside `sdxc1` `mem_wdata_hi`.
 
 ### 2026-11-20 UART/VIC transaction differential recheck
 
@@ -149,7 +236,7 @@ project status is:
 | Generic RTL Linux declared userspace workload | `CLOSED` | The current-source seeded terminal gate reaches `/init` and all declared userspace markers in order with a clean simulator terminal stop. Unrestricted Linux and full RTL/QEMU differential remain separate open contracts. |
 | BadVAddr fault/replay | `BOUNDED_PASS` | Current-source integration and unit gates prove PC/instruction/address/code/store/ASID identity, one older-exception/younger-fault squash, and token clearing at reset, interrupt flush, ERET, and context restore. Arbitrary replay pressure and Linux VM ownership remain open. |
 | QEMU/RTL focus comparison | `BOUNDED_PASS` | Fresh current-source `rtl-linux-focus-differential-gate` compares all 17 `start_kernel` retire records (`0x88cec768..0x88cec7a8`, all 32 GPRs, writeback, exception, EPC, BD, BadVAddr) with exact match across QEMU, blocking RTL, and nonblocking RTL (`/data/disk/tmp/mips32-soc/focus-diff-phase1-20261121/linux_boot/focus_differential/`). |
-| Bounded full retire differential | `BOUNDED_PASS` | Current-source nonblocking generic Linux run compares the complete declared retire stream through the terminal marker with strict streaming state comparison. Unrestricted Linux and broader ISA/OS contracts remain separate. |
+| Bounded full retire differential | `PENDING_REVERIFICATION` | Historical blocking (`4074659`) and nonblocking (`ff76b15`) runs passed on prior commits, but current `HEAD` (`502dfb3`) requires fresh blocking and nonblocking re-verification after closing the 2026-11-21 closure-criteria audit gaps. Unrestricted Linux and broader ISA/OS contracts remain separate. |
 | UART/VIC equivalence | `BOUNDED_PASS` | Fresh strict current-source comparison checks all three UART APB accesses and all six VIC state transitions in `qemu-system-uart-vic-transaction-differential-gate`. Other UART modes, physical timing, and unrestricted peripheral equivalence remain open. |
 | Minimal RTL userspace profile | `BOUNDED_PASS` | Only the existing opt-in minimal image and its declared marker contract are covered. |
 
@@ -166,22 +253,29 @@ not represented by the base commit, retained artifacts that identify only
 Known defects and residual gaps in the current implementation and gate are:
 
 1. The current owner token and squash clear are implemented and pass the
-   directed older-syscall/younger-load case; reset, interrupt-coincident,
-   ERET/context-restore, and broader back-to-back owner coverage remain.
-2. The focus runner reuses old logs and a precompiled nonblocking simulator by
-   default, and rebuilds its plugin only when the shared object is absent.
-3. The comparator accepts unequal trace lengths and checkpoint mode compares
-   only a subset of the selected GPRs.
-4. The QEMU plugin reads vCPU registers from its exit callback, where no current
-   vCPU is guaranteed; QEMU can assert in `plugins/api.c`.
-5. The owner gate now pairs faults with PC, instruction, address, and exception
-   code, but the Linux focus validator still needs the complete ownership fields
-   and current-source replay comparison required for full closure.
-6. The RTL focus monitor bypasses WB data based on architectural-valid and
-   register-write intent rather than actual commit, so an excepting or squashed
-   write can be reported as retired state.
-7. The WB-branch-to-EX-delay-slot and WB-branch-to-ID-delay-slot recovery terms
-   are not covered by the current directed regression.
+   directed older-syscall/younger-load case; arbitrary replay pressure and
+   multi-process Linux VM ownership remain beyond the bounded unit/integration
+   gates.
+2. `Makefile` target wiring conflates QEMU-only terminal summary closure
+   (`make qemu-system-linux-full-closure-gate`) with the real live-FIFO RTL/QEMU
+   differential (`make qemu-system-linux-full-differential-gate`), omits
+   `RTL_SIM_SEED` and `LINUX_VCS_EXTRA_ARGS` on the latter, and lacks
+   `make qemu-system-linux-bounded-retire-differential-gate`.
+3. `run_qemu_linux_full_closure_gate.sh` defaults `REUSE_LINUX_IMAGE=1`, accepts
+   `REUSE_*_SCHEDULE` files without manifest identity verification, overwrites
+   Pass 1 (`rtl/`) logs during Pass 2, omits the 12-marker + fatal-log check,
+   and does not assert `rtl_produced == rtl_consumed`, `marker_recovered == 0`,
+   `LINUX_TERMINAL_STOP_COMPLETE`, zero silent event/state drops in
+   `qemu_stream_status.json`, bounded `CP0 Count` sequence resync lag, or
+   bounded `first_pc_prefix` count.
+4. `scripts/validate_qemu_linux_terminal.py` and
+   `tb/linux_boot/run_rtl_linux_generic_userspace_gate.sh` disagree on the
+   ordering of `YIELD_SUCCESS` versus `EXEC_SUCCESS`, and closure gates drift in
+   `QEMU_MEMORY` (`32M`/`64M`/`128M`) and kernel command-line overrides.
+5. `scripts/validate_linux_differential.py` validates only legacy bounded-prefix
+   manifest fields rather than the full-closure record/schedule/define contract,
+   and `trace_compare.py` leaves synchronous-exception `BadVAddr`, store
+   `mem_be`, and streaming FPU state outside direct per-record comparison.
 
 All new build and simulation artifacts must be rooted under
 `/data/disk/tmp/mips32-soc` to avoid pressure on `/`.
@@ -465,11 +559,37 @@ The compared state includes, where architecturally observable:
 - interrupt acceptance/source ordering;
 - TLB operations and translation outcomes at the agreed abstraction boundary.
 
-Any field intentionally excluded needs a written rationale and a checker test
-showing the exclusion cannot hide sequence truncation or misalignment. The
-report must state the exact record count and terminal marker. This remains a
+Any field intentionally excluded (such as store `mem_be`, uncached/narrow raw
+bus `mem_rdata`, or disabled FPU state in integer profiles) needs a written
+rationale and a checker test showing the exclusion cannot hide sequence
+truncation or misalignment. In addition, the full terminal closure gate must
+enforce:
+
+- Clear `Makefile` separation between QEMU-only terminal summary runs and full
+  RTL/QEMU live-FIFO differential runs, with explicit blocking and nonblocking
+  targets and manifest verification of the 7 nonblocking defines required by
+  `AGENTS.md`.
+- Unified 12-marker presence/order validation (permitting scheduler-determined
+  relative ordering of `{YIELD_SUCCESS, EXEC_SUCCESS}` across `fork`/`execve`)
+  and zero fatal diagnostics (`Kernel panic`, `Oops:`, `BUG:`, `*_FAILURE`) on
+  both RTL UART and QEMU stdout/UART streams.
+- Clean termination on both sides: QEMU `terminal_marker=flushed` with
+  `child_status=0`, and RTL `LINUX_TERMINAL_STOP_COMPLETE` with simulator exit
+  `0` and `marker_recovered=0` (no masked timeout or crash).
+- Exact producer-to-consumer accounting (`rtl_produced == rtl_consumed`,
+  `qemu_produced == qemu_consumed`, `qemu_stream_status.json` `emitted == written`
+  with zero silent event/state drops), bounded `CP0 Count` sequence-resync lag,
+  and explicit upper bounds on producer-specific alignment counts (including
+  `rtl:first_pc_prefix == 23` for the Boot ROM handoff).
+- Separate Pass 1 (`rtl_preflight/`) and Pass 2 (`rtl/`) run directories when
+  capturing schedules fresh, manifest-locked `REUSE_ARTIFACTS=1` checks for any
+  reused image or schedule, aligned guest RAM/DTB `bootargs`, and schema
+  validation of all full-closure manifest fields.
+
+The report must state the exact record count and terminal marker. This remains a
 `BOUNDED_PASS`; only an explicitly defined longer-running campaign can expand
-the bound.
+the bound (including the strategic `>10^9`-instruction Phase F cosim goal in
+`docs/vplan.md`).
 
 ## 4. Required regression matrix
 
@@ -499,7 +619,7 @@ make rtl-linux-root-cause-checkpoint-gate
 make rtl-linux-generic-init-gate
 make rtl-linux-generic-userspace-gate
 make qemu-system-uart-vic-transaction-differential-gate
-make qemu-system-linux-bounded-retire-differential-gate
+make qemu-system-linux-full-differential-gate
 ```
 
 VCS commands must load the module environment first and preserve the configured
@@ -510,25 +630,35 @@ license setting. Resource-heavy output belongs under `/data/disk/tmp/mips32-soc`
 The remediation is complete only when all of the following are true:
 
 - Unsupported closure statements are downgraded and no report broadens a
-  bounded result.
-- Current-source fresh builds are the default and content-addressed reuse tests
-  pass.
+  bounded result (and QEMU-only terminal runs are never labeled as RTL/QEMU
+  differential closure).
+- Current-source fresh builds and schedule captures are the default, Pass 1 and
+  Pass 2 RTL directories are isolated, and content-addressed manifest reuse
+  checks cover images and all 7 replay/timer artifacts.
 - BadVAddr is consumed only by its owning fault, including the older-exception
-  and younger-fault negative case.
+  and younger-fault negative case, and synchronous-exception fault-address
+  exclusions (if any) are explicitly documented or checked at redirect.
 - Both new WB-to-EX and WB-to-ID delay-slot cases have direct functional
   coverage and precise EPC/BD/ERET checks.
-- QEMU exits or times out according to an explicit contract without plugin
-  assertions or masked failures.
-- RTL records represent actual commits and cannot include rolled-back writes.
+- QEMU and RTL both exit cleanly according to an explicit terminal-marker
+  contract (`child_status=0`, `LINUX_TERMINAL_STOP_COMPLETE`,
+  `marker_recovered=0`) without plugin assertions, watchdog recovery, or masked
+  failures.
+- RTL and QEMU producer counts match comparator consumed counts
+  (`rtl_produced == rtl_consumed`, `qemu_produced == qemu_consumed`), with zero
+  unreported stream-converter drops and bounded `CP0 Count` sequence resyncs.
 - Comparator adversarial tests all fail closed.
-- Generic RTL reaches `ttyS0`, `/init`, and the declared userspace markers in
-  separately reported gates.
+- Generic RTL and replayed QEMU both emit all 12 declared userspace markers
+  with consistent `{YIELD_SUCCESS, EXEC_SUCCESS}` ordering rules and zero fatal
+  diagnostics, in addition to the standalone init/userspace gates.
 - UART/VIC transaction equivalence passes independently.
-- Blocking and nonblocking bounded retire streams compare strictly through the
-  predeclared terminal marker with equal compared records (allowing the 41
-  classified boot-prefix and synchronous-exception alignment records).
-- All reports, logs, coverage, manifests, and residual risks are retained under
-  one run root.
+- Default blocking and opt-in nonblocking (with all 7 `AGENTS.md` defines
+  verified) full retire streams independently compare strictly from current
+  `HEAD` through the predeclared terminal marker, with all 5 replay schedules
+  consumed (`consumed == total`) and bounded producer-specific alignment counts
+  (`rtl:first_pc_prefix == 23` plus validated exception/async-IRQ boundaries).
+- Full-closure manifests validate record counts, schedule consumption, guest
+  RAM/cmdline alignment, and simulator defines under one run root.
 
 ## 6. Residual risks after closure
 

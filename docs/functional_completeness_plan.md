@@ -1,5 +1,70 @@
 # SoC 功能完整性计划
 
+### 2026-11-22 Current-HEAD (`4cade80`) blocking and nonblocking Linux full closures
+
+Both blocking and nonblocking full Linux terminal differential closures have
+been re-verified cleanly on `HEAD` `4cade80` (including the subsequent MDU
+exception-gating and FPU pipeline/FCSR fixes from `3b93a8e` and `502dfb3`) using
+the relocated `0x88800000` current-source kernel
+(`/data/disk/tmp/mips32-soc/current-source-full-20261114/kernel-build/kernel/vmlinux`)
+and seeded RTL image (`/data/disk/tmp/mips32-soc/head-4a2759b-image-20261121`):
+
+- **Nonblocking** (`/data/disk/tmp/mips32-soc/full-qemu-nb-head-4cade80-20261121/`):
+  `PASS` with `66,895,442` strictly compared records (`RTL=66,895,484`,
+  `QEMU=66,895,442`, `aligned RTL/QEMU=42/0`: `first_pc_prefix:23` +
+  `rtl_sync_exception_redirect:19`, `0` mismatches), all schedules consumed
+  (`1439` IRQs, `1407` Cause.TI, `12601` Count, `126` Random, `8361934` cycle
+  samples, `16700` UART APB), and `LINUX_DIFFERENTIAL_MANIFEST_PASS`
+  (`sha256=dc8651f65d011329b31f1f58a71f1320f5f8cef92338958e8c31cc666357c57f`).
+- **Blocking** (`/data/disk/tmp/mips32-soc/full-qemu-blk-head-4cade80-drain43-20261122/`):
+  `PASS` with `65,203,337` strictly compared records (`RTL=65,203,378`,
+  `QEMU=65,203,337`, `aligned RTL/QEMU=41/0`: `first_pc_prefix:23` +
+  `rtl_sync_exception_redirect:18`, `0` mismatches, `QEMU_TERMINAL_DRAIN_RECORDS=43`),
+  all schedules consumed (`976` IRQs, `944` Cause.TI, `9649` Count, `128`
+  Random, `8150421` cycle samples, `16700` UART APB), and
+  `LINUX_DIFFERENTIAL_MANIFEST_PASS`
+  (`sha256=31302ba09585378ac706936b16d7c71da4801d510d469e7b97acce793be6498a`).
+
+This closes both the blocking and nonblocking declared generic Linux terminal
+workloads on `4cade80`; the closure-criteria audit hardening items below,
+unrestricted Linux, SMP, full ISA/privileged/FPU/MMU/OS semantics, and physical
+product signoff remain separate scope.
+
+### 2026-11-21 Full differential closure criteria audit
+
+Audited the full RTL/QEMU Linux differential closure criteria across
+`AGENTS.md`, `docs/rtl_linux_differential_remediation_plan.md`, `Makefile`,
+`tb/isa_ref/run_qemu_linux_full_closure_gate.sh`,
+`tb/linux_boot/run_rtl_linux_progress_gate.sh`, `tb/isa_ref/trace_compare.py`,
+`tb/isa_ref/qemu_system_state_to_jsonl_stream.py`,
+`scripts/validate_linux_differential.py`, and
+`scripts/validate_qemu_linux_terminal.py`. Both default blocking (`4074659`)
+and opt-in nonblocking (`ff76b15`) full Linux differentials remain
+`PENDING RE-VERIFICATION` on current `HEAD` (`502dfb3`), and full closure must
+not be re-claimed until the following gate/validator gaps recorded in
+`docs/rtl_linux_differential_remediation_plan.md` are resolved:
+
+1. **Makefile target separation**: `make qemu-system-linux-full-closure-gate`
+   invokes QEMU-only summary closure (`SKIP_COMPARE=1`), while
+   `make qemu-system-linux-full-differential-gate` omits required
+   `RTL_SIM_SEED` and `LINUX_VCS_EXTRA_ARGS`.
+2. **Guest marker & clean-exit enforcement**: the full differential gate must
+   validate all 12 guest workload markers (reconciling the `YIELD_SUCCESS` vs.
+   `EXEC_SUCCESS` ordering mismatch between the QEMU and RTL validators) and
+   zero fatal diagnostics on both producers, and must forbid
+   `run_rtl_linux_progress_gate.sh`'s nonzero-status `marker_recovered=1`
+   masking by requiring `LINUX_TERMINAL_STOP_COMPLETE`.
+3. **Stream/schedule accounting & manifest hardening**: assert
+   `rtl_produced == rtl_consumed`, audit `qemu_stream_status.json` against
+   silent event/state drops, bound `CP0 Count` sequence-resync `max_lag` and
+   `rtl:first_pc_prefix == 23`, isolate Pass 1/Pass 2 RTL directories, lock
+   `REUSE_*` schedules to manifest hashes, align `QEMU_MEMORY`/bootargs, and
+   validate full-closure record/schedule/nonblocking-define fields in
+   `validate_linux_differential.py`.
+4. **Comparator scope boundaries**: document or close synchronous-exception
+   `BadVAddr` redirect checking, store `mem_be` lane exclusions, and streaming
+   FPU state comparison (`fpu_state_matches_window` and `sdxc1` `mem_wdata_hi`).
+
 ### 2026-11-18 C=2 uncached instruction-fetch and redirect-drain closure
 
 The instruction cache now treats MIPS C=2 instruction references as uncached
