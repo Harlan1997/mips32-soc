@@ -57,6 +57,27 @@ module tb_mips_regfile_srs;
         raddr1 = 0; shadow_raddr = 0;
         #1 check(rdata1, 32'd0, "current r0");
         check(shadow_rdata, 32'd0, "shadow r0");
+        // Cover $zero writes (we && waddr==0, shadow_we && shadow_waddr==0), non-matching shadow_wset & context save/restore
+        @(negedge clk); waddr = 5'd0; wdata = 32'hDEAD_BEEF; we = 1;
+        shadow_wset = 4'd2; shadow_waddr = 5'd0; shadow_wdata = 32'hCAFE_BABE; shadow_we = 1;
+        @(negedge clk); we = 0; shadow_wset = 4'd1; shadow_waddr = 5'd5; shadow_we = 1;
+        @(negedge clk); shadow_we = 0; raddr1 = 0; raddr2 = 0; shadow_raddr = 5'd5;
+        #1 check(rdata1, 32'd0, "r0 write ignored");
+        check(rdata2, 32'd0, "r2 zero read");
+        @(negedge clk); ctx_save_req = 1; @(posedge clk); @(negedge clk); ctx_save_req = 0;
+        ctx_restore_data = {32{32'hA5A5_5A5A}}; ctx_restore_req = 1; @(posedge clk); @(negedge clk); ctx_restore_req = 0;
+        // Cover shadow write wset != active_prev_set & same raddr (C70) and $0/normal writes (C108/B110).
+        @(negedge clk);
+        shadow_we = 1'b1; shadow_wset = 4'd5; shadow_waddr = 5'd7; shadow_raddr = 5'd7; shadow_wdata = 32'h5A5A_A5A5; we = 1'b0;
+        @(posedge clk);
+        @(negedge clk);
+        shadow_we = 1'b0; we = 1'b1; waddr = 5'd0; wdata = 32'hFFFF_FFFF;
+        @(posedge clk);
+        @(negedge clk);
+        shadow_we = 1'b1; shadow_waddr = 5'd0; we = 1'b1; waddr = 5'd6; wdata = 32'h3333_CCCC;
+        @(posedge clk);
+        @(negedge clk);
+        shadow_we = 1'b0; we = 1'b0;
         if (failures == 0)
             $display("REGRESSION_TEST_SUCCESS mips_regfile_srs");
         else

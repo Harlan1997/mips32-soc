@@ -192,6 +192,86 @@ module tb_l2_wt;
             end
         end
 
+        // Case 5: Partial-byte write hit (L455 s_wstrb[3:0]=0), write miss tag mismatch (L453),
+        // AXI backpressure stalls across L2 FSM states, and multi-beat SLVERR on beat 0 (L414 [1 0])
+        begin : c5
+            reg [31:0] tmp;
+            integer sc;
+            // 5a. Cached partial-byte writes on already-resident 0x0000_C240 & 0x0000_C244
+            @(posedge clk); s_awid<=1; s_awaddr<=32'h0000_C240; s_awlen<=8'd0; s_awsize<=3'b010; s_awburst<=2'b01; s_awvalid<=1;
+            @(posedge clk); while(!s_awready) @(posedge clk); s_awvalid<=0;
+            repeat(2) @(posedge clk); // ST_W_ACCEPT with s_wvalid=0
+            m_wready<=0;
+            s_wdata<=32'h1122_3344; s_wstrb<=4'b0111; s_wlast<=1'b1; s_wvalid<=1'b1;
+            @(posedge clk); while(!s_wready) @(posedge clk); s_wvalid<=0; s_wstrb<=4'hF;
+            repeat(2) @(posedge clk); // ST_W_SEND with m_wready=0
+            m_wready<=1;
+            // Hold s_bready=0 across ST_W_B_WAIT -> ST_W_RESP
+            repeat(4) @(posedge clk);
+            s_bready<=1; @(posedge clk); while(!s_bvalid) @(posedge clk); s_bready<=0;
+
+            @(posedge clk); s_awid<=1; s_awaddr<=32'h0000_C244; s_awlen<=8'd0; s_awsize<=3'b010; s_awburst<=2'b01; s_awvalid<=1;
+            @(posedge clk); while(!s_awready) @(posedge clk); s_awvalid<=0;
+            s_wdata<=32'h5566_7788; s_wstrb<=4'b1110; s_wlast<=1'b1; s_wvalid<=1'b1;
+            @(posedge clk); while(!s_wready) @(posedge clk); s_wvalid<=0; s_wstrb<=4'hF;
+            s_bready<=1; @(posedge clk); while(!s_bvalid) @(posedge clk); s_bready<=0;
+
+            // 5b. Write miss tag mismatch where valid_ram is set for same index (0x0001_C240 vs 0x0000_C240)
+            @(posedge clk); s_awid<=1; s_awaddr<=32'h0001_C240; s_awlen<=8'd0; s_awsize<=3'b010; s_awburst<=2'b01; s_awvalid<=1;
+            @(posedge clk); while(!s_awready) @(posedge clk); s_awvalid<=0;
+            s_wdata<=32'h99AA_BBCC; s_wstrb<=4'b0000; s_wlast<=1'b1; s_wvalid<=1'b1;
+            @(posedge clk); while(!s_wready) @(posedge clk); s_wvalid<=0; s_wstrb<=4'hF;
+            s_bready<=1; @(posedge clk); while(!s_bvalid) @(posedge clk); s_bready<=0;
+
+            // 5c. Read miss with m_arready=0 stall, SLVERR on beat 0 then OKAY on beats 1..7 (L414 [1 0]), and s_rready=0 stall
+            m_arready<=0;
+            @(posedge clk); s_arid<=3; s_araddr<=32'h0001_E000; s_arlen<=8'd0; s_arsize<=3'b010; s_arburst<=2'b01; s_arvalid<=1;
+            @(posedge clk); while(!s_arready) @(posedge clk); s_arvalid<=0;
+            repeat(3) @(posedge clk); m_arready<=1;
+            // Wait until backing model accepts downstream AR
+            sc=0; while(!ar_act && sc<50) begin @(posedge clk); sc=sc+1; end
+            // Inject SLVERR on beat 0 only, then OKAY on remaining beats of refill
+            if (ar_act) begin
+                m_rresp <= 2'b10;
+                @(posedge clk);
+                m_rresp <= 2'b00;
+            end
+            sc=0; while(!s_rvalid && sc<60) begin @(posedge clk); sc=sc+1; end
+            repeat(2) @(posedge clk); // ST_R_ERR_RESP wait with s_rready=0
+            s_rready<=1;
+            while(!s_rvalid) @(posedge clk);
+            tmp = s_rdata;
+            @(posedge clk); s_rready<=0;
+
+            // Campaign 5 additions: cached read -> cached hit zero/partial s_wstrb writes + downstream wready backpressure.
+            @(negedge clk);
+            s_arid <= 4'h2; s_araddr <= 32'h0000_0200; s_arlen <= 8'd0; s_arvalid <= 1'b1; s_rready <= 1'b0;
+            @(posedge clk);
+            while (!s_arready) @(posedge clk);
+            @(negedge clk); s_arvalid <= 1'b0;
+            sc = 0; while (!s_rvalid && sc < 60) begin @(posedge clk); sc = sc + 1; end
+            @(negedge clk); s_rready <= 1'b1; @(posedge clk);
+            @(negedge clk); s_rready <= 1'b0;
+
+            // Write hit with s_wstrb=4'b0000 (hits C[455] all 0's) and s_wstrb=4'b0101, holding m_wready=0 briefly
+            @(negedge clk);
+            s_awid <= 4'h3; s_awaddr <= 32'h0000_0200; s_awlen <= 8'd1; s_awvalid <= 1'b1;
+            s_wvalid <= 1'b1; s_wdata <= 32'hDEAD_BEEF; s_wstrb <= 4'b0000; s_wlast <= 1'b0;
+            m_wready <= 1'b0; s_bready <= 1'b0;
+            @(posedge clk);
+            while (!s_awready) @(posedge clk);
+            @(negedge clk); s_awvalid <= 1'b0;
+            repeat(2) @(posedge clk);
+            @(negedge clk); m_wready <= 1'b1;
+            while (!s_wready) @(posedge clk);
+            @(posedge clk);
+            @(negedge clk); s_wdata <= 32'hA5A5_5A5A; s_wstrb <= 4'b0101; s_wlast <= 1'b1;
+            @(posedge clk);
+            @(negedge clk); s_wvalid <= 1'b0; s_wlast <= 1'b0; s_wstrb <= 4'hF;
+            sc = 0; while (!s_bvalid && sc < 60) begin @(posedge clk); sc = sc + 1; end
+            @(negedge clk); s_bready <= 1'b1; @(posedge clk); @(negedge clk); s_bready <= 1'b0;
+        end
+
         if (errs==0) $display("WT_TEST_SUCCESS"); else $display("WT_TEST_FAIL errs=%0d", errs);
         $finish;
     end

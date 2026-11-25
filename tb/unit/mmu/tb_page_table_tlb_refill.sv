@@ -354,6 +354,44 @@ module tb_page_table_tlb_refill;
     end
     @(negedge clk); tlb_wr_ready_ad = 1'b0;
 
+    // 2.7: Full-width bit-pattern toggle sweep across ptbr, miss_va, miss_asid, leaf_pte, entrylo0/1, pte_update
+    begin : tgl_sweep
+      reg [31:0] p_ptbr [0:5];
+      reg [31:0] p_va   [0:5];
+      reg [31:0] p_l1   [0:5];
+      reg [31:0] p_l2   [0:5];
+      reg [7:0]  p_asid [0:5];
+      reg [1:0]  p_acc  [0:5];
+      reg        p_usr  [0:5];
+      integer idx;
+      p_ptbr[0]=32'h0000_0000; p_va[0]=32'h0000_0000; p_l1[0]=32'h0000_1003; p_l2[0]=32'h0000_000F; p_asid[0]=8'h00; p_acc[0]=2'd0; p_usr[0]=1'b0;
+      p_ptbr[1]=32'hFFFF_F000; p_va[1]=32'hFFFF_FFFF; p_l1[1]=32'hFFFF_E003; p_l2[1]=32'hFFFF_F00F; p_asid[1]=8'hFF; p_acc[1]=2'd1; p_usr[1]=1'b1;
+      p_ptbr[2]=32'hFFFF_F000; p_va[2]=32'hFFFF_EFFF; p_l1[2]=32'hFFFF_E003; p_l2[2]=32'hFFFF_F00F; p_asid[2]=8'hFF; p_acc[2]=2'd2; p_usr[2]=1'b0;
+      p_ptbr[3]=32'hAAAA_A000; p_va[3]=32'hAAAA_5555; p_l1[3]=32'hAAAA_9003; p_l2[3]=32'hAAAA_A00F; p_asid[3]=8'hAA; p_acc[3]=2'd2; p_usr[3]=1'b1;
+      p_ptbr[4]=32'hAAAA_A000; p_va[4]=32'hAAAA_4555; p_l1[4]=32'hAAAA_9003; p_l2[4]=32'hAAAA_A00F; p_asid[4]=8'hAA; p_acc[4]=2'd1; p_usr[4]=1'b0;
+      p_ptbr[5]=32'h5555_5000; p_va[5]=32'h5555_AAAA; p_l1[5]=32'h5555_6003; p_l2[5]=32'h5555_500F; p_asid[5]=8'h55; p_acc[5]=2'd0; p_usr[5]=1'b1;
+      for (idx = 0; idx < 6; idx = idx + 1) begin
+        mem_ad[{p_ptbr[idx][13:12], p_va[idx][31:22]}] = p_l1[idx];
+        mem_ad[{p_l1[idx][13:12],   p_va[idx][21:12]}] = p_l2[idx];
+        ptbr_ad = p_ptbr[idx];
+        miss_va_ad = p_va[idx];
+        miss_asid_ad = p_asid[idx];
+        miss_access_ad = p_acc[idx];
+        miss_user_ad = p_usr[idx];
+        pte_update_ready_ad = 1'b1;
+        pte_update_error_ad = 1'b0;
+        tlb_wr_ready_ad = 1'b0;
+        run_walk_ad;
+        @(negedge clk); tlb_wr_ready_ad = 1'b1; repeat(2) @(posedge clk); @(negedge clk); tlb_wr_ready_ad = 1'b0; @(posedge clk);
+      end
+      // Reset back to baseline and exercise miss_access=3 / mem_error=1 once cleanly
+      ptbr_ad = 32'h0000_1000; miss_va_ad = 32'h0000_0123; miss_asid_ad = 8'h00;
+      miss_access_ad = 2'd3; mem_error_ad = 1'b1;
+      run_walk_ad;
+      mem_error_ad = 1'b0;
+      repeat(2) @(posedge clk);
+    end
+
     // =======================================================================
     // Final signoff display
     // =======================================================================

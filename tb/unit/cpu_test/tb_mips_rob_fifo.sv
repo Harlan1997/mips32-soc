@@ -19,6 +19,35 @@ module tb_mips_rob_fifo;
     wire mem_alloc_valid = (mem_pc_plus_8 >= 32'd8);
     wire mem_ready_at_alloc = 1'b0;
 
+    // Second instance with DEPTH=1, READY_AT_ALLOC=1 to cover cutthrough_commit paths
+    reg d1_stall=0, d1_flush=0, d1_complete_valid=0, d1_mem_ready=0;
+    reg [31:0] d1_pc=0, d1_inst=0;
+    wire [31:0] d1_wb_pc, d1_wb_inst;
+    wire d1_wb_valid;
+    mips_rob_fifo #(.DEPTH(1), .TAG_W(1), .READY_AT_ALLOC(1'b1)) dut_d1 (
+        .clk(clk), .rst_n(rst_n), .stall(d1_stall), .flush(d1_flush),
+        .complete_valid(d1_complete_valid), .complete_tag(1'b0),
+        .complete_rdata(32'd0), .complete_error(1'b0),
+        .mem_alloc_valid(d1_pc >= 32'd8), .mem_ready_at_alloc(d1_mem_ready),
+        .mem_rdata_fmt(32'hCAFE_0001), .mem_ex_out(32'h0),
+        .mem_pc_plus_8(d1_pc), .mem_inst(d1_inst), .mem_val_rt(32'd0),
+        .mem_mem_read(1'b0), .mem_mem_write(1'b0), .mem_mem_op(3'b100),
+        .mem_waddr(5'd0), .mem_rd_addr(5'd0), .mem_cp0_raddr(5'd0),
+        .mem_cp0_sel(3'd0), .mem_reg_write(1'b0), .mem_cp0_we(1'b0),
+        .mem_is_eret(1'b0), .mem_tlb_op(3'd0), .mem_except_req(1'b0),
+        .mem_except_code(5'd0), .mem_except_is_data(1'b0),
+        .mem_except_is_tlb_refill(1'b0), .mem_bd(1'b0),
+        .mem_delay_slot_next_pc(32'd0), .mem_mem_to_reg(2'd0),
+        .wb_rdata_fmt(), .wb_ex_out(), .wb_pc_plus_8(d1_wb_pc),
+        .wb_inst(d1_wb_inst), .wb_val_rt(), .wb_mem_read(),
+        .wb_mem_write(), .wb_mem_op(), .wb_valid(d1_wb_valid),
+        .wb_waddr(), .wb_rd_addr(), .wb_cp0_raddr(), .wb_cp0_sel(),
+        .wb_reg_write(), .wb_cp0_we(), .wb_is_eret(), .wb_tlb_op(),
+        .wb_except_req(), .wb_except_code(), .wb_except_is_data(),
+        .wb_except_is_tlb_refill(), .wb_bd(), .wb_delay_slot_next_pc(),
+        .wb_mem_to_reg()
+    );
+
     always #5 clk=~clk;
     mips_rob_fifo #(.DEPTH(4), .READY_AT_ALLOC(1'b0)) dut (
         .clk(clk), .rst_n(rst_n), .stall(stall), .flush(flush),
@@ -74,6 +103,19 @@ module tb_mips_rob_fifo;
         #1; if (wb_valid || dut.count != 0) $fatal(1,"ROB flush did not cancel younger entry");
         alloc(32'h508,32'h55555555); @(negedge clk); rst_n=0; @(negedge clk); rst_n=1;
         #1; if (dut.count != 0 || wb_valid) $fatal(1,"ROB reset-in-flight did not clear state");
+
+        // Exercise DEPTH=1, READY_AT_ALLOC=1 cutthrough_commit path (un-stalled & stalled)
+        @(negedge clk); d1_pc = 32'h608; d1_inst = 32'h66666666; d1_mem_ready = 1'b1; d1_stall = 1'b0;
+        @(posedge clk); #1;
+        if (!d1_wb_valid || d1_wb_pc !== 32'h608) $fatal(1,"ROB d1 cutthrough_commit failed");
+        @(negedge clk); d1_stall = 1'b1; d1_pc = 32'h708; d1_inst = 32'h77777777;
+        @(posedge clk);
+        @(negedge clk); d1_stall = 1'b0; d1_pc = 32'd0; d1_mem_ready = 1'b0;
+        @(posedge clk);
+        @(negedge clk); d1_pc = 32'h808; d1_mem_ready = 1'b0;
+        @(posedge clk); @(negedge clk); d1_pc = 32'd0; d1_flush = 1'b1;
+        @(posedge clk); @(negedge clk); d1_flush = 1'b0;
+
         $display("REGRESSION_TEST_SUCCESS rob_fifo ordered_complete_flush");
         $finish;
     end

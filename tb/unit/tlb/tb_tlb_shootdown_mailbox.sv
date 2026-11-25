@@ -17,6 +17,20 @@ module tb_tlb_shootdown_mailbox;
   @(negedge clk);target_ack=0;req_asid=8'h5a;req_vpn=20'h54321;req_scope=0;req_valid=1;@(posedge clk);@(negedge clk);req_valid=0;
   @(posedge clk);#1;if(!invalidate_valid||!busy||done||invalidate_asid!==8'h5a)fail("post-stale-ack request");
   @(negedge clk);target_ack=1;@(posedge clk);#1;if(!done||busy)fail("post-stale-ack completion");
+  @(negedge clk);target_ack=0;target_present=1;
+  // Toggle all req_asid, req_vpn, req_scope bits and exercise countdown TIMEOUT_CYCLES expiry
+  req_asid=8'hFF;req_vpn=20'hFFFFF;req_scope=2'd3;req_valid=1;@(posedge clk);@(negedge clk);req_valid=0;
+  repeat(4)@(posedge clk);#1;if(!timeout||busy)fail("countdown timeout");
+  @(negedge clk);req_asid=8'hAA;req_vpn=20'hAAAAA;req_scope=2'd2;req_valid=1;@(posedge clk);@(negedge clk);req_valid=0;
+  @(posedge clk);@(negedge clk);target_ack=1;@(posedge clk);@(negedge clk);target_ack=0;
+  req_asid=8'h55;req_vpn=20'h55555;req_scope=2'd1;req_valid=1;@(posedge clk);@(negedge clk);req_valid=0;
+  @(posedge clk);@(negedge clk);target_ack=1;@(posedge clk);@(negedge clk);target_ack=0;
+  req_asid=8'h00;req_vpn=20'h00000;req_scope=2'd0;req_valid=1;@(posedge clk);@(negedge clk);req_valid=0;
+  @(posedge clk);@(negedge clk);target_ack=1;@(posedge clk);@(negedge clk);target_ack=0;
+  // Drop target_present while busy & target_ack=1 (hits C17 '0 1' & C18 '1 0')
+  @(negedge clk); target_present=1; req_valid=1; @(posedge clk);
+  @(negedge clk); req_valid=0; target_present=0; target_ack=1; @(posedge clk);
+  @(negedge clk); target_ack=0;
   $display("REGRESSION_TEST_SUCCESS tlb_shootdown_mailbox");$finish;
  end
 endmodule

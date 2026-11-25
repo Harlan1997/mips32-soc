@@ -29,6 +29,19 @@ module tb_qspi_flash_behavioral;
     integer errors = 0;
     integer guard;
 
+    reg psel_a = 1'b0, penable_a = 1'b0, pwrite_a = 1'b0, sg_a = 1'b0, err_ev_a = 1'b0;
+    reg [31:0] paddr_a = 0, pwdata_a = 0, err_val_a = 0; reg [3:0] pstrb_a = 0, qio_i_a = 0;
+    wire [31:0] prdata_a, qio_o_a, qio_oe_a; wire pready_a, pslverr_a, ssclk_a, scs_a, smosi_a, act_a, req_a, irq_a;
+    qspi_apb_integration #(.ENABLE_SHARED_ARB(1'b1), .ENABLE_QUAD_IO(1'b1)) dut_arb (
+        .clk(clk), .rst_n(rst_n), .controller_present(1'b1), .xip_timeout_sticky(1'b0),
+        .error_event(err_ev_a), .error_value(err_val_a),
+        .psel(psel_a), .penable(penable_a), .pwrite(pwrite_a), .paddr(paddr_a), .pstrb(pstrb_a), .pwdata(pwdata_a),
+        .prdata(prdata_a), .pready(pready_a), .pslverr(pslverr_a),
+        .spi_sclk(ssclk_a), .spi_cs_n(scs_a), .spi_mosi(smosi_a), .spi_miso(1'b0),
+        .qspi_io_i(qio_i_a), .qspi_io_o(qio_o_a[3:0]), .qspi_io_oe(qio_oe_a[3:0]),
+        .shared_grant(sg_a), .active(act_a), .request(req_a), .irq(irq_a)
+    );
+
     qspi_apb_integration dut (
         .clk(clk), .rst_n(rst_n), .controller_present(1'b1),
         .xip_timeout_sticky(1'b0), .psel(psel), .penable(penable),
@@ -192,6 +205,19 @@ module tb_qspi_flash_behavioral;
         apb_write(A_CMD_TRIG, 0);
         wait_done();
         drain_word(32'hFFFF_FFFF);
+
+        // Exercise dut_arb (ENABLE_SHARED_ARB=1, ENABLE_QUAD_IO=1): shared_grant wait/release, unmapped APB slot, error_event & quad io toggle
+        @(negedge clk); sg_a = 1'b0; qio_i_a = 4'hA; err_ev_a = 1'b1; err_val_a = 32'hFFFF_FFFF;
+        psel_a = 1'b1; penable_a = 1'b0; pwrite_a = 1'b1; paddr_a = 32'h0000_0000; pwdata_a = 32'hAAAA_5555; pstrb_a = 4'hF; @(negedge clk); penable_a = 1'b1; @(posedge clk);
+        @(negedge clk); paddr_a = 32'h0000_01a0; pwdata_a = 32'h5555_AAAA; err_val_a = 32'hAAAA_5555; @(posedge clk); // unmapped >= 0x1a0
+        @(negedge clk); pwrite_a = 1'b0; paddr_a = 32'h0000_01a4; @(posedge clk); // unmapped read
+        @(negedge clk); pwrite_a = 1'b1; paddr_a = 32'h0000_0120; pwdata_a = 32'd0; qio_i_a = 4'h5; @(posedge clk); #1;
+        if (pready_a !== 1'b0 || req_a !== 1'b1) errors = errors + 1; // stalled by shared_grant=0!
+        @(negedge clk); sg_a = 1'b1; err_val_a = 32'h5555_AAAA; @(posedge clk); @(negedge clk); err_ev_a = 1'b0; err_val_a = 32'h0;
+        // Read cmd_sel offset 0x100 with !pwrite (hits qspi_apb_integration C61: 1 1 0 1)
+        pwrite_a = 1'b0; paddr_a = 32'h0000_0100; psel_a = 1'b1; penable_a = 1'b0;
+        @(negedge clk); penable_a = 1'b1; @(posedge clk); #1;
+        @(negedge clk); psel_a = 1'b0; penable_a = 1'b0; qio_i_a = 4'h0; paddr_a = 32'h0; pwdata_a = 32'h0; @(posedge clk);
 
         if (errors != 0)
             fail("QSPI flash behavioral checks failed");

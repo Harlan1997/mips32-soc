@@ -189,8 +189,11 @@ set +e
     -report "${MERGED_COV_DIR}/raw_urgReport" \
     -log "${MERGED_COV_DIR}/urg_raw.log"
 
-# Refine exclusions directly from fresh VDBs
-python3 "${ROOT_DIR}/tb/coverage/refine_exclusions.py" "${MERGED_COV_DIR}/merged.vdb" "${PHASE3_ROOT}/cpu_cp0_gate/simv.vdb"
+# Refine exclusions into the run directory so signoff runs do not mutate
+# tracked repository files under tb/coverage/.
+python3 "${ROOT_DIR}/tb/coverage/refine_exclusions.py" \
+    --out-dir "${MERGED_COV_DIR}/refined_exclusions" \
+    "${MERGED_COV_DIR}/merged.vdb" "${PHASE3_ROOT}/cpu_cp0_gate/simv.vdb"
 
 # URG requires one strict exclusion file per metric when a merged VDB contains
 # multiple elaboration/configuration variants.  Generate these files directly

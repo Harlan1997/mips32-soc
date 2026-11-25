@@ -375,6 +375,34 @@ module tb_mips_fpu_rounding;
         end
     endtask
 
+    task automatic check_double_exact;
+        input [5:0] exact_op;
+        input [1:0] mode;
+        input [63:0] lhs;
+        input [63:0] rhs;
+        input [63:0] expected;
+        input [4:0] expected_flags;
+        input [127:0] name;
+        begin
+            op = exact_op;
+            a = 32'd0;
+            b = 32'd0;
+            c = 32'd0;
+            fmt_double = 1'b1;
+            rounding_mode = mode;
+            a_double = lhs;
+            b_double = rhs;
+            c_double = 64'd0;
+            #1;
+            if (result_double !== expected || exception_flags !== expected_flags) begin
+                $display("FPU_DOUBLE_EXACT_FAIL %0s got=%016h flags=%02h expected=%016h flags=%02h",
+                         name, result_double, exception_flags, expected,
+                         expected_flags);
+                failures = failures + 1;
+            end
+        end
+    endtask
+
     initial begin
         failures = 0;
         flush_subnormals = 1'b0;
@@ -529,10 +557,10 @@ module tb_mips_fpu_rounding;
                          32'h00000001, 32'hbf800000, 5'b00001,
                          "nmadd_tiny_zero");
         check_single_fma(OP_NMADD, 2'b10, 32'h3f800000, 32'h3f800000,
-                         32'h00000001, 32'hbf800000, 5'b00001,
+                         32'h00000001, 32'hbf800001, 5'b00001,
                          "nmadd_tiny_plus_inf");
         check_single_fma(OP_NMADD, 2'b11, 32'h3f800000, 32'h3f800000,
-                         32'h00000001, 32'hbf800001, 5'b00001,
+                         32'h00000001, 32'hbf800000, 5'b00001,
                          "nmadd_tiny_minus_inf");
         check_single_fma(OP_NMSUB, 2'b00, 32'h3f800000, 32'h3f800000,
                          32'h80000001, 32'hbf800000, 5'b00001,
@@ -541,14 +569,15 @@ module tb_mips_fpu_rounding;
                          32'h80000001, 32'hbf800000, 5'b00001,
                          "nmsub_tiny_zero");
         check_single_fma(OP_NMSUB, 2'b10, 32'h3f800000, 32'h3f800000,
-                         32'h80000001, 32'hbf800000, 5'b00001,
+                         32'h80000001, 32'hbf800001, 5'b00001,
                          "nmsub_tiny_plus_inf");
         check_single_fma(OP_NMSUB, 2'b11, 32'h3f800000, 32'h3f800000,
-                         32'h80000001, 32'hbf800001, 5'b00001,
+                         32'h80000001, 32'hbf800000, 5'b00001,
                          "nmsub_tiny_minus_inf");
 
-        // Fused finite products report Overflow|Inexact even when a directed
-        // mode returns the largest finite value instead of infinity.
+        // Unfused finite products report Overflow|Inexact even when a directed
+        // mode returns the largest finite value instead of infinity; NMADD
+        // negates after rounding per MIPS32 R2 (MAC2008=0).
         check_single_fma(OP_MADD, 2'b00, 32'h7f7fffff, 32'h40000000,
                          32'h00000000, 32'h7f800000, 5'b00101,
                          "madd_overflow_nearest");
@@ -568,10 +597,10 @@ module tb_mips_fpu_rounding;
                          32'h00000000, 32'hff7fffff, 5'b00101,
                          "nmadd_overflow_zero");
         check_single_fma(OP_NMADD, 2'b10, 32'h7f7fffff, 32'h40000000,
-                         32'h00000000, 32'hff7fffff, 5'b00101,
+                         32'h00000000, 32'hff800000, 5'b00101,
                          "nmadd_overflow_plus_inf");
         check_single_fma(OP_NMADD, 2'b11, 32'h7f7fffff, 32'h40000000,
-                         32'h00000000, 32'hff800000, 5'b00101,
+                         32'h00000000, 32'hff7fffff, 5'b00101,
                          "nmadd_overflow_minus_inf");
 
         // A double value just above the single midpoint must follow RM when
@@ -677,12 +706,17 @@ module tb_mips_fpu_rounding;
         check_double_fma(OP_MSUB, 2'b11, 64'h3ff0000000000000,
                          64'h3ff0000000000000, 64'h3c90000000000000,
                          64'h3fefffffffffffff, "msub_d_toward_minus_inf");
-        check_double_fma(OP_NMADD, 2'b11, 64'h3ff0000000000000,
+        check_double_fma(OP_NMADD, 2'b10, 64'h3ff0000000000000,
                          64'h3ff0000000000000, 64'h3ca0000000000000,
-                         64'hbff0000000000001, "nmadd_d_toward_minus_inf");
-        check_double_fma(OP_NMSUB, 2'b10, 64'h3ff0000000000000,
+                         64'hbff0000000000001, "nmadd_d_toward_plus_inf");
+        check_double_fma(OP_NMSUB, 2'b11, 64'h3ff0000000000000,
                          64'h3ff0000000000000, 64'h3c90000000000000,
-                         64'hbfefffffffffffff, "nmsub_d_toward_plus_inf");
+                         64'hbfefffffffffffff, "nmsub_d_toward_minus_inf");
+        // MIPS32 R2 (24Kf, MAC2008=0) unfused intermediate product rounding:
+        // inexact product rounds toward zero before adding negative addend.
+        check_double_fma(OP_MADD, 2'b01, 64'hc040000040000000,
+                         64'hc148000041200000, 64'hbf8000003f800000,
+                         64'h41980000a1180103, "madd_d_unfused_rz");
         check_double_fma_special(OP_MADD,
                                  64'h0000000000000000,
                                  64'h7ff0000000000000,
@@ -713,9 +747,24 @@ module tb_mips_fpu_rounding;
                                  64'h7ff8000000000001,
                                  64'h7ff7ffffffffffff,
                                  5'b10000, "madd_d_c_nan_invalid");
+        check_double_exact(OP_ADD, 2'b00, 64'h8000000000000000,
+                           64'h8000000000000000, 64'h8000000000000000,
+                           5'b00000, "add_d_neg0_rn");
+        check_double_exact(OP_SUB, 2'b00, 64'h8000000000000000,
+                           64'h0000000000000000, 64'h8000000000000000,
+                           5'b00000, "sub_d_neg0_rn");
+        check_double_exact(OP_ADD, 2'b00, 64'h8000000000000000,
+                           64'h0000000000000000, 64'h0000000000000000,
+                           5'b00000, "add_d_pm0_rn");
+        check_double_exact(OP_ADD, 2'b11, 64'h8000000000000000,
+                           64'h0000000000000000, 64'h8000000000000000,
+                           5'b00000, "add_d_pm0_rd");
+        check_double_exact(OP_SUB, 2'b00, 64'h8000000000000000,
+                           64'h8000000000000000, 64'h0000000000000000,
+                           5'b00000, "sub_d_mm0_rn");
 
         if (failures == 0)
-            $display("REGRESSION_TEST_SUCCESS mips_fpu_rounding arithmetic=28 single_fma=24 cvt_s_d=8 double_add_sub=6 double_mul=4 double_div_sqrt=8 double_fma=4 double_fma_special=5");
+            $display("REGRESSION_TEST_SUCCESS mips_fpu_rounding arithmetic=28 single_fma=24 cvt_s_d=8 double_add_sub=6 double_add_sub_zero=5 double_mul=4 double_div_sqrt=8 double_fma=5 double_fma_special=5");
         else
             $display("REGRESSION_TEST_FAIL mips_fpu_rounding failures=%0d", failures);
         $finish;

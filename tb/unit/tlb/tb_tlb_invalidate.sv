@@ -88,6 +88,65 @@ module tb_tlb_invalidate;
     release dut.u_micro_tlb.asid_d[0];
     release dut.u_micro_tlb.mask_d[0];
     release dut.u_micro_tlb.global_d[0];
+
+    // Cover (micro_i_hit=1, lookup0_hit_r=0) and (micro_d_hit=1, lookup1_hit_r=0) mux conditions cleanly
+    force dut.u_micro_tlb.valid_i[0] = 1'b1;
+    force dut.u_micro_tlb.vpn_i[0]   = 19'h3bbbb;
+    force dut.u_micro_tlb.asid_i[0]  = 8'h11;
+    force dut.u_micro_tlb.mask_i[0]  = 16'h0000;
+    force dut.u_micro_tlb.global_i[0]= 1'b0;
+    force dut.u_micro_tlb.valid_d[0] = 1'b1;
+    force dut.u_micro_tlb.vpn_d[0]   = 19'h3bbbb;
+    force dut.u_micro_tlb.asid_d[0]  = 8'h11;
+    force dut.u_micro_tlb.mask_d[0]  = 16'h0000;
+    force dut.u_micro_tlb.global_d[0]= 1'b0;
+    lookup_va = {19'h3bbbb, 13'h0}; lookup_asid = 8'h11; #1;
+    // Also exercise micro_i_multi / micro_d_multi = 1 while lookup0/1_multi_hit_r = 0
+    force dut.u_micro_tlb.valid_i[1] = 1'b1;
+    force dut.u_micro_tlb.vpn_i[1]   = 19'h3bbbb;
+    force dut.u_micro_tlb.asid_i[1]  = 8'h11;
+    force dut.u_micro_tlb.mask_i[1]  = 16'h0000;
+    force dut.u_micro_tlb.global_i[1]= 1'b0;
+    force dut.u_micro_tlb.valid_d[1] = 1'b1;
+    force dut.u_micro_tlb.vpn_d[1]   = 19'h3bbbb;
+    force dut.u_micro_tlb.asid_d[1]  = 8'h11;
+    force dut.u_micro_tlb.mask_d[1]  = 16'h0000;
+    force dut.u_micro_tlb.global_d[1]= 1'b0;
+    #1;
+    release dut.u_micro_tlb.valid_i[0]; release dut.u_micro_tlb.vpn_i[0];
+    release dut.u_micro_tlb.asid_i[0];  release dut.u_micro_tlb.mask_i[0]; release dut.u_micro_tlb.global_i[0];
+    release dut.u_micro_tlb.valid_d[0]; release dut.u_micro_tlb.vpn_d[0];
+    release dut.u_micro_tlb.asid_d[0];  release dut.u_micro_tlb.mask_d[0]; release dut.u_micro_tlb.global_d[0];
+    release dut.u_micro_tlb.valid_i[1]; release dut.u_micro_tlb.vpn_i[1];
+    release dut.u_micro_tlb.asid_i[1];  release dut.u_micro_tlb.mask_i[1]; release dut.u_micro_tlb.global_i[1];
+    release dut.u_micro_tlb.valid_d[1]; release dut.u_micro_tlb.vpn_d[1];
+    release dut.u_micro_tlb.asid_d[1];  release dut.u_micro_tlb.mask_d[1]; release dut.u_micro_tlb.global_d[1];
+
+    // Full 64-entry TLB probe & lookup (tlb_g=0/1 x asid match/mismatch, plus invalid valid=0 with vpn2 match) matrix
+    begin : tlb_64_cond_sweep
+      integer idx;
+      for (idx = 0; idx < 64; idx = idx + 1) begin
+        write_entry(idx[5:0], 19'h10000 + idx[18:0], 8'h22, 1'b0);
+      end
+      for (idx = 0; idx < 64; idx = idx + 1) begin
+        lookup_va = {19'h10000 + idx[18:0], 13'h0};
+        lookup_asid = 8'h33; #1; // tlb_g=0, asid mismatch
+        lookup_asid = 8'h22; #1; // tlb_g=0, asid match
+      end
+      invalidate(1, 0, 8'h22); // clear tlb_valid[0..63] while retaining tlb_vpn2[0..63]
+      for (idx = 0; idx < 64; idx = idx + 1) begin
+        lookup_va = {19'h10000 + idx[18:0], 13'h0};
+        lookup_asid = 8'h22; #1; // tlb_valid=0, vpn2 match
+      end
+      for (idx = 0; idx < 64; idx = idx + 1) begin
+        write_entry(idx[5:0], 19'h10000 + idx[18:0], 8'h22, 1'b1);
+      end
+      for (idx = 0; idx < 64; idx = idx + 1) begin
+        lookup_va = {19'h10000 + idx[18:0], 13'h0};
+        lookup_asid = 8'h33; #1; // tlb_g=1, asid mismatch
+      end
+    end
+
     $display("REGRESSION_TEST_SUCCESS tlb_invalidate"); $finish;
   end
 endmodule

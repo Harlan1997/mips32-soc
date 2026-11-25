@@ -181,6 +181,17 @@ module tb_mips_rob;
 
         @(negedge clk);
         mem_except_req = 1'b0; mem_except_is_data = 1'b0; mem_except_is_tlb_refill = 1'b0; mem_bd = 1'b0;
+        mem_pc_plus_8 = 32'd4;
+        @(posedge clk);
+
+        // Explicitly exercise mips_rob L300 ('0 1': <8 while != wb_pc_plus_8; '1 0': >=8 while == wb_pc_plus_8).
+        @(negedge clk);
+        stall = 1'b0; flush = 1'b0; mem_pc_plus_8 = 32'h8008;
+        @(posedge clk);
+        @(posedge clk);
+        @(negedge clk);
+        mem_pc_plus_8 = 32'd4;
+        @(posedge clk);
 
         if (errs == 0) $display("REGRESSION_TEST_SUCCESS rob");
         else           $display("REGRESSION_TEST_FAIL errs=%0d", errs);

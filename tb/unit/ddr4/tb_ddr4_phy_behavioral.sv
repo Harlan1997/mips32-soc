@@ -135,6 +135,16 @@ module tb_ddr4_phy_behavioral;
 
         write_word(32'h0000_0010, 32'hCAFE_4401);
         read_word(32'h0000_0010, 32'hCAFE_4401);
+        // Full 32-bit cmd_wdata/rd_data/cmd_addr toggle sweep within 64-word memory + out-of-bounds readback
+        write_word(32'h0000_00F0, 32'hFFFF_FFFF); read_word(32'h0000_00F0, 32'hFFFF_FFFF);
+        write_word(32'h0000_00A8, 32'hAAAA_5555); read_word(32'h0000_00A8, 32'hAAAA_5555);
+        write_word(32'h0000_0054, 32'h5555_AAAA); read_word(32'h0000_0054, 32'h5555_AAAA);
+        write_word(32'h0000_0000, 32'h0000_0000); read_word(32'h0000_0000, 32'h0000_0000);
+        // Toggle upper cmd_addr bits [31:8] (expects rd_error)
+        @(negedge clk); cmd_valid=1; cmd=4'h1; cmd_addr=32'hFFFF_FF00; @(posedge clk); @(negedge clk); cmd_valid=0; rd_ready=1; repeat(3) @(posedge clk); rd_ready=0;
+        @(negedge clk); cmd_valid=1; cmd=4'h1; cmd_addr=32'hAAAA_5500; @(posedge clk); @(negedge clk); cmd_valid=0; rd_ready=1; repeat(3) @(posedge clk); rd_ready=0;
+        @(negedge clk); cmd_valid=1; cmd=4'h1; cmd_addr=32'h5555_AA00; @(posedge clk); @(negedge clk); cmd_valid=0; rd_ready=1; repeat(3) @(posedge clk); rd_ready=0;
+        @(negedge clk); cmd_valid=1; cmd=4'h1; cmd_addr=32'h0000_0000; @(posedge clk); @(negedge clk); cmd_valid=0; rd_ready=1; repeat(3) @(posedge clk); rd_ready=0;
 
         @(negedge clk);
         refresh_req = 1'b1;
@@ -198,6 +208,43 @@ module tb_ddr4_phy_behavioral;
         init_start = 1'b0;
         repeat (5) @(posedge clk);
         check(fatal_error && error_code == 16'h0001, "init failure is classified");
+
+        // Coverage additions: CMD_REFRESH, mid-state resets, inject_fatal in ST_RESET & ST_REFRESH
+        rst_n = 1'b0; @(posedge clk); rst_n = 1'b1; inject_init_fail = 1'b0;
+        @(negedge clk); inject_fatal = 1'b1; @(posedge clk); @(negedge clk); inject_fatal = 1'b0; // ST_RESET -> ST_FATAL
+        rst_n = 1'b0; @(posedge clk); rst_n = 1'b1;
+        @(negedge clk); init_start = 1'b1; @(posedge clk); @(negedge clk); init_start = 1'b0; // ST_INIT
+        @(posedge clk); rst_n = 1'b0; @(posedge clk); rst_n = 1'b1; // ST_INIT -> ST_RESET
+        @(negedge clk); init_start = 1'b1; @(posedge clk); @(negedge clk); init_start = 1'b0;
+        repeat(4) @(posedge clk); rst_n = 1'b0; @(posedge clk); rst_n = 1'b1; // ST_TRAIN -> ST_RESET
+        @(negedge clk); init_start = 1'b1; @(posedge clk); @(negedge clk); init_start = 1'b0;
+        wait_ready();
+        // CMD_REFRESH via cmd interface + reset during ST_REFRESH
+        @(negedge clk); cmd_valid = 1'b1; cmd = 4'h3; @(posedge clk); @(negedge clk); cmd_valid = 1'b0;
+        rst_n = 1'b0; @(posedge clk); rst_n = 1'b1; // ST_REFRESH -> ST_RESET
+        @(negedge clk); init_start = 1'b1; @(posedge clk); @(negedge clk); init_start = 1'b0;
+        wait_ready();
+        // ST_REFRESH -> ST_FATAL via inject_fatal
+        @(negedge clk); cmd_valid = 1'b1; cmd = 4'h3; @(posedge clk); @(negedge clk); cmd_valid = 1'b0; inject_fatal = 1'b1;
+        @(posedge clk); @(negedge clk); inject_fatal = 1'b0;
+        // ST_READY -> ST_RESET explicit reset from ready idle
+        rst_n = 1'b0; @(posedge clk); rst_n = 1'b1;
+        @(negedge clk); init_start = 1'b1; @(posedge clk); @(negedge clk); init_start = 1'b0;
+        wait_ready();
+        // Partial cmd_wstrb (4'b0101, 4'b1010 -> !cmd_wstrb[0..3]), CMD_NOP (4'h0), rd_valid && !rd_ready, and cmd_valid && !cmd_ready
+        @(negedge clk); cmd_valid = 1'b1; cmd = 4'h2; cmd_addr = 32'h0000_0020; cmd_wdata = 32'hA5A5_5A5A; cmd_wstrb = 4'b0101; @(posedge clk);
+        @(negedge clk); cmd_wstrb = 4'b1010; @(posedge clk);
+        @(negedge clk); cmd = 4'h0; cmd_wstrb = 4'h0; @(posedge clk); // CMD_NOP
+        @(negedge clk); cmd = 4'h1; cmd_addr = 32'h0000_0020; rd_ready = 1'b0; @(posedge clk);
+        @(negedge clk); cmd_valid = 1'b0; repeat(2) @(posedge clk); // holds rd_valid && !rd_ready
+        @(negedge clk); rd_ready = 1'b1; @(posedge clk); @(negedge clk); rd_ready = 1'b0;
+        // Refresh + assert cmd_valid while !cmd_ready
+        @(negedge clk); refresh_req = 1'b1; @(posedge clk);
+        @(negedge clk); refresh_req = 1'b0; cmd_valid = 1'b1; cmd = 4'h1; @(posedge clk);
+        @(negedge clk); cmd_valid = 1'b0;
+        @(negedge clk); rst_n = 1'b0; @(posedge clk); rst_n = 1'b1;
+        // Return cleanly
+        rst_n = 1'b0; @(posedge clk); rst_n = 1'b1;
 
         $display("DDR4 PHY behavioral gate: %0d error(s)", errors);
         if (errors == 0)

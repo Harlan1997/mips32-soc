@@ -33,6 +33,13 @@ module tb_mmu_page_frame_allocator;
     @(posedge clk); #1;
     if(!release_valid || !alloc_valid || alloc_page !== pages[1] ||
        alloc_generation !== gens[1]+2) fail("atomic page release+alloc");
+    // Toggle full 32-bit release_page and 8-bit release_generation via rejected unmapped releases
+    @(negedge clk); release_req=1; alloc_req=0;
+    release_page=32'hFFFF_FFFF; release_generation=8'hFF; @(posedge clk); #1; if(!release_reject) fail("tgl FF");
+    @(negedge clk); release_page=32'hAAAA_5555; release_generation=8'hAA; @(posedge clk); #1; if(!release_reject) fail("tgl AA");
+    @(negedge clk); release_page=32'h5555_AAAA; release_generation=8'h55; @(posedge clk); #1; if(!release_reject) fail("tgl 55");
+    @(negedge clk); release_page=32'h0000_0000; release_generation=8'h00; @(posedge clk); #1; if(!release_reject) fail("tgl 00");
+    @(negedge clk); release_req=0;
     $display("REGRESSION_TEST_SUCCESS mmu_page_frame_allocator"); $finish;
   end
 endmodule

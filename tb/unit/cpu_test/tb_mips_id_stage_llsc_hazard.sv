@@ -38,7 +38,7 @@ module tb_mips_id_stage_llsc_hazard;
 
     mips_id_stage dut (
         .clk(clk), .rst_n(rst_n),
-        .fpu_condition(8'd0), .fpu_branch_invert(1'b0),
+        .fpu_condition(8'd0), .fpu_branch_invert(1'b0), .fpu_fr_enable(1'b0),
         .inst(inst), .pc_plus_4(32'd4),
         .rf_waddr(5'd0), .rf_wdata(32'd0), .rf_we(1'b0),
         .srs_current_set(4'd0), .srs_previous_set(4'd0),
@@ -54,7 +54,7 @@ module tb_mips_id_stage_llsc_hazard;
         .fw_wb_we(1'b0), .fw_wb_waddr(5'd0), .fw_wb_val(32'd0),
         .ex_mem_read(1'b1), .ex_waddr(ex_waddr), .mem_mem_read(1'b0),
         .ex_mem_to_reg(2'b01), .mem_mem_to_reg(2'b00),
-        .nb_pending_reg(nb_pending_reg), .stall_req(stall_req),
+        .nb_pending_reg(nb_pending_reg), .fpu_gpr_pending_reg(32'd0), .stall_req(stall_req),
         .branch_taken(branch_taken_unused), .branch_likely_annul(branch_likely_annul_unused),
         .branch_likely_taken(branch_likely_taken_unused), .branch_target(branch_target_unused),
         .jump_taken(jump_taken_unused), .jump_target(jump_target_unused),

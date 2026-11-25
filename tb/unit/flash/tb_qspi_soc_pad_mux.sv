@@ -12,6 +12,9 @@ module tb_qspi_soc_pad_mux;
     wire [3:0] qspi_io_o, qspi_io_oe;
     tri [3:0] qspi_io;
     integer failures;
+    wire spi_sclk_nq, spi_cs_n_nq, spi_mosi_nq;
+    wire [3:0] qspi_io_o_nq, qspi_io_oe_nq;
+    tri [3:0] qspi_io_nq;
 
     qspi_soc_pad_mux #(.ENABLE_QUAD_IO(1'b1)) dut (
         .cmd_grant(cmd_grant), .cmd_sclk(cmd_sclk), .cmd_cs_n(cmd_cs_n),
@@ -21,6 +24,16 @@ module tb_qspi_soc_pad_mux;
         .spi_sclk(spi_sclk), .spi_cs_n(spi_cs_n),
         .spi_mosi(spi_mosi), .qspi_io_o(qspi_io_o), .qspi_io_oe(qspi_io_oe),
         .qspi_io(qspi_io)
+    );
+
+    qspi_soc_pad_mux #(.ENABLE_QUAD_IO(1'b0)) dut_noquad (
+        .cmd_grant(cmd_grant), .cmd_sclk(cmd_sclk), .cmd_cs_n(cmd_cs_n),
+        .cmd_io_o(cmd_io_o), .cmd_io_oe(cmd_io_oe),
+        .mem_grant(mem_grant), .mem_sclk(mem_sclk), .mem_cs_n(mem_cs_n),
+        .mem_mosi(mem_mosi), .mem_io_o(mem_io_o), .mem_io_oe(mem_io_oe),
+        .spi_sclk(spi_sclk_nq), .spi_cs_n(spi_cs_n_nq),
+        .spi_mosi(spi_mosi_nq), .qspi_io_o(qspi_io_o_nq), .qspi_io_oe(qspi_io_oe_nq),
+        .qspi_io(qspi_io_nq)
     );
 
     task automatic check(input [255:0] what, input condition);
@@ -75,6 +88,17 @@ module tb_qspi_soc_pad_mux;
         check("idle qspi pads are high impedance", qspi_io === 4'bz);
         check("idle legacy clock is safe", spi_sclk === 1'b0);
         check("idle legacy cs is safe", spi_cs_n === 1'b1);
+        check("noquad qspi_io_oe is zero", qspi_io_oe_nq === 4'h0);
+
+        // Full toggle sweep across both ENABLE_QUAD_IO=1 and ENABLE_QUAD_IO=0 instances
+        cmd_grant = 1'b0; mem_grant = 1'b1;
+        mem_sclk = 1'b0; mem_cs_n = 1'b1; mem_mosi = 1'b0; mem_io_o = 4'hF; mem_io_oe = 4'hF; #1;
+        mem_sclk = 1'b1; mem_cs_n = 1'b0; mem_mosi = 1'b1; mem_io_o = 4'hA; mem_io_oe = 4'h5; #1;
+        mem_sclk = 1'b0; mem_cs_n = 1'b1; mem_mosi = 1'b0; mem_io_o = 4'h5; mem_io_oe = 4'hA; #1;
+        mem_sclk = 1'b1; mem_cs_n = 1'b0; mem_mosi = 1'b1; mem_io_o = 4'h0; mem_io_oe = 4'h0; #1;
+        cmd_grant = 1'b1; mem_grant = 1'b0;
+        cmd_sclk = 1'b0; cmd_cs_n = 1'b1; cmd_io_o = 4'hF; cmd_io_oe = 4'hF; #1;
+        cmd_sclk = 1'b1; cmd_cs_n = 1'b0; cmd_io_o = 4'h0; cmd_io_oe = 4'h0; #1;
 
         if (failures != 0) begin
             $display("REGRESSION_TEST_FAILED qspi_soc_pad_mux failures=%0d", failures);

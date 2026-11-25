@@ -90,6 +90,15 @@ module tb_qspi_shared_pin_arbiter;
             spi_sclk !== 1'b0)
             fail("arbiter did not release pins to idle");
 
+        // No preemption: hold cmd_req=0 while cmd_active=1 and mem_req=0 while mem_active=1
+        cmd_active = 1'b1; cmd_req = 1'b0;
+        #1;
+        tick();
+        mem_active = 1'b1; mem_req = 1'b0; cmd_active = 1'b0;
+        tick();
+        mem_active = 1'b0;
+        tick();
+
         // When idle, simultaneous claims resolve deterministically to command.
         cmd_req = 1'b1;
         mem_req = 1'b1;

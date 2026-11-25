@@ -250,6 +250,35 @@ module tb_mips_cpu_srs_privilege;
         end
         if (!di_ei_privilege_pass)
             $display("SRS_PRIVILEGE_TEST_FAIL DI/EI user privilege boundary");
+
+        // User-mode store to kernel space (0xe000_0000) -> AdES (Cause=5, mmu_d_fault_type=3'b101)
+        rst_n = 1'b0; repeat (3) @(posedge clk); rst_n = 1'b1; repeat (2) @(posedge clk);
+        imem[0] = 32'h3c0b_e000; // LUI $t3, 0xe000
+        imem[1] = 32'had69_0000; // SW  $t1, 0($t3) -> AdES
+        imem[2] = 32'h0000_0000;
+        ctx_restore_status = 32'h0000_0010; // User, EXL/ERL=0
+        ctx_restore_req = 1'b1; @(posedge clk); #1 ctx_restore_req = 1'b0;
+        cycles = 0;
+        while (!(u_cpu.wb_commit_valid && u_cpu.wb_except_req) && cycles < 120) begin
+            @(posedge clk); cycles = cycles + 1;
+        end
+        if (!u_cpu.wb_except_req || u_cpu.wb_except_code !== 5'h05)
+            $display("SRS_PRIVILEGE_TEST_FAIL user kseg3 store did not raise AdES code=%02h", u_cpu.wb_except_code);
+
+        // User-mode instruction fetch from kernel space (JR to 0x8000_0000) -> I-side AdEL (Cause=4, mmu_i_fault_type=3'b100)
+        rst_n = 1'b0; repeat (3) @(posedge clk); rst_n = 1'b1; repeat (2) @(posedge clk);
+        imem[0] = 32'h3c0b_8000; // LUI $t3, 0x8000
+        imem[1] = 32'h0160_0008; // JR  $t3
+        imem[2] = 32'h0000_0000;
+        ctx_restore_status = 32'h0000_0010; // User, EXL/ERL=0
+        ctx_restore_req = 1'b1; @(posedge clk); #1 ctx_restore_req = 1'b0;
+        cycles = 0;
+        while (!(u_cpu.wb_commit_valid && u_cpu.wb_except_req) && cycles < 120) begin
+            @(posedge clk); cycles = cycles + 1;
+        end
+        if (!u_cpu.wb_except_req || u_cpu.wb_except_code !== 5'h04)
+            $display("SRS_PRIVILEGE_TEST_FAIL user kseg0 fetch did not raise AdEL code=%02h", u_cpu.wb_except_code);
+
         $finish;
     end
 

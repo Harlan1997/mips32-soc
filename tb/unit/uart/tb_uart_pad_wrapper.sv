@@ -8,6 +8,13 @@ module tb_uart_pad_wrapper;
       #1; check(txp===1 && rtsp===1 && dtrp===1,"disabled outputs idle"); check(rxo===1 && ctso===0 && dsro===0 && dcdo===0 && rio===1,"disabled inputs safe");
       enable=1; tx_i=0; rts_i=0; dtr_i=0; rx=1; cts=0; dsr=0; dcd=0; ri=1; #1;
       check(txp===0 && rtsp===0 && dtrp===0,"enabled outputs driven"); check(rxo===1 && ctso===0 && dsro===0 && dcdo===0 && rio===1,"enabled inputs passed");
+      enable=1; tx_i=1; rts_i=1; dtr_i=1; rx=0; cts=1; dsr=1; dcd=1; ri=0; #1;
+      check(txp===1 && rtsp===1 && dtrp===1,"enabled outputs driven 1"); check(rxo===0 && ctso===1 && dsro===1 && dcdo===1 && rio===0,"enabled inputs passed inverted");
+      enable=0; tx_i=0; rts_i=0; dtr_i=0; rx=1; cts=0; dsr=0; dcd=0; ri=1; #1;
+      check(txp===1 && rtsp===1 && dtrp===1 && rxo===1 && ctso===0 && dsro===0 && dcdo===0 && rio===1,"disabled after high inputs");
+      enable=0; tx_i=1; rts_i=1; dtr_i=1; rx=0; cts=1; dsr=1; dcd=1; ri=0; #1;
+      check(txp===1 && rtsp===1 && dtrp===1 && rxo===1 && ctso===0 && dsro===0 && dcdo===0 && rio===1,"disabled idle with all inputs toggled");
+      enable=1; #1;
       if(errors==0)$display("REGRESSION_TEST_SUCCESS uart_pad_wrapper");else $display("REGRESSION_TEST_FAILED uart_pad_wrapper errors=%0d",errors); $finish;
     end
 endmodule

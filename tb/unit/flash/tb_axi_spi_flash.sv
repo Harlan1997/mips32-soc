@@ -58,6 +58,7 @@ module tb_axi_spi_flash;
     reg command_address_seen;
     reg write_started;
     reg write_response_seen;
+    reg phase2_active;
 
     // The DUT samples MISO when READ is active with spi_clk_en low. Its
     // bit_cnt and burst_beat identify the next bit in the serial flash stream.
@@ -149,54 +150,51 @@ module tb_axi_spi_flash;
             wvalid = 1'b0;
         end else begin
             cycles = cycles + 1;
-            if (rvalid && rready) begin
-                if (rid !== 4'hA)
-                    fail("read response ID changed");
-                if (rresp !== 2'b00)
-                    fail("read response was not OKAY");
-                if (response_count == 0) begin
-                    if (rdata !== WORD0)
-                        fail("first SPI XIP word mismatch");
-                    if (rlast)
-                        fail("first burst beat asserted RLAST");
-                end else if (response_count == 1) begin
-                    if (rdata !== WORD1)
-                        fail("second SPI XIP word mismatch");
-                    if (!rlast)
-                        fail("final burst beat omitted RLAST");
-                end else begin
-                    fail("controller returned extra burst data");
+            if (!phase2_active) begin
+                if (rvalid && rready) begin
+                    if (rid !== 4'hA)
+                        fail("read response ID changed");
+                    if (rresp !== 2'b00)
+                        fail("read response was not OKAY");
+                    if (response_count == 0) begin
+                        if (rdata !== WORD0)
+                            fail("first SPI XIP word mismatch");
+                        if (rlast)
+                            fail("first burst beat asserted RLAST");
+                    end else if (response_count == 1) begin
+                        if (rdata !== WORD1)
+                            fail("second SPI XIP word mismatch");
+                        if (!rlast)
+                            fail("final burst beat omitted RLAST");
+                    end else begin
+                        fail("controller returned extra burst data");
+                    end
+                    response_count = response_count + 1;
                 end
-                response_count = response_count + 1;
+
+                if (response_count == 2 && !write_started) begin
+                    awvalid <= 1'b1;
+                    write_started <= 1'b1;
+                end
+
+                if (awvalid && awready) begin
+                    awvalid <= 1'b0;
+                    wvalid <= 1'b1;
+                end
+
+                if (wvalid && wready)
+                    wvalid <= 1'b0;
+
+                if (bvalid && bready) begin
+                    if (bid !== 4'h5)
+                        fail("write response ID changed");
+                    if (bresp !== 2'b10)
+                        fail("flash write did not return SLVERR");
+                    write_response_seen <= 1'b1;
+                end
             end
 
-            if (response_count == 2 && !write_started) begin
-                awvalid <= 1'b1;
-                write_started <= 1'b1;
-            end
-
-            if (awvalid && awready) begin
-                awvalid <= 1'b0;
-                wvalid <= 1'b1;
-            end
-
-            if (wvalid && wready)
-                wvalid <= 1'b0;
-
-            if (bvalid && bready) begin
-                if (bid !== 4'h5)
-                    fail("write response ID changed");
-                if (bresp !== 2'b10)
-                    fail("flash write did not return SLVERR");
-                write_response_seen <= 1'b1;
-            end
-
-            if (response_count == 2 && command_address_seen && write_response_seen) begin
-                $display("REGRESSION_TEST_SUCCESS axi_spi_flash");
-                $finish;
-            end
-
-            if (cycles > 500) begin
+            if (cycles > 4000) begin
                 $display("DEBUG: responses=%0d command=%b write_started=%b write_done=%b aw=%b/%b w=%b/%b b=%b/%b state=%0d",
                          response_count, command_address_seen, write_started, write_response_seen,
                          awvalid, awready, wvalid, wready, bvalid, bready, dut.state);
@@ -239,6 +237,7 @@ module tb_axi_spi_flash;
         command_address_seen = 1'b0;
         write_started = 1'b0;
         write_response_seen = 1'b0;
+        phase2_active = 1'b0;
 
         repeat (3) @(posedge clk);
         rst_n = 1'b1;
@@ -247,5 +246,50 @@ module tb_axi_spi_flash;
         do @(posedge clk); while (!arready);
         @(negedge clk);
         arvalid = 1'b0;
+
+        // Wait for Phase 1 self-check to finish
+        while (!(response_count == 2 && command_address_seen && write_response_seen)) @(posedge clk);
+        @(negedge clk);
+        phase2_active = 1'b1;
+
+        // Phase 2: cover rready=0 backpressure, arvalid while busy, awvalid while busy, multi-beat write (!wlast), bready=0
+        @(negedge clk); rready = 1'b0; arlen = 8'd1; araddr = 32'h1000_0000; arvalid = 1'b1;
+        while (!arready) @(posedge clk);
+        @(posedge clk); // keep arvalid=1 while state != IDLE (covers arvalid when state != IDLE)
+        @(negedge clk); arvalid = 1'b0;
+        while (!rvalid) @(posedge clk);
+        repeat(2) @(posedge clk); // backpressure beat 0 (rvalid && !rready)
+        @(negedge clk); rready = 1'b1;
+        while (!(rvalid && rlast)) @(posedge clk);
+        @(posedge clk); @(negedge clk);
+
+        // 2-beat write with awvalid=1 while wr_busy, !wlast beat 0, and bready=0 backpressure
+        bready = 1'b0; awid = 4'h5; awlen = 8'd1; awvalid = 1'b1;
+        @(posedge clk); @(posedge clk); // holds awvalid=1 across ST_AW -> wr_busy (!awready)
+        @(negedge clk); awvalid = 1'b0;
+        wvalid = 1'b1; wlast = 1'b0; wdata = 32'hAAAA_5555; @(posedge clk);
+        @(negedge clk); wvalid = 1'b0; @(posedge clk); // !wvalid pause while wr_busy
+        @(negedge clk); wvalid = 1'b1; wlast = 1'b1; wdata = 32'h5555_AAAA; @(posedge clk);
+        @(negedge clk); wvalid = 1'b0;
+        while (!bvalid) @(posedge clk);
+        repeat(2) @(posedge clk); // hold bvalid with !bready
+        @(negedge clk); bready = 1'b1; @(posedge clk);
+
+        // Extra Cond closure: wvalid && !wready && wlast (C83), s_rready while !s_rvalid (C142),
+        // arvalid while !IDLE (C164), and RESP arready/rready waits
+        @(negedge clk); rready = 1'b1; wvalid = 1'b1; wlast = 1'b1; @(posedge clk); // !wready with wlast=1, rready while IDLE
+        @(negedge clk); wvalid = 1'b0; wlast = 1'b0;
+        // Start 2-beat read, keep rready=0 into RESP, assert arvalid during RESP & wait 1 cycle before accepting beat 0
+        arlen = 8'd1; araddr = 32'h1000_0000; arvalid = 1'b1; rready = 1'b0;
+        while (!arready) @(posedge clk);
+        @(negedge clk); arvalid = 1'b0;
+        while (!rvalid) @(posedge clk);
+        @(negedge clk); arvalid = 1'b1; @(posedge clk); // state==RESP && !rready && arvalid (C164, C142, C184)
+        @(negedge clk); arvalid = 1'b0; rready = 1'b1;
+        while (!(rvalid && rlast)) @(posedge clk);
+        @(posedge clk);
+
+        $display("REGRESSION_TEST_SUCCESS axi_spi_flash");
+        $finish;
     end
 endmodule

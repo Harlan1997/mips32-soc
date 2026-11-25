@@ -32,6 +32,13 @@ module tb_mmu_page_table_allocator;
     release_generation=gens[2]+1; alloc_req=1; @(posedge clk); #1;
     if(!release_valid || !alloc_valid || alloc_root !== roots[2] ||
        alloc_generation !== gens[2]+2) fail("atomic release+alloc");
+    // Toggle full 32-bit release_root and 8-bit release_generation via rejected invalid-slot releases
+    @(negedge clk); release_req=1; alloc_req=0;
+    release_root=32'hFFFF_FFFF; release_generation=8'hFF; @(posedge clk); #1; if(!release_reject) fail("tgl FF");
+    @(negedge clk); release_root=32'hAAAA_5555; release_generation=8'hAA; @(posedge clk); #1; if(!release_reject) fail("tgl AA");
+    @(negedge clk); release_root=32'h5555_AAAA; release_generation=8'h55; @(posedge clk); #1; if(!release_reject) fail("tgl 55");
+    @(negedge clk); release_root=32'h0000_0000; release_generation=8'h00; @(posedge clk); #1; if(!release_reject) fail("tgl 00");
+    @(negedge clk); release_req=0;
     $display("REGRESSION_TEST_SUCCESS mmu_page_table_allocator"); $finish;
   end
 endmodule

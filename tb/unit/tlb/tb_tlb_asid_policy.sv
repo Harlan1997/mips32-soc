@@ -423,6 +423,15 @@ module tb_tlb_asid_policy;
               !translation_ok && fault_type == 3'b110);
         check("TLBP reports overlapping entries", probe_multi_hit && probe_hit);
 
+        // Cover store TLBS on miss (!tlb_hit && req_is_store), invalid (!tlb_v && req_is_store), and user kuseg access (SOC_MMU_ENABLE=1)
+        is_kernel = 1'b0; req_valid = 1'b1; req_is_store = 1'b1;
+        req_va = 32'h0005_0000; #1; // miss store -> TLBS (010)
+        check("TLB miss store reports TLBS", !translation_ok && fault_type == 3'b010);
+        write_entry(2'd3, 19'h00029, 8'h88, make_lo(20'h70000, 3'b011, 1'b1, 1'b0, 1'b0), make_lo(20'h70001, 3'b011, 1'b1, 1'b0, 1'b0));
+        req_va = 32'h0005_2000; #1; // invalid store -> TLBS (010)
+        check("Invalid entry store reports TLBS", !translation_ok && fault_type == 3'b010);
+        is_kernel = 1'b1; req_is_store = 1'b0;
+
         req_valid = 1'b0;
         #1;
         if (errors == 0)

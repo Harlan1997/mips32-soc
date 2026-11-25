@@ -234,6 +234,20 @@ module tb_page_table_walker;
     walk(32'h0000_0123,2'd1,1'b1);
     if(fault_valid||pa!==32'h0000_3123) errors=errors+1;
     end
+    /* Malformed unaligned large-page leaf must raise FAULT_PERM (leaf_format_valid==0). */
+    if (`TEST_PAGE_MASK != 16'h0000) begin
+      mem[1024]=32'h0000_2003; mem[2048]=32'h0000_100f;
+      walk(32'h0000_0123,2'd1,1'b1);
+      if(!fault_valid || fault_code!==3'd2) errors=errors+1;
+    end
+    /* Reset inside ST_L2 covers ST_L2 -> ST_IDLE transition cleanly. */
+    mem[1024]=32'h0000_2003; mem[2048]=32'h0000_300f;
+    @(negedge clk); va=32'h0000_0123; access=2'd1; user_mode=1; req_valid=1; mem_ready=1;
+    @(posedge clk); @(negedge clk); req_valid=0;
+    @(posedge clk); // accept L1 -> advance to ST_L2
+    @(negedge clk); mem_ready=0;
+    if (dut.state !== 3'd2) begin $display("FAIL expected ST_L2 got %0d", dut.state); errors=errors+1; end
+    rst_n=0; @(posedge clk); @(negedge clk); rst_n=1; mem_ready=1;
     if(errors==0)$display("REGRESSION_TEST_SUCCESS page_table_walker");
     else $display("REGRESSION_TEST_FAILED page_table_walker errors=%0d",errors);
     $finish;

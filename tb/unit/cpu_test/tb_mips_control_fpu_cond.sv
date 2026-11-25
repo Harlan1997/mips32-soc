@@ -309,6 +309,18 @@ module tb_mips_control_fpu_cond;
             failures = failures + 1;
         end
 
+        // COP1 reserved parity/format/identity cases in FR=0 (mips_control:1206-1232)
+        expect_reserved(fpu_convert(5'b10000, 5'd0, 5'd2, 5'd5, 6'h21)); // CVT.D.S odd fd
+        expect_reserved(fpu_convert(5'b10100, 5'd0, 5'd2, 5'd5, 6'h21)); // CVT.D.W odd fd
+        expect_reserved(fpu_convert(5'b10100, 5'd0, 5'd2, 5'd4, 6'h00)); // fmt=W bad func
+        expect_reserved(fpu_convert(5'b10101, 5'd0, 5'd2, 5'd4, 6'h00)); // fmt=L bad func
+        expect_reserved(fpu_convert(5'b10000, 5'd0, 5'd2, 5'd5, 6'h08)); // ROUND.L.S odd fd
+        expect_reserved(fpu_convert(5'b10001, 5'd0, 5'd3, 5'd4, 6'h08)); // ROUND.L.D odd fs
+        expect_reserved(fpu_convert(5'b10000, 5'd0, 5'd2, 5'd4, 6'h20)); // CVT.S.S identity
+        expect_reserved(fpu_convert(5'b10001, 5'd0, 5'd2, 5'd4, 6'h21)); // CVT.D.D identity
+        inst = fpu_convert(5'b10100, 5'd0, 5'd2, 5'd4, 6'h21); #1; if (illegal_inst) failures = failures + 1;
+        inst = fpu_convert(5'b10000, 5'd0, 5'd3, 5'd4, 6'h08); #1; if (illegal_inst) failures = failures + 1;
+
         if (failures == 0)
             $display("REGRESSION_TEST_SUCCESS mips_control_fpu_cond fcc=8 reserved=2");
         else

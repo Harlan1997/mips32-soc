@@ -38,6 +38,16 @@ module tb_apb_mmu_ipi_status;
     apb_read(6'h34,rd); if (!rd[3]) fail("injected target timeout status");
     apb_write(6'h3c,32'h0); apb_read(6'h3c,rd);
     if (rd[2:0] != 3'b000) fail("target absent injection clear");
+
+    // Readback remaining APB address map cases (4'd8..4'd11) and unmapped default
+    apb_read(6'h20,rd); if (rd !== 32'h0000_0701) fail("read reg8");
+    apb_read(6'h24,rd); if (rd !== 32'h0000_0012) fail("read reg9");
+    apb_read(6'h28,rd); if (rd !== 32'h0003_4567) fail("read reg10");
+    apb_read(6'h2c,rd); if (rd !== 32'h0000_0001) fail("read reg11");
+    apb_read(6'h10,rd); if (rd !== 32'd0) fail("read unmapped default");
+    // Write reg12 with pwdata[0]=0 (apb_mmu_ipi_status C39: wr && word==4'd12 && !pwdata[0])
+    apb_write(6'h30,32'h0);
+
     $display("REGRESSION_TEST_SUCCESS apb_mmu_ipi_status"); $finish;
   end
 endmodule

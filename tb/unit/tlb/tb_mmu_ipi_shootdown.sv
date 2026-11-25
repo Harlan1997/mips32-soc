@@ -17,6 +17,17 @@ module tb_mmu_ipi_shootdown;
   @(negedge clk); ack_target=1; ack_generation=8'h07; @(posedge clk); #1; if(!done||busy||pending) fail("valid ack"); ack_valid=0;
   @(negedge clk); rst_n=0; @(posedge clk); rst_n=1; target_present=0; send_generation=8'h09; send_valid=1;
   @(posedge clk); #1; send_valid=0; if(!timeout||busy) fail("no-target timeout");
+
+  // Extra Cond closure: ack wrong target / wrong gen separately, countdown timeout while target_present=1,
+  // and target_present drop while busy before timeout
+  @(negedge clk); target_present=1; send_target=1; send_generation=8'h11; send_valid=1;
+  @(posedge clk); #1; send_valid=0;
+  @(negedge clk); ack_valid=1; ack_target=0; ack_generation=8'h11; @(posedge clk); #1; // wrong target only (C38)
+  @(negedge clk); ack_target=1; ack_generation=8'h22; @(posedge clk); #1; // wrong gen only (C36)
+  @(negedge clk); ack_valid=0; repeat(5) @(posedge clk); // countdown timeout with target_present=1 (C40)
+  @(negedge clk); target_present=1; send_generation=8'h33; send_valid=1; @(posedge clk); #1; send_valid=0;
+  @(negedge clk); target_present=0; @(posedge clk); #1; // target_present=0 during busy before timeout (C40 1 0)
+
   $display("REGRESSION_TEST_SUCCESS mmu_ipi_shootdown"); $finish;
  end
 endmodule

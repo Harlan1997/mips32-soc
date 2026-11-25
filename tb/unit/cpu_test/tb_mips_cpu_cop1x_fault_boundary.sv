@@ -281,8 +281,63 @@ module tb_mips_cpu_cop1x_fault_boundary;
         if (store_dmem_en !== 1'b0)
             fail("faulting SUXC1 beat still issued a store request");
 
+        // CU1=0 on COP1X/COP1 memory forms must suppress id_ex mem_write and
+        // report Cause.CE=1 on the resulting CpU exception.
+        force u_cpu.cpu_cu1 = 1'b0;
+        force u_cpu.id_inst = 32'h4f19_400d; // SUXC1 $f8, $t9($t8)
+        force u_cpu.id_except_req_in = 1'b0;
+        #1;
+        if (!u_cpu.id_fpu_unusable || !u_cpu.id_except_req_out ||
+            u_cpu.u_mips_id_ex_reg.id_mem_write !== 1'b0)
+            fail("CU1=0 SUXC1 did not suppress id_ex mem_write");
+        release u_cpu.cpu_cu1;
+        release u_cpu.id_inst;
+        release u_cpu.id_except_req_in;
+
+        force u_cpu.wb_inst = 32'h4f19_400d; // COP1X SUXC1
+        force u_cpu.effective_except_code = 5'h0B;
+        #1;
+        if (u_cpu.effective_except_ce !== 2'b01)
+            fail("COP1X CpU did not report Cause.CE=1");
+        force u_cpu.wb_inst = 32'hf7a0_0000; // SDC1
+        #1;
+        if (u_cpu.effective_except_ce !== 2'b01)
+            fail("SDC1 CpU did not report Cause.CE=1");
+        release u_cpu.wb_inst;
+        release u_cpu.effective_except_code;
+
+        // Beat-0 bus error (DBE) on LUXC1 must latch across the held EX/MEM
+        // cycle, block beat-1 from issuing a request, and retain DBE code 5'h07.
+        force u_cpu.mem_inst = 32'h4f19_4005; // LUXC1 $f8, $t9($t8)
+        force u_cpu.mem_mem_read = 1'b1;
+        force u_cpu.mem_mem_write = 1'b0;
+        force u_cpu.mem_mem_op = 3'b100;
+        force u_cpu.mem_double_phase = 2'd0;
+        force u_cpu.exception_flush = 1'b0;
+        force u_cpu.flush_ex_mem = 1'b0;
+        force u_cpu.global_stall = 1'b1;
+        data_bus_error = 1'b1;
+        data_data_ok = 1'b1;
+        @(posedge clk);
+        #1;
+        data_bus_error = 1'b0;
+        data_data_ok = 1'b0;
+        force u_cpu.mem_double_phase = 2'd1;
+        #1;
+        if (!u_cpu.completed_mem_bus_fault_q || u_cpu.data_req !== 1'b0 ||
+            !u_cpu.mem_except_req_out || u_cpu.mem_except_code_out !== 5'h07)
+            fail("beat-0 DBE did not block beat-1 or preserve DBE exception");
+        release u_cpu.mem_inst;
+        release u_cpu.mem_mem_read;
+        release u_cpu.mem_mem_write;
+        release u_cpu.mem_mem_op;
+        release u_cpu.mem_double_phase;
+        release u_cpu.exception_flush;
+        release u_cpu.flush_ex_mem;
+        release u_cpu.global_stall;
+
         if (failures == 0)
-            $display("COP1X_FAULT_BOUNDARY_PASS first_fault=1 second_fault=1 fpr_atomic=1 store_blocked=1 reverse_endian=1");
+            $display("COP1X_FAULT_BOUNDARY_PASS first_fault=1 second_fault=1 fpr_atomic=1 store_blocked=1 reverse_endian=1 cu1_gated=1 ce1=1 beat0_dbe=1");
         else
             $display("COP1X_FAULT_BOUNDARY_FAIL failures=%0d", failures);
         $finish;

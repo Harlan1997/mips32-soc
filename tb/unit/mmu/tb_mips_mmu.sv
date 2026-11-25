@@ -142,6 +142,18 @@ module tb_mips_mmu;
         req_va = 32'hE000_1000;
         #1;
         check("supervisor kseg3 load rejected", !translation_ok && fault_type == 3'b100);
+        // Exercise user kuseg access, supervisor stores to kseg0/1/3, and supervisor sseg store
+        req_is_store = 1'b1;
+        req_va = 32'hC000_1000; #1;
+        check("supervisor sseg store allowed", translation_ok && fault_type == 3'b000);
+        req_va = 32'h8000_1000; #1;
+        check("supervisor kseg0 store rejected", !translation_ok && fault_type == 3'b101);
+        req_va = 32'hE000_1000; #1;
+        check("supervisor kseg3 store rejected", !translation_ok && fault_type == 3'b101);
+        is_supervisor = 1'b0; is_kernel = 1'b0;
+        req_is_store = 1'b0; req_va = 32'h0001_0000; #1;
+        check("user kuseg allowed (MMU off)", translation_ok && fault_type == 3'b000);
+        is_kernel = 1'b1; req_is_store = 1'b0;
 
         // Summary
         if (errors == 0) $display("TB PASS (0 errors)");

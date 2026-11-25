@@ -1,17 +1,16 @@
 #!/usr/bin/env python3
+import argparse
 import os
 import sys
 import glob
+import json
 import re
 import subprocess
 import shutil
+import tempfile
 
 ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
 COVERAGE_DIR = os.path.join(ROOT_DIR, "tb/coverage")
-UVM_EXCL_FILE = os.path.join(COVERAGE_DIR, "uvm_exclusions.el")
-PROD_EXCL_FILE = os.path.join(COVERAGE_DIR, "product_exclusions.el")
-MANIFEST_FILE = os.path.join(COVERAGE_DIR, "exclusion_manifest.json")
-AUDIT_MANIFEST_FILE = os.path.join(COVERAGE_DIR, "manifest.json")
 
 SYS_CATEGORIES = {
     'dcache': 'Cache & Memory Subsystem',
@@ -328,91 +327,98 @@ def write_el_and_manifest(blocks, el_file, is_uvm=True):
         
     return manifest_entries
 
-def main():
-    uvm_vdb = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT_DIR, "build/signoff/current_contract/coverage/merged.vdb")
-    prod_vdb = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT_DIR, "build/signoff/current_contract/phase3_complete/cpu_cp0_gate/simv.vdb")
-    
+def _dump_exclusions(vdb_path, dump_dir, label):
+    """Dump raw URG exclusion candidates from one VDB into a clean folder."""
+    shutil.rmtree(dump_dir, ignore_errors=True)
+    os.makedirs(dump_dir, exist_ok=True)
+    dump_ret, _, dump_err = run_cmd(
+        f"source /etc/profile.d/modules.sh && module load vcs && urg -dir {vdb_path} -dump full_exclusions -report {dump_dir}",
+        cwd=dump_dir)
+    if dump_ret != 0:
+        raise RuntimeError(f"{label} exclusion dump failed for {vdb_path}: {dump_err[-1000:]}")
+    blocks = parse_fullexclude_dir(dump_dir)
+    print(f"Parsed {len(blocks)} {label} exclusion blocks.")
+    return blocks
+
+
+def _refine_domain(vdb_path, raw_blocks, el_file, work_dir, label, is_uvm):
+    """Iteratively filter unattempted exclusion rules until strict URG converges."""
+    print(f"=== Processing {label} Exclusions ===")
+    blocks = raw_blocks
+    manifest = []
+    real_attempts = []
+    for i in range(15):
+        manifest = write_el_and_manifest(blocks, el_file, is_uvm=is_uvm)
+        rpt_dir = os.path.join(work_dir, f"rpt_{label.lower()}_iter_{i}")
+        log_file = os.path.join(work_dir, f"log_{label.lower()}_iter_{i}.log")
+        use_strict = (i > 0)
+        ret, attempts, _ = run_urg(vdb_path, el_file, rpt_dir, log_file, strict=use_strict)
+
+        real_attempts = [a for a in attempts if not a[1].startswith("//")]
+        print(f"{label} Iteration {i+1} (strict={use_strict}): URG ret={ret}, attempts={len(real_attempts)}")
+        if use_strict and len(real_attempts) == 0:
+            break
+        blocks = filter_blocks(blocks, real_attempts)
+    manifest = write_el_and_manifest(blocks, el_file, is_uvm=is_uvm)
+    return manifest, real_attempts
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        description="Refine URG exclusion candidates against fresh UVM/product VDBs."
+    )
+    parser.add_argument("uvm_vdb", nargs="?", default=None, help="Path to merged UVM VDB")
+    parser.add_argument("prod_vdb", nargs="?", default=None, help="Path to product CPU/CP0 VDB")
+    parser.add_argument(
+        "--out-dir",
+        default=os.environ.get("REFINE_OUT_DIR", COVERAGE_DIR),
+        help="Output directory for refined .el and manifest files (defaults to tb/coverage)",
+    )
+    args = parser.parse_args(argv)
+
+    uvm_vdb = args.uvm_vdb or os.path.join(ROOT_DIR, "build/signoff/current_contract/coverage/merged.vdb")
+    prod_vdb = args.prod_vdb or os.path.join(ROOT_DIR, "build/signoff/current_contract/phase3_complete/cpu_cp0_gate/simv.vdb")
+
     if not os.path.exists(uvm_vdb):
         uvm_vdb = os.path.join(ROOT_DIR, "build/uvm/phase2_complete/directed_cov/directed.vdb")
     if not os.path.exists(prod_vdb):
         prod_vdb = os.path.join(ROOT_DIR, "build/soc_test/cpu_cp0_gate/simv.vdb")
 
-    # The dump commands run with /tmp/dump_* as cwd.  Normalize here so a
-    # caller passing build/... cannot accidentally reuse a stale dump.
+    # URG runs inside a private temp working tree so callers cannot pick up
+    # stale fullexclude dumps or leave orphan /tmp artifacts behind.
     uvm_vdb = os.path.abspath(uvm_vdb)
     prod_vdb = os.path.abspath(prod_vdb)
-        
-    print(f"=== Dumping exclusions for UVM VDB: {uvm_vdb} ===")
-    dump_dir_uvm = "/tmp/dump_uvm_vdb"
-    # URG writes one file per metric and does not remove files left by an
-    # earlier VDB.  Reusing the directory can silently combine checksums from
-    # different compilations and produce exclusions that strict URG rejects.
-    shutil.rmtree(dump_dir_uvm, ignore_errors=True)
-    os.makedirs(dump_dir_uvm, exist_ok=True)
-    dump_ret, _, dump_err = run_cmd(
-        f"source /etc/profile.d/modules.sh && module load vcs && urg -dir {uvm_vdb} -dump full_exclusions -report {dump_dir_uvm}",
-        cwd=dump_dir_uvm)
-    if dump_ret != 0:
-        raise RuntimeError(f"UVM exclusion dump failed for {uvm_vdb}: {dump_err[-1000:]}")
-    
-    raw_uvm_blocks = parse_fullexclude_dir(dump_dir_uvm)
-    print(f"Parsed {len(raw_uvm_blocks)} UVM exclusion blocks.")
-    
-    print(f"=== Dumping exclusions for PROD VDB: {prod_vdb} ===")
-    dump_dir_prod = "/tmp/dump_prod_vdb"
-    shutil.rmtree(dump_dir_prod, ignore_errors=True)
-    os.makedirs(dump_dir_prod, exist_ok=True)
-    dump_ret, _, dump_err = run_cmd(
-        f"source /etc/profile.d/modules.sh && module load vcs && urg -dir {prod_vdb} -dump full_exclusions -report {dump_dir_prod}",
-        cwd=dump_dir_prod)
-    if dump_ret != 0:
-        raise RuntimeError(f"PROD exclusion dump failed for {prod_vdb}: {dump_err[-1000:]}")
-    
-    raw_prod_blocks = parse_fullexclude_dir(dump_dir_prod)
-    print(f"Parsed {len(raw_prod_blocks)} PROD exclusion blocks.")
-    
-    print("=== Processing UVM Exclusions ===")
-    uvm_blocks = raw_uvm_blocks
-    uvm_manifest = []
-    for i in range(15):
-        uvm_manifest = write_el_and_manifest(uvm_blocks, UVM_EXCL_FILE, is_uvm=True)
-        rpt_dir = f"/tmp/rpt_uvm_iter_{i}"
-        log_file = f"/tmp/log_uvm_iter_{i}.log"
-        use_strict = (i > 0)
-        ret, attempts, out = run_urg(uvm_vdb, UVM_EXCL_FILE, rpt_dir, log_file, strict=use_strict)
-        
-        real_attempts = [a for a in attempts if not a[1].startswith("//")]
-        print(f"UVM Iteration {i+1} (strict={use_strict}): URG ret={ret}, attempts={len(real_attempts)}")
-        if use_strict and len(real_attempts) == 0:
-            break
-        uvm_blocks = filter_blocks(uvm_blocks, real_attempts)
-    uvm_manifest = write_el_and_manifest(uvm_blocks, UVM_EXCL_FILE, is_uvm=True)
-    uvm_unresolved = real_attempts
-        
-    print("=== Processing PROD Exclusions ===")
-    prod_blocks = raw_prod_blocks
-    prod_manifest = []
-    for i in range(15):
-        prod_manifest = write_el_and_manifest(prod_blocks, PROD_EXCL_FILE, is_uvm=False)
-        rpt_dir = f"/tmp/rpt_prod_iter_{i}"
-        log_file = f"/tmp/log_prod_iter_{i}.log"
-        use_strict = (i > 0)
-        ret, attempts, out = run_urg(prod_vdb, PROD_EXCL_FILE, rpt_dir, log_file, strict=use_strict)
-        
-        real_attempts = [a for a in attempts if not a[1].startswith("//")]
-        print(f"PROD Iteration {i+1} (strict={use_strict}): URG ret={ret}, attempts={len(real_attempts)}")
-        if use_strict and len(real_attempts) == 0:
-            break
-        prod_blocks = filter_blocks(prod_blocks, real_attempts)
-    prod_manifest = write_el_and_manifest(prod_blocks, PROD_EXCL_FILE, is_uvm=False)
-    prod_unresolved = real_attempts
-        
+    out_dir = os.path.abspath(args.out_dir)
+    os.makedirs(out_dir, exist_ok=True)
+
+    uvm_excl_file = os.path.join(out_dir, "uvm_exclusions.el")
+    prod_excl_file = os.path.join(out_dir, "product_exclusions.el")
+    manifest_file = os.path.join(out_dir, "exclusion_manifest.json")
+    audit_manifest_file = os.path.join(out_dir, "manifest.json")
+    residual_path = os.path.join(out_dir, "refinement_residuals.json")
+
+    with tempfile.TemporaryDirectory(prefix="refine_excl_") as work_dir:
+        print(f"=== Dumping exclusions for UVM VDB: {uvm_vdb} ===")
+        raw_uvm_blocks = _dump_exclusions(
+            uvm_vdb, os.path.join(work_dir, "dump_uvm_vdb"), "UVM"
+        )
+        print(f"=== Dumping exclusions for PROD VDB: {prod_vdb} ===")
+        raw_prod_blocks = _dump_exclusions(
+            prod_vdb, os.path.join(work_dir, "dump_prod_vdb"), "PROD"
+        )
+
+        uvm_manifest, uvm_unresolved = _refine_domain(
+            uvm_vdb, raw_uvm_blocks, uvm_excl_file, work_dir, "UVM", is_uvm=True
+        )
+        prod_manifest, prod_unresolved = _refine_domain(
+            prod_vdb, raw_prod_blocks, prod_excl_file, work_dir, "PROD", is_uvm=False
+        )
+
     manifest = {
         "uvm_exclusions": uvm_manifest,
         "product_exclusions": prod_manifest
     }
-    with open(MANIFEST_FILE, 'w') as f:
-        import json
+    with open(manifest_file, 'w') as f:
         json.dump(manifest, f, indent=2)
 
     # Keep the strict audit manifest in the keyed format consumed by
@@ -438,9 +444,8 @@ def main():
             ),
             'rule_count': entry['rule_count']
         }
-    with open(AUDIT_MANIFEST_FILE, 'w') as f:
+    with open(audit_manifest_file, 'w') as f:
         json.dump(audit_manifest, f, indent=2)
-    residual_path = os.path.join(COVERAGE_DIR, 'refinement_residuals.json')
     with open(residual_path, 'w') as f:
         json.dump({
             'uvm_vdb': uvm_vdb,
@@ -453,7 +458,7 @@ def main():
             f"ERROR: refinement did not converge; residual report: {residual_path}",
             file=sys.stderr)
         return 2
-    print(f"Refinement complete. Saved manifest to {MANIFEST_FILE}")
+    print(f"Refinement complete. Saved manifest to {manifest_file}")
     return 0
 
 if __name__ == "__main__":

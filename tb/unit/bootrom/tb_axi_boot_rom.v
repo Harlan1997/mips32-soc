@@ -167,6 +167,80 @@ module tb_axi_boot_rom;
         issue_read(4'h6, 32'h1FC0_0000, 8'd0, 3'd3);
         read_beat(4'h6, 32'h3C08_1000, 2'b11, 1'b1);
 
+        // Cover FIXED burst (arburst=2'b00), unmapped address, multi-beat write, and full bit-pattern toggles
+        @(negedge clk);
+        arid = 4'hF; araddr = 32'h1FC0_0000; arlen = 8'd1; arsize = 3'd2; arburst = 2'b00; arvalid = 1'b1;
+        while (!arready) @(negedge clk);
+        @(posedge clk); @(negedge clk); arvalid = 1'b0;
+        read_beat(4'hF, 32'h3C08_1000, 2'b00, 1'b0);
+        read_beat(4'hF, 32'h3C08_1000, 2'b00, 1'b1);
+
+        // Pattern toggle across write channels (4-beat write SLVERR) and ROM contents read
+        dut.rom[4] = 32'hFFFF_FFFF; dut.rom[5] = 32'hAAAA_5555; dut.rom[6] = 32'h5555_AAAA; dut.rom[7] = 32'h0000_0000;
+        issue_read(4'h0, 32'h1FC0_0010, 8'd3, 3'd2);
+        read_beat(4'h0, 32'hFFFF_FFFF, 2'b00, 1'b0);
+        read_beat(4'h0, 32'hAAAA_5555, 2'b00, 1'b0);
+        read_beat(4'h0, 32'h5555_AAAA, 2'b00, 1'b0);
+        read_beat(4'h0, 32'h0000_0000, 2'b00, 1'b1);
+        @(negedge clk); awid = 4'hA; awaddr = 32'hFFFF_FFFC; awlen = 8'd1; awsize = 3'd2; awburst = 2'b01; awvalid = 1'b1;
+        while (!awready) @(negedge clk); @(posedge clk); @(negedge clk); awvalid = 1'b0;
+        wdata = 32'hAAAA_5555; wstrb = 4'hA; wlast = 1'b0; wvalid = 1'b1; @(posedge clk); @(negedge clk);
+        wdata = 32'h5555_AAAA; wstrb = 4'h5; wlast = 1'b1; wvalid = 1'b1; @(posedge clk); @(negedge clk); wvalid = 1'b0;
+        while (!bvalid) @(negedge clk); @(posedge clk);
+        issue_read(4'h5, 32'hAAAA_5554, 8'd0, 3'd0); read_beat(4'h5, 32'd0, 2'b11, 1'b1);
+        issue_read(4'hA, 32'h5555_AAA8, 8'd0, 3'd7); read_beat(4'hA, 32'd0, 2'b11, 1'b1);
+
+        // Cover sub-base OOB read (<0x1fc00000), rready=0 backpressure, awvalid backpressure during wr_busy/wr_resp_valid,
+        // wvalid=0 stall mid-burst, early wlast, and bready=0 backpressure
+        issue_read(4'h1, 32'h1FB0_0000, 8'd0, 3'd2); read_beat(4'h1, 32'd0, 2'b11, 1'b1);
+        @(negedge clk); arid = 4'h2; araddr = 32'h1FC0_0010; arlen = 8'd2; arsize = 3'd2; arburst = 2'b01; arvalid = 1'b1; rready = 1'b0;
+        @(posedge clk); @(negedge clk); arvalid = 1'b0;
+        repeat(2) @(posedge clk); // backpressure rvalid with rready=0
+        @(negedge clk); rready = 1'b1;
+        while (!rvalid || !rlast) @(posedge clk); @(posedge clk);
+        // Backpressure write: awvalid held while wr_busy, wvalid stalled 1 cycle, early wlast on len=3, bready=0
+        @(negedge clk); awid = 4'h3; awaddr = 32'h1FC0_0000; awlen = 8'd3; awsize = 3'd2; awburst = 2'b01; awvalid = 1'b1; bready = 1'b0;
+        @(posedge clk); @(posedge clk); // keep awvalid=1 while wr_busy=1
+        @(negedge clk); awvalid = 1'b0; wvalid = 1'b0;
+        repeat(2) @(posedge clk); // wait with wvalid=0 while wr_busy=1
+        @(negedge clk); wdata = 32'h1122_3344; wstrb = 4'hF; wlast = 1'b1; wvalid = 1'b1; // early wlast on len=3
+        @(posedge clk); @(negedge clk); wvalid = 1'b0;
+        awvalid = 1'b1; repeat(2) @(posedge clk); // awvalid=1 while wr_resp_valid=1 && bready=0
+        @(negedge clk); awvalid = 1'b0; bready = 1'b1; @(posedge clk); @(posedge clk);
+
+        // Cover idle s_rready=1, WRAP read burst with busy s_arvalid, W-before-AW, and 2-beat write ending on wr_beat==wr_len (wlast=0)
+        @(negedge clk); rready = 1'b1; repeat(2) @(posedge clk);
+        @(negedge clk); rready = 1'b0; arid = 4'h4; araddr = 32'h1FC0_0008; arlen = 8'd1; arsize = 3'd2; arburst = 2'b10; arvalid = 1'b1;
+        @(posedge clk); @(posedge clk); // 2nd cycle keeps s_arvalid=1 while !s_arready (rd_busy=1)
+        @(negedge clk); arvalid = 1'b0;
+        read_beat(4'h4, 32'h0000_0000, 2'b00, 1'b0);
+        read_beat(4'h4, 32'h0000_0000, 2'b00, 1'b1);
+        @(negedge clk); wvalid = 1'b1; wlast = 1'b0; wdata = 32'hCAFE_BABE; @(posedge clk); // W while !wr_busy
+        @(negedge clk); awid = 4'h7; awaddr = 32'h1FC0_0000; awlen = 8'd1; awsize = 3'd2; awburst = 2'b01; awvalid = 1'b1; bready = 1'b0;
+        wvalid = 1'b0; @(posedge clk); @(negedge clk); awvalid = 1'b0;
+        wvalid = 1'b1; wlast = 1'b0; wdata = 32'h1234_5678; @(posedge clk); // beat 0: !wlast && wr_beat!=wr_len
+        // Beat 1: !wlast && wr_beat==wr_len
+        wdata = 32'h9ABC_DEF0; @(posedge clk);
+        @(negedge clk); wvalid = 1'b0; bready = 1'b1;
+        while (!bvalid) @(negedge clk); @(posedge clk);
+
+        // Extra Cond closure for axi_boot_rom:
+        // s_awvalid=0 in idle (default), s_arvalid && !s_arready (busy), s_rready=1 while !s_rvalid,
+        // s_wvalid=1 while !wr_busy (already covered) & while wr_resp_valid=1 (L173: !wr_resp_valid=0)
+        @(negedge clk); rready = 1'b1; @(posedge clk); // !s_rvalid && s_rready
+        @(negedge clk); rready = 1'b0;
+        arid = 4'h8; araddr = 32'h1FC0_0000; arlen = 8'd0; arsize = 3'd2; arburst = 2'b01; arvalid = 1'b1;
+        @(posedge clk); @(posedge clk); // in rd_busy: s_arvalid=1 && !s_arready (C132)
+        @(negedge clk); arvalid = 1'b0; rready = 1'b1;
+        while (!rvalid) @(posedge clk); @(posedge clk);
+        // Trigger wr_resp_valid=1, hold bready=0, then assert awvalid & wvalid to hit !s_awready & !s_wready
+        @(negedge clk); awid = 4'h9; awaddr = 32'h1FC0_0000; awlen = 8'd0; awsize = 3'd2; awburst = 2'b01; awvalid = 1'b1; bready = 1'b0;
+        while (!awready) @(negedge clk); @(posedge clk); @(negedge clk); awvalid = 1'b0;
+        wdata = 32'h0; wlast = 1'b1; wvalid = 1'b1; @(posedge clk);
+        @(negedge clk); wvalid = 1'b0; // now wr_resp_valid=1, bready=0
+        awvalid = 1'b1; wvalid = 1'b1; @(posedge clk); // hits !s_awready & !s_wready while wr_resp_valid=1
+        @(negedge clk); awvalid = 1'b0; wvalid = 1'b0; bready = 1'b1; @(posedge clk);
+
         if (errors == 0) begin
             $display("REGRESSION_TEST_SUCCESS axi_boot_rom");
         end else begin

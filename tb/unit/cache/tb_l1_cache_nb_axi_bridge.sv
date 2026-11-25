@@ -149,6 +149,134 @@ module tb_l1_cache_nb_axi_bridge;
         end
         rst_n = 1'b1;
 
+        // Multi-beat read with error on beat 0 followed by OKAY beats (covers L141/147 [1 0])
+        issue_read(32'h00000400);
+        begin : err_b0
+            integer beat;
+            for (beat = 0; beat < 8; beat = beat + 1) begin
+                @(negedge clk);
+                rid = 4'd0; rresp = (beat == 0) ? 2'b10 : 2'b00; rlast = (beat == 7);
+                rdata_q = 32'h4444_0000 + beat; rvalid = 1'b1;
+                @(posedge clk);
+                @(negedge clk); rvalid = 1'b0; rlast = 1'b0; rresp = 2'b00;
+            end
+        end
+        check_response(32'h00000400, 32'h44440000, 1'b1);
+
+        // Write transaction with AW/W/B wait-state backpressure (L156, L157, L161)
+        begin : wr_bp
+            integer beat, cyc;
+            @(negedge clk);
+            line_req_addr = 32'h00000500; line_req_we = 1'b1;
+            line_req_wdata = {8{32'hA5A5_5A5A}}; line_req_valid = 1'b1;
+            cyc = 0; while (!line_req_ready && cyc < 20) begin @(negedge clk); cyc = cyc + 1; end
+            @(negedge clk); line_req_valid = 1'b0; line_req_we = 1'b0;
+            repeat(2) @(posedge clk);
+            @(negedge clk); awready = 1'b1; @(posedge clk); @(negedge clk); awready = 1'b0;
+            repeat(2) @(posedge clk);
+            @(negedge clk); wready = 1'b1;
+            for (beat = 0; beat < 8; beat = beat + 1) @(posedge clk);
+            @(negedge clk); wready = 1'b0;
+            repeat(2) @(posedge clk);
+            @(negedge clk); bvalid = 1'b1; @(posedge clk); @(negedge clk); bvalid = 1'b0;
+
+            // Campaign 5 additions: idle handshakes, bvalid while !bready, full read slots + write conflict,
+            // beat==7 && !rlast, force_uncached_read, and reset during active write FSM states.
+            repeat(2) @(posedge clk);
+            // Idle ready/bvalid pulses while bridge is idle (C[156], C[157], C[161])
+            @(negedge clk);
+            awready = 1'b1; wready = 1'b1; arready = 1'b1; bvalid = 1'b1;
+            @(posedge clk);
+            @(negedge clk);
+            awready = 1'b0; wready = 1'b0; arready = 1'b0; bvalid = 1'b0;
+
+            // Issue 2 concurrent reads: slot 0 uncached (stalled AR first for C[86]), slot 1 normal
+            @(negedge clk);
+            line_req_valid = 1'b1; line_req_we = 1'b0; force_uncached_read = 1'b1; line_req_addr = 32'h0000_0400;
+            @(posedge clk);
+            @(negedge clk);
+            force_uncached_read = 1'b0; arready = 1'b1; // ar_sel=0 accepted with uncached=1
+            line_req_addr = 32'h0000_0500;
+            @(posedge clk);
+            // Both slots now active (free_rd==-1): hold line_req_valid=1, line_req_we=1 (C[64] free_rd=-1 -> '0 0')
+            @(negedge clk);
+            arready = 1'b1;
+            line_req_valid = 1'b1; line_req_we = 1'b1; line_req_addr = 32'h0000_0600;
+            @(posedge clk);
+            @(negedge clk);
+            line_req_valid = 1'b0; line_req_we = 1'b0; arready = 1'b0;
+
+            // Drain slot 0 with 8 beats where beat==7 has rlast=0 (C[142] '0 1')
+            for (beat = 0; beat < 8; beat = beat + 1) begin
+                @(negedge clk);
+                rvalid = 1'b1; rid = 4'd0; rresp = 2'b00; rdata_q = 32'hA000_0000 + beat;
+                rlast = 1'b0; // deliberately 0 even on beat 7!
+                @(posedge clk);
+            end
+            @(negedge clk); rvalid = 1'b0;
+
+            // Now rd_active[0]==0, rd_active[1]==1: assert write request (C[64] '1 1 1 0')
+            line_req_valid = 1'b1; line_req_we = 1'b1; line_req_addr = 32'h0000_0600;
+            @(posedge clk);
+            @(negedge clk); line_req_valid = 1'b0; line_req_we = 1'b0;
+
+            // Drain slot 1 cleanly
+            for (beat = 0; beat < 8; beat = beat + 1) begin
+                @(negedge clk);
+                rvalid = 1'b1; rid = 4'd1; rresp = 2'b00; rdata_q = 32'hB000_0000 + beat;
+                rlast = (beat == 7);
+                @(posedge clk);
+            end
+            @(negedge clk); rvalid = 1'b0; rlast = 1'b0;
+
+            // Issue another single read into slot 0? Use write first, then request slot 0 read + hold, complete write etc.
+            // First check rd_active[0]=1, rd_active[1]=0 while attempting write (C[64] '1 1 0 1')
+            @(negedge clk);
+            line_req_valid = 1'b1; line_req_we = 1'b0; line_req_addr = 32'h0000_0700; arready = 1'b1;
+            @(posedge clk);
+            @(negedge clk);
+            line_req_valid = 1'b1; line_req_we = 1'b1; line_req_addr = 32'h0000_0800; arready = 1'b0;
+            @(posedge clk);
+            @(negedge clk); line_req_valid = 1'b0; line_req_we = 1'b0;
+            // Drain slot 0 read
+            for (beat = 0; beat < 8; beat = beat + 1) begin
+                @(negedge clk);
+                rvalid = 1'b1; rid = 4'd0; rresp = 2'b00; rdata_q = 32'hC000_0000 + beat;
+                rlast = (beat == 7);
+                @(posedge clk);
+            end
+            @(negedge clk); rvalid = 1'b0; rlast = 1'b0;
+
+            // Start a write while holding awready=0 -> wr_active=1 -> assert another write (C[64] '0 1 1 1')
+            @(negedge clk);
+            line_req_valid = 1'b1; line_req_we = 1'b1; line_req_addr = 32'h0000_0900; line_req_wdata = {8{32'h5A5A_A5A5}};
+            awready = 1'b0; wready = 1'b0; bvalid = 1'b0;
+            @(posedge clk);
+            @(negedge clk); // Now in ST_AW with wr_active=1
+            line_req_valid = 1'b1; line_req_we = 1'b1;
+            @(posedge clk);
+            // Reset while in ST_W after accepting AW, then reset while in ST_B after W
+            @(negedge clk); line_req_valid = 1'b0; line_req_we = 1'b0; awready = 1'b1;
+            @(posedge clk); // ST_AW -> ST_W
+            @(negedge clk); awready = 1'b0; wready = 1'b0;
+            @(posedge clk); // hold ST_W
+            @(negedge clk); rst_n = 1'b0; @(posedge clk);
+            @(negedge clk); rst_n = 1'b1; @(posedge clk);
+
+            // Second write through ST_W -> ST_B -> reset during ST_B
+            @(negedge clk);
+            line_req_valid = 1'b1; line_req_we = 1'b1; line_req_addr = 32'h0000_0A00; awready = 1'b1;
+            @(posedge clk);
+            @(negedge clk); line_req_valid = 1'b0; line_req_we = 1'b0; awready = 1'b0;
+            @(posedge clk); // ST_AW -> ST_W
+            @(negedge clk); wready = 1'b1;
+            for (beat = 0; beat < 8; beat = beat + 1) @(posedge clk);
+            @(negedge clk); wready = 1'b0; bvalid = 1'b0;
+            @(posedge clk); // stay ST_B
+            @(negedge clk); rst_n = 1'b0; @(posedge clk);
+            @(negedge clk); rst_n = 1'b1; @(posedge clk);
+        end
+
         if (errors == 0)
             $display("REGRESSION_TEST_SUCCESS l1nb_axi_bridge slots=2 ooo=1 reset=1");
         else

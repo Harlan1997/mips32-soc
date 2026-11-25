@@ -250,6 +250,12 @@ module tb_qspi_cmd_behavioral;
             rd_value[5] || rd_value[6])
             fail("QSPI reset did not restore clean status");
 
+        // Cover APB read from A_CMD_TRIG (0x100) and remaining register toggle patterns
+        apb_read(A_CMD_TRIG, rd_value);
+        apb_write(A_CMD_ADDR, 32'hFFFF_FFFF); apb_write(A_CMD_ADDR, 32'h5555_AAAA); apb_write(A_CMD_ADDR, 32'h0000_0000);
+        apb_write(A_TX_DATA, 32'hFFFF_FFFF); apb_write(A_TX_DATA, 32'h0000_0000);
+        apb_write(A_TIMEOUT, 32'hFFFF_FFFF); apb_write(A_TIMEOUT, 32'h0000_0000);
+
         $display("REGRESSION_TEST_SUCCESS qspi_cmd_behavioral");
         $finish;
     end

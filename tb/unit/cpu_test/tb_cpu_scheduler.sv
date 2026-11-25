@@ -18,6 +18,10 @@ module tb_cpu_scheduler;
     @(negedge clk); restore_ack=1; @(posedge clk); if(!sw||sw_to!==1) errors=errors+1; @(negedge clk); restore_ack=0;
     if(current_task!==1) errors=errors+1;
     @(negedge clk); ipi_resched=1; @(posedge clk); ipi_resched=0; @(posedge clk); if(!save_req||save_task!==1) errors=errors+1;
+    // Also cover active_mask==0 with trigger, and selected==current_r (single active task = current)
+    rst_n=0; @(posedge clk); @(negedge clk); rst_n=1;
+    active_mask=4'b0000; timer_tick=1; @(posedge clk); @(negedge clk); timer_tick=0;
+    active_mask=4'b0001; yield_req=1; @(posedge clk); @(negedge clk); yield_req=0;
     if(errors==0)$display("REGRESSION_TEST_SUCCESS cpu_scheduler"); else $display("REGRESSION_TEST_FAILED cpu_scheduler errors=%0d",errors);
     $finish;
   end

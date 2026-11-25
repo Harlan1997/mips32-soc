@@ -158,6 +158,63 @@ module tb_micro_tlb;
         fill_i_mask(32'h0006_0004, 20'h35000, 16'h0000, 1'b0);
         check("invalid permission is preserved", i_hit && !i_v);
 
+        // Sweep all 4 ways of i/d micro-TLBs for global/ASID/invalid mismatch coverage.
+        begin : micro_tlb_all_ways_cov
+            integer wi;
+            // Clear valid, then fill 4 distinct local pages (global=0, ASID=8'h11)
+            @(negedge clk); flush = 1'b1; @(posedge clk); @(negedge clk); flush = 1'b0;
+            for (wi = 0; wi < 4; wi = wi + 1) begin
+                @(negedge clk);
+                i_va = 32'h2000_0000 + (wi * 32'h0000_2000);
+                i_asid = 8'h11; i_main_hit = 1'b1; i_main_multi_hit = 1'b0;
+                i_main_mask = 16'h0000; i_main_vpn2 = i_va[31:13]; i_main_g = 1'b0;
+                i_main_lo0 = make_lo(20'h40000 + wi, 3'b011, 1'b1, 1'b1, 1'b0);
+                i_main_lo1 = make_lo(20'h40100 + wi, 3'b011, 1'b1, 1'b1, 1'b0);
+                d_va = 32'h3000_0000 + (wi * 32'h0000_2000);
+                d_asid = 8'h11; d_main_hit = 1'b1; d_main_multi_hit = 1'b0;
+                d_main_mask = 16'h0000; d_main_vpn2 = d_va[31:13]; d_main_g = 1'b0;
+                d_main_lo0 = make_lo(20'h50000 + wi, 3'b011, 1'b1, 1'b1, 1'b0);
+                d_main_lo1 = make_lo(20'h50100 + wi, 3'b011, 1'b1, 1'b1, 1'b0);
+                @(posedge clk);
+                @(negedge clk);
+                i_main_hit = 1'b0; d_main_hit = 1'b0;
+            end
+            // Probe all 4 local ways with wrong ASID (valid=1, vpn_match=1, global=0, asid_match=0)
+            for (wi = 0; wi < 4; wi = wi + 1) begin
+                @(negedge clk);
+                i_va = 32'h2000_0000 + (wi * 32'h0000_2000); i_asid = 8'h22;
+                d_va = 32'h3000_0000 + (wi * 32'h0000_2000); d_asid = 8'h22;
+                #1;
+            end
+            // Flush invalidates ways while vpn/asid stay stored; probe with matching ASID ('0 1 1')
+            @(negedge clk); flush = 1'b1; @(posedge clk); @(negedge clk); flush = 1'b0;
+            for (wi = 0; wi < 4; wi = wi + 1) begin
+                @(negedge clk);
+                i_va = 32'h2000_0000 + (wi * 32'h0000_2000); i_asid = 8'h11;
+                d_va = 32'h3000_0000 + (wi * 32'h0000_2000); d_asid = 8'h11;
+                #1;
+            end
+            // Refill all 4 ways with global=1 and probe with mismatched ASID ('1 0' on global || asid)
+            for (wi = 0; wi < 4; wi = wi + 1) begin
+                @(negedge clk);
+                i_va = 32'h2000_0000 + (wi * 32'h0000_2000);
+                i_asid = 8'h11; i_main_hit = 1'b1; i_main_vpn2 = i_va[31:13]; i_main_g = 1'b1;
+                i_main_lo0 = make_lo(20'h40200 + wi, 3'b011, 1'b1, 1'b1, 1'b1);
+                d_va = 32'h3000_0000 + (wi * 32'h0000_2000);
+                d_asid = 8'h11; d_main_hit = 1'b1; d_main_vpn2 = d_va[31:13]; d_main_g = 1'b1;
+                d_main_lo0 = make_lo(20'h50200 + wi, 3'b011, 1'b1, 1'b1, 1'b1);
+                @(posedge clk);
+                @(negedge clk);
+                i_main_hit = 1'b0; d_main_hit = 1'b0;
+            end
+            for (wi = 0; wi < 4; wi = wi + 1) begin
+                @(negedge clk);
+                i_va = 32'h2000_0000 + (wi * 32'h0000_2000); i_asid = 8'h33;
+                d_va = 32'h3000_0000 + (wi * 32'h0000_2000); d_asid = 8'h33;
+                #1;
+            end
+        end
+
         if (errors == 0) $display("REGRESSION_TEST_SUCCESS micro_tlb");
         else $display("REGRESSION_TEST_FAILED micro_tlb errors=%0d", errors);
         $finish;

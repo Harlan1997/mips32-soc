@@ -195,6 +195,21 @@ module tb_axi_read_timeout_guard;
         m_rvalid = 1'b0;
         m_rlast = 1'b0;
 
+        // Exercise s_rready=0 backpressure when m_rvalid && m_rlast and s_arvalid when s_arready=0
+        m_arready = 1'b0;
+        @(negedge clk);
+        s_arid = 4'h4; s_araddr = 32'h1000_000C; s_arlen = 8'd0; s_arsize = 3'd2; s_arburst = 2'b01; s_arvalid = 1'b1;
+        s_rready = 1'b0;
+        @(posedge clk); @(posedge clk); // 2nd cycle keeps s_arvalid=1 while s_arready=0 (ST_AR)
+        @(negedge clk); s_arvalid = 1'b0; m_arready = 1'b1;
+        while (!(m_arvalid && m_arready)) @(posedge clk);
+        @(negedge clk);
+        m_rid = 4'h4; m_rdata = 32'hA5A5_5A5A; m_rresp = 2'b00; m_rlast = 1'b1; m_rvalid = 1'b1;
+        repeat(2) @(posedge clk); // holds m_rvalid && m_rlast with !m_rready (s_rready=0)
+        @(negedge clk); s_rready = 1'b1;
+        expect_response(4'h4, 2'b00, 32'hA5A5_5A5A);
+        @(negedge clk); m_rvalid = 1'b0; m_rlast = 1'b0;
+
         $display("REGRESSION_TEST_SUCCESS axi_read_timeout_guard");
         $finish;
     end
