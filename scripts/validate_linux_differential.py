@@ -72,6 +72,42 @@ def parse_files(values):
     return result
 
 
+REQUIRED_FULL_CLOSURE_FIELDS = {
+    "trace_schema", "rtl_sim_seed", "rtl_records", "rtl_produced",
+    "qemu_records", "compared_records", "rtl_unpaired_records",
+    "qemu_unpaired_records", "rtl_alignment_summary", "qemu_alignment_summary",
+    "irq_schedule_entries", "irq_schedule_released",
+    "cp0_ti_pending_schedule_entries", "cp0_ti_pending_schedule_consumed",
+    "cp0_count_schedule_entries", "cp0_count_schedule_consumed",
+    "cp0_random_schedule_entries", "cp0_random_schedule_consumed",
+    "uart_apb_schedule_entries", "uart_apb_schedule_consumed",
+    "cp0_count_seq_resync_max_lag", "qemu_stream_state_resync_drops",
+    "qemu_stream_event_resync_drops", "marker_recovered",
+    "rtl_terminal_stop_complete", "rtl_marker_validation_pass",
+    "qemu_marker_validation_pass",
+}
+REQUIRED_NONBLOCKING_DEFINES = (
+    "+define+SOC_L1_NONBLOCKING_ENABLE=1",
+    "+define+SOC_CPU_NONBLOCKING_ENABLE=1",
+    "+define+SOC_ROB_FIFO_ENABLE=1",
+    "+define+SOC_L1_NONBLOCKING_DDR_ENABLE=1",
+    "+define+TB_L1_NONBLOCKING",
+    "+define+TB_LINUX_DIFF_UART_TIMING=1",
+    "+define+SOC_FAST_SIM",
+)
+
+
+def _as_nonneg_int(manifest: dict, key: str) -> int:
+    raw = manifest.get(key)
+    try:
+        val = int(raw)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"manifest {key} must be a non-negative integer, got {raw!r}") from exc
+    if val < 0:
+        raise ValueError(f"manifest {key} must be non-negative, got {val}")
+    return val
+
+
 def validate_manifest(manifest: dict):
     if not isinstance(manifest, dict):
         raise ValueError("manifest root must be an object")
@@ -92,6 +128,53 @@ def validate_manifest(manifest: dict):
             raise ValueError(f"manifest {key} must be a positive integer")
     if manifest["entropy_mode"] == "deterministic" and not manifest["entropy_seed_id"]:
         raise ValueError("deterministic entropy requires entropy_seed_id")
+    if manifest["terminal_condition"] == "terminal_marker":
+        missing_full = sorted(REQUIRED_FULL_CLOSURE_FIELDS - set(manifest))
+        if missing_full:
+            raise ValueError("full-closure manifest missing fields: " + ", ".join(missing_full))
+        if manifest["trace_schema"] != "00020000":
+            raise ValueError(f"full-closure requires trace_schema=00020000, got {manifest['trace_schema']!r}")
+        rtl_records = _as_nonneg_int(manifest, "rtl_records")
+        rtl_produced = _as_nonneg_int(manifest, "rtl_produced")
+        qemu_records = _as_nonneg_int(manifest, "qemu_records")
+        compared = _as_nonneg_int(manifest, "compared_records")
+        rtl_unpaired = _as_nonneg_int(manifest, "rtl_unpaired_records")
+        qemu_unpaired = _as_nonneg_int(manifest, "qemu_unpaired_records")
+        if compared <= 0 or rtl_produced != rtl_records:
+            raise ValueError(
+                f"full-closure producer/consumer mismatch: produced={rtl_produced} consumed={rtl_records} compared={compared}"
+            )
+        if rtl_records != compared + rtl_unpaired or qemu_records != compared + qemu_unpaired:
+            raise ValueError("full-closure record accounting mismatch")
+        if _as_nonneg_int(manifest, "marker_recovered") != 0:
+            raise ValueError("full-closure forbids marker_recovered != 0")
+        if _as_nonneg_int(manifest, "rtl_terminal_stop_complete") != 1:
+            raise ValueError("full-closure requires rtl_terminal_stop_complete=1")
+        if _as_nonneg_int(manifest, "rtl_marker_validation_pass") != 1 or \
+                _as_nonneg_int(manifest, "qemu_marker_validation_pass") != 1:
+            raise ValueError("full-closure requires 12-marker validation on both RTL and QEMU")
+        if _as_nonneg_int(manifest, "qemu_stream_state_resync_drops") != 0 or \
+                _as_nonneg_int(manifest, "qemu_stream_event_resync_drops") != 0:
+            raise ValueError("full-closure forbids silent QEMU stream resync drops")
+        if _as_nonneg_int(manifest, "cp0_count_seq_resync_max_lag") > 0:
+            raise ValueError("full-closure requires cp0_count_seq_resync_max_lag == 0")
+        for total_k, used_k in (
+            ("irq_schedule_entries", "irq_schedule_released"),
+            ("cp0_ti_pending_schedule_entries", "cp0_ti_pending_schedule_consumed"),
+            ("cp0_count_schedule_entries", "cp0_count_schedule_consumed"),
+            ("cp0_random_schedule_entries", "cp0_random_schedule_consumed"),
+            ("uart_apb_schedule_entries", "uart_apb_schedule_consumed"),
+        ):
+            tot = _as_nonneg_int(manifest, total_k)
+            used = _as_nonneg_int(manifest, used_k)
+            if tot <= 0 or used != tot:
+                raise ValueError(f"full-closure schedule incomplete: {used_k}={used} != {total_k}={tot}")
+        vcs_extra = str(manifest.get("rtl_vcs_extra_args", ""))
+        tokens = set(vcs_extra.split())
+        if any(tok in tokens for tok in ("+define+SOC_L1_NONBLOCKING_ENABLE=1", "+define+SOC_CPU_NONBLOCKING_ENABLE=1")):
+            missing_defs = [d for d in REQUIRED_NONBLOCKING_DEFINES if d not in tokens]
+            if missing_defs:
+                raise ValueError("nonblocking full-closure missing required AGENTS.md defines: " + " ".join(missing_defs))
     return manifest_digest(manifest)
 
 

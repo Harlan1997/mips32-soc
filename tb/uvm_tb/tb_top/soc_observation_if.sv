@@ -4,6 +4,11 @@
 interface soc_observation_if(input logic clk, input logic rst_n);
     logic [31:0] retire_schema;
     logic        retire_valid;
+    logic        retire_stall;
+    logic        retire_rob_alloc;
+    logic        retire_rob_commit;
+    logic        retire_rob_flush;
+    logic        retire_fpu_mem_load;
     logic [31:0] retire_pc;
     logic [31:0] retire_instr;
     logic [31:0] retire_next_pc;
@@ -41,7 +46,9 @@ interface soc_observation_if(input logic clk, input logic rst_n);
     logic [31:0] cpu_cp0_epc;
 
     modport producer (
-        output retire_schema, output retire_valid, output retire_pc,
+        output retire_schema, output retire_valid, output retire_stall,
+        output retire_rob_alloc, output retire_rob_commit, output retire_rob_flush,
+        output retire_fpu_mem_load, output retire_pc,
         output retire_instr, output retire_next_pc, output retire_gpr_we,
         output retire_gpr_addr, output retire_gpr_data, output retire_cp0_we,
         output retire_gpr_state, output retire_hilo_state,
@@ -68,7 +75,9 @@ interface soc_observation_if(input logic clk, input logic rst_n);
     );
 
     modport consumer (
-        input retire_schema, input retire_valid, input retire_pc,
+        input retire_schema, input retire_valid, input retire_stall,
+        input retire_rob_alloc, input retire_rob_commit, input retire_rob_flush,
+        input retire_fpu_mem_load, input retire_pc,
         input retire_instr, input retire_next_pc, input retire_gpr_we,
         input retire_gpr_addr, input retire_gpr_data, input retire_cp0_we,
         input retire_gpr_state, input retire_hilo_state,

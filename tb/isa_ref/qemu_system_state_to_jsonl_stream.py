@@ -104,7 +104,8 @@ class FifoLines:
 
 
 def write_status(path, status, events, states, records_emitted,
-                 records_written, error=None):
+                 records_written, state_resync_drops=0, event_resync_drops=0,
+                 error=None):
     """Persist producer/consumer evidence even when conversion fails."""
     if not path:
         return
@@ -116,6 +117,8 @@ def write_status(path, status, events, states, records_emitted,
         "state_bytes_read": states.bytes_read,
         "retire_records_emitted": records_emitted,
         "retire_records_written": records_written,
+        "state_resync_drops": state_resync_drops,
+        "event_resync_drops": event_resync_drops,
     }
     if error is not None:
         payload["error"] = str(error)
@@ -140,6 +143,7 @@ class StateWindow:
         except StopIteration as exc:
             raise ValueError("state stream needs at least two records") from exc
         self.previous = None
+        self.resync_drops = 0
 
     def advance(self):
         self.previous = self.current
@@ -187,6 +191,7 @@ class StateWindow:
                 # index; the discarded state was never an architectural
                 # boundary for the event stream.
                 self.current = self.next
+                self.resync_drops += 1
                 try:
                     self.next = next(self.source)
                 except StopIteration:
@@ -212,6 +217,7 @@ class EventWindow:
         self.current = None
         self.previous = None
         self._pending = None
+        self.resync_drops = 0
 
     def _next_raw(self):
         if self._pending is not None:
@@ -247,6 +253,7 @@ class EventWindow:
                 except StopIteration:
                     raise
                 if self._same_instruction(candidate, self.states.current):
+                    self.resync_drops += 1
                     event = candidate
                     continue
                 raise
@@ -299,6 +306,8 @@ def main():
         written += pending_records
         pending_records = 0
 
+    state_window = None
+    event_window = None
     try:
         state_window = StateWindow(states)
         event_window = EventWindow(events, state_window)
@@ -327,10 +336,19 @@ def main():
         flush_pending()
         events.thread.join()
         states.thread.join()
-        write_status(status_path, "pass", events, states, count, written)
+        write_status(
+            status_path, "pass", events, states, count, written,
+            state_resync_drops=state_window.resync_drops,
+            event_resync_drops=event_window.resync_drops,
+        )
         print(f"QEMU_SYSTEM_RETIRE_STREAM_PASS records={count}")
     except BaseException as exc:
-        write_status(status_path, "error", events, states, count, written, exc)
+        write_status(
+            status_path, "error", events, states, count, written,
+            state_resync_drops=(state_window.resync_drops if state_window else 0),
+            event_resync_drops=(event_window.resync_drops if event_window else 0),
+            error=exc,
+        )
         raise
     finally:
         if output_fd is not None:

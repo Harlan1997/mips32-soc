@@ -68,33 +68,11 @@ normalize_marker_stream() {
 marker_stream=$(normalize_marker_stream "${marker_source}")
 marker_stream_file="${RUN_DIR}/sim/markers.normalized.log"
 printf '%s' "${marker_stream}" >"${marker_stream_file}"
-for marker in "${required_markers[@]}"; do
-    rg -q "${marker}" "${marker_stream_file}"
-done
-marker_order=$(
-    for marker in "${required_markers[@]}"; do
-        # -m limits matching lines, while the transcript is normalized to one
-        # line and can contain the boot marker twice. Keep the first byte
-        # offset explicitly so the second terminal boot marker cannot make a
-        # valid sequence look out of order.
-        rg -bo -m 1 "${marker}" "${marker_stream_file}" |
-            cut -d: -f1 | head -n 1
-    done
-)
-previous_line=0
-while IFS= read -r marker_line; do
-    [[ -n "${marker_line}" ]] || continue
-    if (( marker_line <= previous_line )); then
-        echo "RTL generic userspace gate: required markers are out of order" >&2
-        exit 1
-    fi
-    previous_line=${marker_line}
-done <<<"${marker_order}"
-terminal_count=$(rg -o 'MIPS32_SOC_LINUX_TERMINAL' "${marker_stream_file}" | wc -l | tr -d ' ')
-if [[ "${terminal_count}" != "1" ]]; then
-    echo "RTL generic userspace gate: terminal marker count=${terminal_count}, expected 1" >&2
-    exit 1
-fi
+ROOT_DIR=$(cd "${SCRIPT_DIR}/../.." && pwd)
+python3 "${ROOT_DIR}/scripts/validate_qemu_linux_terminal.py" \
+    --text-log "${marker_stream_file}" \
+    --name "RTL generic userspace" \
+    --output "${RUN_DIR}/sim/markers_validation.json"
 if rg -i -q 'Kernel panic|Oops:|BUG:|REGRESSION_TEST_FAILED|SIGABRT|MIPS32_SOC_LINUX_[A-Z0-9_]+_FAILURE' \
     "${SIM_LOG}" "${marker_source}"; then
     echo "RTL generic userspace gate: fatal Linux/simulator diagnostic found" >&2

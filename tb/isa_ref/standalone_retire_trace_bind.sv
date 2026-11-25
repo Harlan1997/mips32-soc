@@ -8,6 +8,13 @@ bind `RETIRE_BIND_TARGET soc_observation_bind u_soc_retire_observation_bind (
     .obs_if               (retire_obs_if),
     .retire_schema        (32'h00010000),
     .retire_valid         (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.wb_valid),
+    .retire_stall         (!u_soc.u_impl.u_core_subsystem.u_core.u_cpu.ex_mem_bundle_advance),
+    .retire_rob_alloc     (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.rob_alloc_fire),
+    .retire_rob_commit    (!u_soc.u_impl.u_core_subsystem.u_core.u_cpu.rob_stall &&
+                           u_soc.u_impl.u_core_subsystem.u_core.u_cpu.rob_head_ready),
+    .retire_rob_flush     (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.flush_mem_wb),
+    .retire_fpu_mem_load  (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.fpu_mem_lwc1_commit ||
+                           u_soc.u_impl.u_core_subsystem.u_core.u_cpu.fpu_mem_ldc1_commit),
     .retire_pc            (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.wb_pc),
     .retire_instr         (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.wb_inst),
     .retire_next_pc       (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.wb_next_pc),

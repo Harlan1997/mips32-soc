@@ -6,6 +6,11 @@ module soc_observation_bind (
 
     input logic [31:0] retire_schema,
     input logic        retire_valid,
+    input logic        retire_stall = 1'b0,
+    input logic        retire_rob_alloc = 1'b0,
+    input logic        retire_rob_commit = 1'b0,
+    input logic        retire_rob_flush = 1'b0,
+    input logic        retire_fpu_mem_load = 1'b0,
     input logic [31:0] retire_pc,
     input logic [31:0] retire_instr,
     input logic [31:0] retire_next_pc,
@@ -51,6 +56,11 @@ module soc_observation_bind (
 
     assign obs_if.retire_schema      = retire_schema;
     assign obs_if.retire_valid       = retire_valid;
+    assign obs_if.retire_stall       = retire_stall;
+    assign obs_if.retire_rob_alloc   = retire_rob_alloc;
+    assign obs_if.retire_rob_commit  = retire_rob_commit;
+    assign obs_if.retire_rob_flush   = retire_rob_flush;
+    assign obs_if.retire_fpu_mem_load = retire_fpu_mem_load;
     assign obs_if.retire_pc          = retire_pc;
     assign obs_if.retire_instr       = retire_instr;
     assign obs_if.retire_next_pc     = retire_next_pc;

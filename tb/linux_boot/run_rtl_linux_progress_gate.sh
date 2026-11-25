@@ -133,6 +133,7 @@ LINUX_STALL_TRACE_CYCLE_START=${LINUX_STALL_TRACE_CYCLE_START:-0}
 LINUX_STALL_TRACE_PC=${LINUX_STALL_TRACE_PC:-0}
 LINUX_REQUIRE_PROGRESS=${LINUX_REQUIRE_PROGRESS:-1}
 LINUX_REQUIRE_USERSPACE=${LINUX_REQUIRE_USERSPACE:-0}
+LINUX_ALLOW_MARKER_RECOVERY=${LINUX_ALLOW_MARKER_RECOVERY:-0}
 LINUX_EXCEPTION_TRACE=${LINUX_EXCEPTION_TRACE:-0}
 LINUX_EXCEPTION_TRACE_LIMIT=${LINUX_EXCEPTION_TRACE_LIMIT:-256}
 LINUX_EXCEPTION_FRAME_TRACE=${LINUX_EXCEPTION_FRAME_TRACE:-0}
@@ -627,10 +628,11 @@ timeout "${HOST_TIMEOUT}" env \
 status=$?
 set -e
 
-# The RTL testbench can continue running after the userspace contract has
-# emitted its terminal marker. Preserve that strict result when the enclosing
-# host timeout expires, while still rejecting timeouts without the marker.
+# Nonzero simulator exit / host timeout must NOT be masked as PASS by default
+# (AGENTS.md: no watchdog or EOF condition).  Only an explicit diagnostic
+# opt-in (LINUX_ALLOW_MARKER_RECOVERY=1) may recover a post-marker timeout.
 if [[ "${status}" -ne 0 &&
+      "${LINUX_ALLOW_MARKER_RECOVERY}" == "1" &&
       "${LINUX_REQUIRE_USERSPACE}" == "1" &&
       ( -s "${sim_dir}/sim_runtime.log" || -s "${LINUX_UART_TRANSCRIPT}" ) ]] &&
    ( has_required_linux_marker "${sim_dir}/sim_runtime.log" ||
@@ -720,6 +722,8 @@ fi
 if [[ "${LINUX_TERMINAL_STOP}" == "1" ]]; then
     if [[ "${terminal_count}" -ne 1 ]]; then
         result="FAIL (terminal marker count=${terminal_count}, expected 1)"
+    elif ! grep -q 'LINUX_TERMINAL_STOP_COMPLETE' "${sim_dir}/sim.log"; then
+        result="FAIL (missing LINUX_TERMINAL_STOP_COMPLETE in sim.log)"
     else
         result="PASS (terminal-marker full workload)"
     fi
@@ -814,6 +818,11 @@ if [[ "${LINUX_FPU_LEGACY_SIGNAL_ABI_REQUIRED}" == "1" &&
 fi
 if [[ "${LINUX_TERMINAL_STOP}" == "1" && "${terminal_count}" -ne 1 ]]; then
     echo "RTL Linux progress gate: terminal marker count=${terminal_count}, expected 1" >&2
+    exit 1
+fi
+if [[ "${LINUX_TERMINAL_STOP}" == "1" ]] &&
+   ! grep -q 'LINUX_TERMINAL_STOP_COMPLETE' "${sim_dir}/sim.log"; then
+    echo "RTL Linux progress gate: missing LINUX_TERMINAL_STOP_COMPLETE in ${sim_dir}/sim.log" >&2
     exit 1
 fi
 echo "RTL Linux progress gate: PASS (userspace marker count=${marker_count}, simulator status=${status})"

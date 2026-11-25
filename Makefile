@@ -13,7 +13,7 @@ JOBS ?= 1
 # Keep the QEMU reference path configurable and visible to every recipe and
 # recursive make invoked by aggregate gates.  This is required for external
 # scratch builds when the repository's default dependency tree is absent.
-QEMU_SRC ?= $(ROOT_DIR)/build/deps/src/qemu-9.2.0
+QEMU_SRC ?= $(if $(wildcard $(ROOT_DIR)/build/deps/src/qemu-9.2.0/configure),$(ROOT_DIR)/build/deps/src/qemu-9.2.0,$(if $(wildcard /data/disk/tmp/mips32-soc/qemu-9.2.0/configure),/data/disk/tmp/mips32-soc/qemu-9.2.0,$(ROOT_DIR)/build/deps/src/qemu-9.2.0))
 QEMU_BUILD ?= $(QEMU_SRC)/build-mipsel-softmmu
 QEMU_BIN ?= $(QEMU_BUILD)/qemu-system-mipsel
 export QEMU_SRC QEMU_BUILD QEMU_BIN
@@ -958,6 +958,7 @@ qemu-system-irq-replay-schedule-test:
 	python3 -m py_compile tb/isa_ref/merge_irq_replay_schedule.py tb/isa_ref/test_merge_irq_replay_schedule.py
 	python3 tb/isa_ref/test_merge_irq_replay_schedule.py
 
+# QEMU-only Linux terminal summary closure (SKIP_COMPARE=1; does NOT run RTL differential).
 qemu-system-linux-full-closure-gate: qemu-system-mips32-soc-ref qemu-system-irq-replay-schedule-test
 	chmod +x tb/isa_ref/run_qemu_linux_terminal_closure_gate.sh
 	QEMU_BIN=$(QEMU_BIN) QEMU_SRC=$(QEMU_SRC) QEMU_BUILD=$(QEMU_BUILD) \
@@ -965,9 +966,22 @@ qemu-system-linux-full-closure-gate: qemu-system-mips32-soc-ref qemu-system-irq-
 	RUN_DIR=$(BUILD_DIR)/isa_ref/qemu_linux_full_closure \
 	tb/isa_ref/run_qemu_linux_terminal_closure_gate.sh
 
-qemu-system-linux-full-differential-gate: qemu-system-irq-replay-schedule-test
+# True live-FIFO RTL-vs-QEMU full Linux terminal differential closure (blocking default).
+qemu-system-linux-full-differential-gate: qemu-system-irq-replay-schedule-test linux-differential-contract-test
 	QEMU_BIN=$(QEMU_BIN) QEMU_SRC=$(QEMU_SRC) QEMU_BUILD=$(QEMU_BUILD) \
-	KERNEL=$(KERNEL) LINUX_IMAGE_DIR=$(LINUX_IMAGE_DIR) RUN_DIR=$(RUN_DIR) \
+	KERNEL=$(KERNEL) LINUX_IMAGE_DIR=$(LINUX_IMAGE_DIR) \
+	RTL_SIM_SEED=$(or $(RTL_SIM_SEED),1) \
+	LINUX_VCS_EXTRA_ARGS="$(LINUX_VCS_EXTRA_ARGS)" \
+	RUN_DIR=$(or $(RUN_DIR),$(BUILD_DIR)/isa_ref/qemu_linux_full_differential) \
+	bash tb/isa_ref/run_qemu_linux_full_closure_gate.sh
+
+# True live-FIFO RTL-vs-QEMU full Linux terminal differential closure (opt-in nonblocking, all 7 AGENTS.md defines).
+qemu-system-linux-full-differential-nonblocking-gate: qemu-system-irq-replay-schedule-test linux-differential-contract-test
+	QEMU_BIN=$(QEMU_BIN) QEMU_SRC=$(QEMU_SRC) QEMU_BUILD=$(QEMU_BUILD) \
+	KERNEL=$(KERNEL) LINUX_IMAGE_DIR=$(LINUX_IMAGE_DIR) \
+	RTL_SIM_SEED=$(or $(RTL_SIM_SEED),1) \
+	LINUX_VCS_EXTRA_ARGS="+define+SOC_L1_NONBLOCKING_ENABLE=1 +define+SOC_CPU_NONBLOCKING_ENABLE=1 +define+SOC_ROB_FIFO_ENABLE=1 +define+SOC_L1_NONBLOCKING_DDR_ENABLE=1 +define+TB_L1_NONBLOCKING +define+TB_LINUX_DIFF_UART_TIMING=1 +define+SOC_FAST_SIM $(LINUX_VCS_EXTRA_ARGS)" \
+	RUN_DIR=$(or $(RUN_DIR),$(BUILD_DIR)/isa_ref/qemu_linux_full_differential_nb) \
 	bash tb/isa_ref/run_qemu_linux_full_closure_gate.sh
 
 qemu-system-linux-terminal-closure-gate: qemu-system-mips32-soc-ref
@@ -1079,6 +1093,14 @@ qemu-system-isa-r2-differential-gate: qemu-system-mips32-soc-ref
 qemu-system-random-isa-differential-gate:
 	chmod +x tb/isa_ref/run_qemu_system_random_isa_differential_gate.sh
 	BUILD_DIR=$(BUILD_DIR) RUN_DIR=$(BUILD_DIR)/isa_ref/qemu_system_random_isa_differential tb/isa_ref/run_qemu_system_random_isa_differential_gate.sh
+
+qemu-system-random-isa-fpu-differential-gate:
+	chmod +x tb/isa_ref/run_qemu_system_random_isa_differential_gate.sh
+	BUILD_DIR=$(BUILD_DIR) ENABLE_FPU=1 RUN_DIR=$(BUILD_DIR)/isa_ref/qemu_system_random_isa_fpu_differential tb/isa_ref/run_qemu_system_random_isa_differential_gate.sh
+
+qemu-system-random-isa-nonblocking-differential-gate:
+	chmod +x tb/isa_ref/run_qemu_system_random_isa_differential_gate.sh
+	BUILD_DIR=$(BUILD_DIR) VCS_EXTRA_ARGS='+define+SOC_L1_NONBLOCKING_ENABLE=1 +define+SOC_CPU_NONBLOCKING_ENABLE=1 +define+SOC_ROB_FIFO_ENABLE=1 +define+SOC_L1_NONBLOCKING_DDR_ENABLE=1' RUN_DIR=$(BUILD_DIR)/isa_ref/qemu_system_random_isa_nb_differential tb/isa_ref/run_qemu_system_random_isa_differential_gate.sh
 
 qemu-system-fpu-single-differential-gate: qemu-system-mips32-soc-ref
 	chmod +x tb/isa_ref/run_qemu_system_differential_gate.sh
@@ -1870,9 +1892,9 @@ retire-trace-fifo-gate:
 
 mem-stage-gate:
 	$(MAKE) -C sim STAGE=mem BUILD_DIR=$(BUILD_DIR) all
-	@test -s "$(BUILD_DIR)/mem-stage/sim.log"
-	@grep -q 'SCB_PASS' "$(BUILD_DIR)/mem-stage/sim.log"
-	@! grep -q 'SCB_FAIL' "$(BUILD_DIR)/mem-stage/sim.log"
+	@test -s "$(BUILD_DIR)/stage/mem/sim.log"
+	@grep -q 'SCB_PASS' "$(BUILD_DIR)/stage/mem/sim.log"
+	@! grep -q 'SCB_FAIL' "$(BUILD_DIR)/stage/mem/sim.log"
 	@echo "MEM-stage merge/load-store gate: PASS"
 
 project-tree:

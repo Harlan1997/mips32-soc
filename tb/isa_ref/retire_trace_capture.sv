@@ -35,10 +35,28 @@ module retire_trace_capture (
     string fpr_text;
     string trace_line;
     string mem_wdata_hi_field;
-    logic [1023:0] fpr_state_d1, fpr_state_d2;
-    logic [1023:0] fpr_hi_state_d1, fpr_hi_state_d2;
-    logic          fpr_fr_d1, fpr_fr_d2;
-    logic [31:0] fcsr_state_d1, fcsr_state_d2;
+    localparam bit FPU_ROB_FIFO_STAGE = (`SOC_CPU_NONBLOCKING_ENABLE != 0) &&
+                                        (`SOC_L1_NONBLOCKING_ENABLE != 0) &&
+                                        (`SOC_ROB_FIFO_ENABLE != 0);
+    logic [1023:0] fpr_state_d1, fpr_state_d2, fpr_state_d3;
+    logic [1023:0] fpr_hi_state_d1, fpr_hi_state_d2, fpr_hi_state_d3;
+    logic          fpr_fr_d1, fpr_fr_d2, fpr_fr_d3;
+    logic [31:0]   fcsr_state_d1, fcsr_state_d2, fcsr_state_d3;
+    logic [1023:0] fpr_rob_slot [0:3];
+    logic [1023:0] fpr_hi_rob_slot [0:3];
+    logic          fpr_fr_rob_slot [0:3];
+    logic [31:0]   fcsr_rob_slot [0:3];
+    logic [1:0]    fpu_rob_head, fpu_rob_tail;
+    logic          fpu_mem_load_patch_pending;
+    logic [1:0]    fpu_mem_load_patch_slot;
+    wire [1023:0]  fpr_d1_eff = fpu_mem_load_patch_pending ? obs_if.retire_fpr_state : fpr_state_d1;
+    wire [1023:0]  fpr_hi_d1_eff = fpu_mem_load_patch_pending ? obs_if.retire_fpr_hi_state : fpr_hi_state_d1;
+    wire           fpr_fr_d1_eff = fpu_mem_load_patch_pending ? obs_if.retire_fpr_fr : fpr_fr_d1;
+    wire [31:0]    fcsr_d1_eff = fpu_mem_load_patch_pending ? obs_if.retire_fcsr_state : fcsr_state_d1;
+    wire [1023:0] fpr_state_aligned    = FPU_ROB_FIFO_STAGE ? fpr_state_d3    : fpr_state_d2;
+    wire [1023:0] fpr_hi_state_aligned = FPU_ROB_FIFO_STAGE ? fpr_hi_state_d3 : fpr_hi_state_d2;
+    wire          fpr_fr_aligned       = FPU_ROB_FIFO_STAGE ? fpr_fr_d3       : fpr_fr_d2;
+    wire [31:0]   fcsr_state_aligned   = FPU_ROB_FIFO_STAGE ? fcsr_state_d3   : fcsr_state_d2;
     logic [1023:0] gpr_state_post;
     logic [63:0] retired_hilo_state;
     logic [63:0] hilo_result_queue [0:15];
@@ -169,32 +187,104 @@ module retire_trace_capture (
     end
 
     // FPU state is committed in the CPU ID stage, while the common retire
-    // observation is the later MEM/WB commit. Two clock history stages align
-    // the state snapshot with the instruction represented by wb_valid.
+    // observation is the later MEM/WB commit. Two un-stalled pipeline advance
+    // history stages align the state snapshot with the instruction represented
+    // by wb_valid even across I-cache/D-cache/MDU stalls.
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             fpr_state_d1 <= 1024'd0;
             fpr_state_d2 <= 1024'd0;
+            fpr_state_d3 <= 1024'd0;
             fpr_hi_state_d1 <= 1024'd0;
             fpr_hi_state_d2 <= 1024'd0;
+            fpr_hi_state_d3 <= 1024'd0;
             fpr_fr_d1 <= 1'b0;
             fpr_fr_d2 <= 1'b0;
+            fpr_fr_d3 <= 1'b0;
             fcsr_state_d1 <= 32'd0;
             fcsr_state_d2 <= 32'd0;
+            fcsr_state_d3 <= 32'd0;
+            fpu_rob_head <= 2'd0;
+            fpu_rob_tail <= 2'd0;
+            fpu_mem_load_patch_pending <= 1'b0;
+            fpu_mem_load_patch_slot <= 2'd0;
+            for (int r_i = 0; r_i < 4; r_i = r_i + 1) begin
+                fpr_rob_slot[r_i] <= 1024'd0;
+                fpr_hi_rob_slot[r_i] <= 1024'd0;
+                fpr_fr_rob_slot[r_i] <= 1'b0;
+                fcsr_rob_slot[r_i] <= 32'd0;
+            end
             cycle_count <= 0;
             retired_hilo_state = 64'd0;
             hilo_queue_head = 0;
             hilo_queue_tail = 0;
             hilo_queue_count = 0;
         end else begin
-            fpr_state_d2 <= fpr_state_d1;
-            fpr_state_d1 <= obs_if.retire_fpr_state;
-            fpr_hi_state_d2 <= fpr_hi_state_d1;
-            fpr_hi_state_d1 <= obs_if.retire_fpr_hi_state;
-            fpr_fr_d2 <= fpr_fr_d1;
-            fpr_fr_d1 <= obs_if.retire_fpr_fr;
-            fcsr_state_d2 <= fcsr_state_d1;
-            fcsr_state_d1 <= obs_if.retire_fcsr_state;
+            if (!FPU_ROB_FIFO_STAGE) begin
+                if (obs_if.retire_stall !== 1'b1) begin
+                    fpr_state_d2 <= fpr_state_d1;
+                    fpr_state_d1 <= obs_if.retire_fpr_state;
+                    fpr_hi_state_d2 <= fpr_hi_state_d1;
+                    fpr_hi_state_d1 <= obs_if.retire_fpr_hi_state;
+                    fpr_fr_d2 <= fpr_fr_d1;
+                    fpr_fr_d1 <= obs_if.retire_fpr_fr;
+                    fcsr_state_d2 <= fcsr_state_d1;
+                    fcsr_state_d1 <= obs_if.retire_fcsr_state;
+                end
+            end else begin
+                // Track EX->MEM->ROB->WB explicitly so IF/D-cache stalls and
+                // variable ROB occupancy never skew the retired FPU snapshot.
+                if (obs_if.retire_stall !== 1'b1) begin
+                    fpr_state_d1 <= obs_if.retire_fpr_state;
+                    fpr_hi_state_d1 <= obs_if.retire_fpr_hi_state;
+                    fpr_fr_d1 <= obs_if.retire_fpr_fr;
+                    fcsr_state_d1 <= obs_if.retire_fcsr_state;
+                end else if (fpu_mem_load_patch_pending) begin
+                    fpr_state_d1 <= obs_if.retire_fpr_state;
+                    fpr_hi_state_d1 <= obs_if.retire_fpr_hi_state;
+                    fpr_fr_d1 <= obs_if.retire_fpr_fr;
+                    fcsr_state_d1 <= obs_if.retire_fcsr_state;
+                end
+                if (obs_if.retire_rob_flush === 1'b1) begin
+                    fpu_rob_head <= 2'd0;
+                    fpu_rob_tail <= 2'd0;
+                    fpu_mem_load_patch_pending <= 1'b0;
+                end else begin
+                    if (fpu_mem_load_patch_pending) begin
+                        fpr_rob_slot[fpu_mem_load_patch_slot] <= obs_if.retire_fpr_state;
+                        fpr_hi_rob_slot[fpu_mem_load_patch_slot] <= obs_if.retire_fpr_hi_state;
+                        fpr_fr_rob_slot[fpu_mem_load_patch_slot] <= obs_if.retire_fpr_fr;
+                        fcsr_rob_slot[fpu_mem_load_patch_slot] <= obs_if.retire_fcsr_state;
+                        fpu_mem_load_patch_pending <= 1'b0;
+                    end
+                    if (obs_if.retire_rob_alloc === 1'b1) begin
+                        fpr_rob_slot[fpu_rob_tail] <= fpr_d1_eff;
+                        fpr_hi_rob_slot[fpu_rob_tail] <= fpr_hi_d1_eff;
+                        fpr_fr_rob_slot[fpu_rob_tail] <= fpr_fr_d1_eff;
+                        fcsr_rob_slot[fpu_rob_tail] <= fcsr_d1_eff;
+                        fpu_rob_tail <= fpu_rob_tail + 2'd1;
+                        if (obs_if.retire_fpu_mem_load === 1'b1) begin
+                            fpu_mem_load_patch_pending <= 1'b1;
+                            fpu_mem_load_patch_slot <= fpu_rob_tail;
+                        end
+                    end
+                    if (obs_if.retire_rob_commit === 1'b1) begin
+                        if (fpu_mem_load_patch_pending &&
+                            (fpu_rob_head == fpu_mem_load_patch_slot)) begin
+                            fpr_state_d3 <= obs_if.retire_fpr_state;
+                            fpr_hi_state_d3 <= obs_if.retire_fpr_hi_state;
+                            fpr_fr_d3 <= obs_if.retire_fpr_fr;
+                            fcsr_state_d3 <= obs_if.retire_fcsr_state;
+                        end else begin
+                            fpr_state_d3 <= fpr_rob_slot[fpu_rob_head];
+                            fpr_hi_state_d3 <= fpr_hi_rob_slot[fpu_rob_head];
+                            fpr_fr_d3 <= fpr_fr_rob_slot[fpu_rob_head];
+                            fcsr_state_d3 <= fcsr_rob_slot[fpu_rob_head];
+                        end
+                        fpu_rob_head <= fpu_rob_head + 2'd1;
+                    end
+                end
+            end
             cycle_count <= cycle_count + 1;
             if (hilo_trace_enabled && obs_if.retire_mdu_done &&
                 obs_if.retire_mdu_op != 4'd4 &&
@@ -281,7 +371,7 @@ module retire_trace_capture (
                 $fatal(2, "RETIRE_TRACE_MAX_RECORDS exceeded: path=%s limit=%0d",
                        trace_path, max_retire_records);
             end else begin
-            fpr_text = compact_fpr != 0 ? "0" : $sformatf("%0256x", fpr_state_d2);
+            fpr_text = compact_fpr != 0 ? "0" : $sformatf("%0256x", fpr_state_aligned);
             gpr_state_post = obs_if.retire_gpr_state;
             if (obs_if.retire_gpr_we && obs_if.retire_gpr_addr != 5'd0)
                 gpr_state_post[obs_if.retire_gpr_addr*32 +: 32] =
@@ -305,8 +395,8 @@ module retire_trace_capture (
             if (is_double_store_instruction(obs_if.retire_instr)) begin
                 mem_wdata_hi_field = $sformatf(
                     ",\"mem_wdata_hi\":\"%08x\"",
-                    double_store_high_word(obs_if.retire_instr, fpr_state_d2,
-                                           fpr_hi_state_d2, fpr_fr_d2));
+                    double_store_high_word(obs_if.retire_instr, fpr_state_aligned,
+                                           fpr_hi_state_aligned, fpr_fr_aligned));
             end else begin
                 mem_wdata_hi_field = "";
             end
@@ -321,8 +411,8 @@ module retire_trace_capture (
               known_int(obs_if.retire_gpr_data), known_bit(obs_if.retire_cp0_we),
               known_int(obs_if.retire_cp0_addr), known_int(obs_if.retire_cp0_sel),
               known_int(obs_if.retire_cp0_data), state_fields, fpr_text,
-              compact_fpr != 0 ? "0" : $sformatf("%0256x", fpr_hi_state_d2),
-              known_int(fcsr_state_d2), known_bit(obs_if.retire_mem_valid),
+              compact_fpr != 0 ? "0" : $sformatf("%0256x", fpr_hi_state_aligned),
+              known_int(fcsr_state_aligned), known_bit(obs_if.retire_mem_valid),
               known_bit(obs_if.retire_mem_read), known_bit(obs_if.retire_mem_write),
               obs_if.retire_mem_addr, obs_if.retire_mem_wdata,
               mem_wdata_hi_field, obs_if.retire_mem_rdata,

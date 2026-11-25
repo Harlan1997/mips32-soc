@@ -94,6 +94,8 @@ REUSE_CPU_CYCLE_SCHEDULE=${REUSE_CPU_CYCLE_SCHEDULE:-}
 REUSE_UART_APB_SCHEDULE=${REUSE_UART_APB_SCHEDULE:-}
 REUSE_CP0_TI_PENDING_SCHEDULE=${REUSE_CP0_TI_PENDING_SCHEDULE:-}
 REUSE_CP0_TIMER_TRACE=${REUSE_CP0_TIMER_TRACE:-}
+REUSE_SCHEDULE_MANIFEST=${REUSE_SCHEDULE_MANIFEST:-}
+MAX_CP0_COUNT_SEQ_RESYNC_LAG=${MAX_CP0_COUNT_SEQ_RESYNC_LAG:-0}
 TERMINAL_MARKER=MIPS32_SOC_LINUX_TERMINAL
 
 [[ "${RTL_SIM_SEED}" =~ ^[1-9][0-9]*$ ]] || {
@@ -335,6 +337,7 @@ rtl_env=(
     LINUX_TIMEOUT_CYCLES="${RTL_WATCHDOG_CYCLES}"
     LINUX_REQUIRE_PROGRESS=1
     LINUX_REQUIRE_USERSPACE=1
+    LINUX_ALLOW_MARKER_RECOVERY=0
     LINUX_TERMINAL_STOP=1
     LINUX_VCS_EXTRA_ARGS="${LINUX_VCS_EXTRA_ARGS}"
     LINUX_TRACE_LIMIT=0
@@ -400,14 +403,18 @@ if (( capture_required )); then
     fi
     set +e
     env "${capture_env[@]}" \
-        RUN_DIR="${RUN_DIR}/rtl" \
+        RUN_DIR="${RUN_DIR}/rtl_pass1" \
         bash "${ROOT_DIR}/tb/linux_boot/run_rtl_linux_progress_gate.sh" \
         >"${capture_log}" 2>&1
     schedule_status=$?
     set -e
     if [[ ${schedule_status} -ne 0 ]] ||
        ! grep -q 'PASS (terminal-marker full workload)' \
-           "${RUN_DIR}/rtl/completion_report.md" ||
+           "${RUN_DIR}/rtl_pass1/completion_report.md" ||
+       ! grep -q 'LINUX_TERMINAL_STOP_COMPLETE' \
+           "${RUN_DIR}/rtl_pass1/sim/sim.log" ||
+       ! grep -q '^- Marker recovered after host timeout: 0$' \
+           "${RUN_DIR}/rtl_pass1/completion_report.md" ||
        { [[ -z "${REUSE_IRQ_SCHEDULE}" ]] && [[ ! -s "${IRQ_SCHEDULE}" ]]; } ||
        { [[ -z "${REUSE_CP0_COUNT_SCHEDULE}" ]] && [[ ! -s "${CP0_COUNT_SCHEDULE}" ]]; } ||
        { [[ -z "${REUSE_CPU_CYCLE_SCHEDULE}" ]] && [[ ! -s "${CPU_CYCLE_SCHEDULE}" ]]; } ||
@@ -415,11 +422,45 @@ if (( capture_required )); then
        { [[ -z "${REUSE_CP0_RANDOM_SCHEDULE}" ]] && [[ ! -s "${CP0_RANDOM_SCHEDULE}" ]]; } ||
        [[ ! -s "${CP0_TI_PENDING_SCHEDULE}" ]] || [[ ! -s "${CP0_TIMER_TRACE}" ]]; then
         tail -100 "${capture_log}" >&2 || true
-        echo "full QEMU closure: RTL schedule capture failed" >&2
+        echo "full QEMU closure: RTL schedule capture (Pass 1) failed" >&2
         exit 1
     fi
 else
     echo "full QEMU closure: reusing IRQ, CP0 Count/Random, CPU cycle, and UART APB schedules" >&2
+    if [[ -n "${REUSE_SCHEDULE_MANIFEST}" ]]; then
+        python3 - "${REUSE_SCHEDULE_MANIFEST}" \
+            "${RTL_SIM_SEED}" "${LINUX_VCS_EXTRA_ARGS}" "${KERNEL}" \
+            "${IRQ_SCHEDULE}" "${CP0_COUNT_SCHEDULE}" "${CP0_RANDOM_SCHEDULE}" \
+            "${CPU_CYCLE_SCHEDULE}" "${UART_APB_SCHEDULE}" \
+            "${CP0_TI_PENDING_SCHEDULE}" "${CP0_TIMER_TRACE}" << 'PY'
+import hashlib, json, sys
+from pathlib import Path
+def sha(p):
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for c in iter(lambda: f.read(1 << 20), b""):
+            h.update(c)
+    return h.hexdigest()
+m = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+seed, vcs_extra, kernel = sys.argv[2], sys.argv[3], sys.argv[4]
+checks = [
+    ("rtl_sim_seed", str(seed)),
+    ("rtl_vcs_extra_args", vcs_extra),
+    ("kernel_sha256", sha(kernel)),
+    ("irq_schedule_sha256", sha(sys.argv[5])),
+    ("cp0_count_schedule_sha256", sha(sys.argv[6])),
+    ("cp0_random_schedule_sha256", sha(sys.argv[7])),
+    ("cpu_cycle_schedule_sha256", sha(sys.argv[8])),
+    ("uart_apb_schedule_sha256", sha(sys.argv[9])),
+    ("cp0_ti_pending_schedule_sha256", sha(sys.argv[10])),
+    ("cp0_timer_edge_trace_sha256", sha(sys.argv[11])),
+]
+for k, expected in checks:
+    actual = str(m.get(k, ""))
+    if actual != expected:
+        raise SystemExit(f"full QEMU closure: REUSE_SCHEDULE_MANIFEST mismatch for {k}: manifest={actual!r} current={expected!r}")
+PY
+    fi
 fi
 
 # QEMU uses one ordered event stream for timer pending and CPU IRQ acceptance.
@@ -785,14 +826,40 @@ if [[ ${rtl_status} -ne 0 || ${qemu_status_code} -ne 0 ||
 fi
 
 grep -q 'PASS (terminal-marker full workload)' "${RUN_DIR}/rtl/completion_report.md"
+grep -q '^- Marker recovered after host timeout: 0$' "${RUN_DIR}/rtl/completion_report.md"
+grep -q 'LINUX_TERMINAL_STOP_COMPLETE' "${RUN_DIR}/rtl/sim/sim.log"
 rtl_uart="${RUN_DIR}/rtl/sim/uart.transcript"
 [[ -s "${rtl_uart}" ]]
 rtl_terminal_count=$(grep -o "${TERMINAL_MARKER}" "${rtl_uart}" | wc -l | tr -d ' ')
 [[ "${rtl_terminal_count}" == "1" ]]
+python3 "${ROOT_DIR}/scripts/validate_qemu_linux_terminal.py" \
+    --text-log "${rtl_uart}" \
+    --name "RTL UART transcript" \
+    --output "${RUN_DIR}/rtl_markers_validation.json"
+python3 "${ROOT_DIR}/scripts/validate_qemu_linux_terminal.py" \
+    --text-log "${RUN_DIR}/qemu/qemu_stdout.log" \
+    --name "QEMU stdout" \
+    --output "${RUN_DIR}/qemu_markers_validation.json"
+if grep -Eiq 'Kernel panic|Oops:|BUG:|REGRESSION_TEST_FAILED|SIGABRT|MIPS32_SOC_LINUX_[A-Z0-9_]+_FAILURE' \
+    "${RUN_DIR}/rtl/sim/sim.log"; then
+    echo "full QEMU closure: fatal diagnostic found in RTL sim.log" >&2
+    exit 1
+fi
 qemu_status="${RUN_DIR}/qemu/qemu_capture_status.txt"
 [[ -s "${qemu_status}" ]]
 grep -q '^terminal_marker=flushed ' "${qemu_status}"
 grep -q '^terminal_process_exit=clean child_status=0$' "${qemu_status}"
+cp0_count_resync_line=$(grep -E '^SOC_REF_CP0_COUNT_SCHEDULE_SEQ_RESYNC ' "${RUN_DIR}/qemu/qemu_stderr.log" | tail -n 1 || true)
+cp0_count_seq_resync_count=$(sed -n 's/.*count=\([0-9][0-9]*\).*/\1/p' <<<"${cp0_count_resync_line}")
+cp0_count_seq_resync_max_lag=$(sed -n 's/.*max_lag=\([0-9][0-9]*\).*/\1/p' <<<"${cp0_count_resync_line}")
+[[ "${cp0_count_seq_resync_count}" =~ ^[0-9]+$ && "${cp0_count_seq_resync_max_lag}" =~ ^[0-9]+$ ]] || {
+    echo "full QEMU closure: missing SOC_REF_CP0_COUNT_SCHEDULE_SEQ_RESYNC report" >&2
+    exit 1
+}
+(( cp0_count_seq_resync_max_lag <= MAX_CP0_COUNT_SEQ_RESYNC_LAG )) || {
+    echo "full QEMU closure: CP0 Count sequence resync max_lag=${cp0_count_seq_resync_max_lag} exceeds limit ${MAX_CP0_COUNT_SEQ_RESYNC_LAG}" >&2
+    exit 1
+}
 if grep -q '^qemu-system-mipsel: UART APB schedule exhausted at retire=' \
     "${RUN_DIR}/qemu/qemu_stderr.log"; then
     echo "full QEMU closure: QEMU made an unscheduled UART APB access" >&2
@@ -855,6 +922,31 @@ qemu_records=$(sed -n 's/^QEMU_SYSTEM_RETIRE_STREAM_PASS records=\([0-9][0-9]*\)
    "${qemu_unpaired_records}" =~ ^[0-9]+$ &&
    "${qemu_records}" =~ ^[0-9]+$ &&
    "${qemu_records}" == "${qemu_consumed_records}" ]]
+rtl_produced=$(sed -n 's/.*RETIRE_TRACE_CAPTURE_FINAL.*retire_count=\([0-9][0-9]*\).*/\1/p' \
+    "${RUN_DIR}/rtl/sim/sim.log" | tail -n 1)
+[[ "${rtl_produced}" =~ ^[0-9]+$ && "${rtl_produced}" == "${rtl_records}" ]] || {
+    echo "full QEMU closure: RTL produced/consumed mismatch: produced=${rtl_produced:-missing} consumed=${rtl_records}" >&2
+    exit 1
+}
+read -r qemu_stream_status_val qemu_stream_written qemu_stream_state_resync_drops qemu_stream_event_resync_drops < <(
+    python3 - "${RUN_DIR}/qemu/qemu_stream_status.json" << 'PY'
+import json, sys
+d = json.loads(open(sys.argv[1], encoding="utf-8").read())
+print(
+    d.get("status", "missing"),
+    int(d.get("retire_records_written", -1)),
+    int(d.get("state_resync_drops", -1)),
+    int(d.get("event_resync_drops", -1)),
+)
+PY
+)
+[[ "${qemu_stream_status_val}" == "pass" &&
+   "${qemu_stream_written}" == "${qemu_records}" &&
+   "${qemu_stream_state_resync_drops}" == "0" &&
+   "${qemu_stream_event_resync_drops}" == "0" ]] || {
+    echo "full QEMU closure: invalid qemu_stream_status.json (status=${qemu_stream_status_val} written=${qemu_stream_written} expected=${qemu_records} state_drops=${qemu_stream_state_resync_drops} event_drops=${qemu_stream_event_resync_drops})" >&2
+    exit 1
+}
 (( rtl_records == compared_records + rtl_unpaired_records &&
    qemu_records == compared_records + qemu_unpaired_records ))
 [[ -n "${rtl_alignment_summary}" && -n "${qemu_alignment_summary}" ]]
@@ -881,7 +973,10 @@ validate_alignment_summary() {
         count=${BASH_REMATCH[2]}
         (( count > 0 )) || return 1
         case "${side}:${reason}" in
-            rtl:first_pc_prefix|rtl:rtl_sync_exception_redirect|rtl:rtl_delay_slot_before_async_boundary|golden:golden_async_interrupt_boundary) ;;
+            rtl:first_pc_prefix)
+                (( count == 23 )) || return 1
+                ;;
+            rtl:rtl_sync_exception_redirect|rtl:rtl_delay_slot_before_async_boundary|golden:golden_async_interrupt_boundary) ;;
             *) return 1 ;;
         esac
     done
@@ -964,6 +1059,9 @@ python3 "${validator}" create --output "${RUN_DIR}/differential_manifest.json" \
     --set cp0_identity="rtl-cp0-identity=on,linux-guest=on,cp0-retire-clock=on" \
     --set cp0_count_contract="rtl-mfc0-rdhwr-count-replay-v2" \
     --set cp0_count_schedule_entries="${cp0_count_schedule_entries}" \
+    --set cp0_count_schedule_consumed="${cp0_count_schedule_entries}" \
+    --set cp0_count_seq_resync_count="${cp0_count_seq_resync_count}" \
+    --set cp0_count_seq_resync_max_lag="${cp0_count_seq_resync_max_lag}" \
     --set rdhwr_count_schedule_entries="${rdhwr_count_schedule_entries}" \
     --set cp0_ti_pending_schedule_contract=rtl-cause-ti-rising-next-instruction-boundary-v2 \
     --set cp0_ti_pending_schedule_entries="${cp0_ti_pending_schedule_entries}" \
@@ -981,6 +1079,13 @@ python3 "${validator}" create --output "${RUN_DIR}/differential_manifest.json" \
     --set uart_apb_schedule_entries="${uart_apb_schedule_entries}" \
     --set uart_apb_schedule_consumed="${uart_apb_schedule_used}" \
     --set irq_schedule_source="${REUSE_IRQ_SCHEDULE:-captured-from-current-rtl-run}" \
+    --set cp0_count_schedule_source="${REUSE_CP0_COUNT_SCHEDULE:-captured-from-current-rtl-run}" \
+    --set cp0_random_schedule_source="${REUSE_CP0_RANDOM_SCHEDULE:-captured-from-current-rtl-run}" \
+    --set cpu_cycle_schedule_source="${REUSE_CPU_CYCLE_SCHEDULE:-captured-from-current-rtl-run}" \
+    --set uart_apb_schedule_source="${REUSE_UART_APB_SCHEDULE:-captured-from-current-rtl-run}" \
+    --set cp0_ti_pending_schedule_source="${REUSE_CP0_TI_PENDING_SCHEDULE:-captured-from-current-rtl-run}" \
+    --set cp0_timer_trace_source="${REUSE_CP0_TIMER_TRACE:-captured-from-current-rtl-run}" \
+    --set reuse_schedule_manifest="${REUSE_SCHEDULE_MANIFEST:-none}" \
     --set irq_schedule_contract=rtl-retire-cause-epc-v2 \
     --set irq_schedule_entries="${irq_schedule_entries}" \
     --set irq_schedule_precise_entries="${irq_schedule_precise_entries}" \
@@ -997,12 +1102,19 @@ python3 "${validator}" create --output "${RUN_DIR}/differential_manifest.json" \
     --set terminal_boundary_contract=uart-marker-clean-qemu-shutdown-v1 \
     --set sync_exception_transition_count="${sync_exception_transition_count}" \
     --set rtl_records="${rtl_records}" \
+    --set rtl_produced="${rtl_produced}" \
     --set qemu_records="${qemu_records}" \
     --set compared_records="${compared_records}" \
     --set rtl_unpaired_records="${rtl_unpaired_records}" \
     --set qemu_unpaired_records="${qemu_unpaired_records}" \
     --set rtl_alignment_summary="${rtl_alignment_summary}" \
     --set qemu_alignment_summary="${qemu_alignment_summary}" \
+    --set qemu_stream_state_resync_drops="${qemu_stream_state_resync_drops}" \
+    --set qemu_stream_event_resync_drops="${qemu_stream_event_resync_drops}" \
+    --set marker_recovered=0 \
+    --set rtl_terminal_stop_complete=1 \
+    --set rtl_marker_validation_pass=1 \
+    --set qemu_marker_validation_pass=1 \
     --set qemu_terminal_drain_seconds="${QEMU_TERMINAL_DRAIN_SECONDS}" \
     --set qemu_terminal_status="$(grep '^terminal_marker=' "${qemu_status}")"
 python3 "${validator}" validate-manifest "${RUN_DIR}/differential_manifest.json" \

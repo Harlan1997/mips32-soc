@@ -565,7 +565,149 @@ def test_schema_v2_emits_full_post_retire_gpr_and_hilo_state():
     assert record["hilo_state"] == "1122334455667788"
 
 
+def test_cop1x_double_store_fr0_and_fr1_preserve_high_word():
+    """SDXC1/SUXC1 must read fpr[fs+1] in FR=0 and fpr_hi_shadow[fs] in FR=1."""
+    def regs(**updates):
+        value = {f"r{index}": "00000000" for index in range(32)}
+        value.update({f"fpr{index}": "00000000" for index in range(32)})
+        value.update({"cause": "00000000", "epc": "00000000",
+                      "status": "20000000", "fcsr": "00000000"})
+        value.update(updates)
+        return value
+
+    # 1. Exact fpu_single/main.s FR=0 case: sdxc1 $f12, $t9($t8) (0x4f196009)
+    # and suxc1 $f12, $t9($t8) (0x4f19600d), including reverse-endian swapped
+    # physical callback words.
+    for instr, mem_lo, mem_hi in (
+        ("4f196009", "3f800000", "40000000"),
+        ("4f19600d", "40000000", "3f800000"),
+    ):
+        before = regs(status="20000000", r24="80010000", r25="00000010",
+                      fpr12="3f800000", fpr13="40000000")
+        after = dict(before)
+        event = {"pc": "80000290", "instr": instr, "next_pc": "80000294",
+                 "mem_valid": 1, "mem_write": 1, "mem_addr": "80010010",
+                 "mem_value": mem_lo, "mem_value_hi": mem_hi, "mem_size": 8}
+        record = list(MODULE.convert([event], [{"pc": "80000290", "regs": before},
+                                               {"pc": "80000294", "regs": after}]))[0]
+        assert record["mem_wdata"] == "3f800000"
+        assert record["mem_wdata_hi"] == "40000000"
+
+    # 2. FR=1 case: MTHC1 $t0, $f13 (0x44e86800) populates odd $f13 high word,
+    # followed by SDXC1 $f13, $t9($t8) (0x4f196809).
+    s0 = regs(status="24000000", r8="deadbeef", r24="80010000", r25="00000018",
+              fpr13="12345678", fpr14="99999999")
+    s1 = dict(s0)
+    s2 = dict(s0)
+    events = [
+        {"pc": "80000300", "instr": "44e86800", "next_pc": "80000304"},
+        {"pc": "80000304", "instr": "4f196809", "next_pc": "80000308",
+         "mem_valid": 1, "mem_write": 1, "mem_addr": "80010018",
+         "mem_value": "deadbeef", "mem_value_hi": "12345678", "mem_size": 8},
+    ]
+    records = list(MODULE.convert(
+        events,
+        [{"pc": "80000300", "regs": s0},
+         {"pc": "80000304", "regs": s1},
+         {"pc": "80000308", "regs": s2}],
+    ))
+    assert records[1]["mem_wdata"] == "12345678"
+    assert records[1]["mem_wdata_hi"] == "deadbeef"
+
+
+def test_movf_movt_nonzero_fcc_gpr_destination():
+    """SPECIAL MOVF/MOVT with cc!=0 must honor the selected FCC bit."""
+    movf_cc3 = (3 << 21) | (12 << 16) | (2 << 11) | 0x01
+    movt_cc3 = (3 << 21) | (13 << 16) | (2 << 11) | 0x01
+    fcsr_cc3_clear = {"fcsr": "00000000"}
+    fcsr_cc3_set = {"fcsr": f"{1 << 27:08x}"}
+    assert MODULE.gpr_destination(movf_cc3, fcsr_cc3_clear) == 2
+    assert MODULE.gpr_destination(movf_cc3, fcsr_cc3_set) is None
+    assert MODULE.gpr_destination(movt_cc3, fcsr_cc3_clear) is None
+    assert MODULE.gpr_destination(movt_cc3, fcsr_cc3_set) == 2
+
+
+def test_fr1_double_arithmetic_updates_fpr_hi_shadow():
+    """FR=1 double arithmetic (ABS.D, ADD.D, MADD.D) keeps fpr_hi_shadow in sync."""
+    def regs(**updates):
+        value = {f"r{index}": "00000000" for index in range(32)}
+        value.update({f"fpr{index}": "00000000" for index in range(32)})
+        value.update({"cause": "00000000", "epc": "00000000",
+                      "status": "24000000", "fcsr": "00000000"})
+        value.update(updates)
+        return value
+
+    # 1. MTHC1 $t0, $f1 (set $f1 = -2.0 -> hi=0xc0000000, lo=0x00000000)
+    # 2. ABS.D $f8, $f1 (0x46200a05 -> $f8 = +2.0 -> hi=0x40000000)
+    # 3. ADD.D $f9, $f8, $f8 (0x46284240 -> $f9 = +4.0 -> hi=0x40100000)
+    s0 = regs(r8="c0000000")
+    s1 = dict(s0)
+    s2 = dict(s0)
+    s3 = dict(s0)
+    events = [
+        {"pc": "00000200", "instr": "44e80800", "next_pc": "00000204"},
+        {"pc": "00000204", "instr": "46200a05", "next_pc": "00000208"},
+        {"pc": "00000208", "instr": "46284240", "next_pc": "0000020c"},
+    ]
+    records = list(MODULE.convert(
+        events,
+        [{"pc": "00000200", "regs": s0},
+         {"pc": "00000204", "regs": s1},
+         {"pc": "00000208", "regs": s2},
+         {"pc": "0000020c", "regs": s3}],
+    ))
+    hi8 = records[1]["fpr_hi_state"][(31 - 8) * 8:(31 - 8) * 8 + 8]
+    hi9 = records[2]["fpr_hi_state"][(31 - 9) * 8:(31 - 9) * 8 + 8]
+    assert hi8 == "40000000"
+    assert hi9 == "40100000"
+
+
+def test_sdc1_does_not_corrupt_replay_memory_with_gpr_override():
+    """FPU store SDC1 must not alias replay_gpr_overrides by FPR number."""
+    def regs(**updates):
+        value = {f"r{index}": "00000000" for index in range(32)}
+        value.update({f"fpr{index}": "00000000" for index in range(32)})
+        value.update({"cause": "00000000", "epc": "00000000",
+                      "status": "20000000", "fcsr": "00000000"})
+        value.update(updates)
+        return value
+
+    # 1. MULT $t0, $t1 + MFLO $t6 (r14) populates replay_gpr_overrides["r14"]
+    # 2. SDC1 $f14, 192($s0) (0xf60e00c0): ft=14 must NOT index r14 override
+    # 3. LB $v0, 199($s0) (0x820200c7): must retain real QEMU byte 0x3e
+    s0 = regs(r8="00000003", r9="00000007", r16="00000e40", fpr14="3f000000", fpr15="3ec00000")
+    s1 = regs(r8="00000003", r9="00000007", r16="00000e40", lo="00000015", fpr14="3f000000", fpr15="3ec00000")
+    s2 = regs(r8="00000003", r9="00000007", r14="00000015", r16="00000e40", lo="00000015", fpr14="3f000000", fpr15="3ec00000")
+    s3 = dict(s2)
+    s4 = dict(s2, r2="0000003e")
+    events = [
+        {"pc": "00000200", "instr": "01090018", "next_pc": "00000204"},
+        {"pc": "00000204", "instr": "00007012", "next_pc": "00000208"},
+        {"pc": "00000208", "instr": "f60e00c0", "next_pc": "0000020c",
+         "mem_valid": 1, "mem_read": 0, "mem_write": 1, "mem_addr": "00000f00",
+         "mem_value": "3f000000", "mem_value_hi": "3ec00000", "mem_size": 8},
+        {"pc": "0000020c", "instr": "820200c7", "next_pc": "00000210",
+         "mem_valid": 1, "mem_read": 1, "mem_write": 0, "mem_addr": "00000f07",
+         "mem_value": "0000003e", "mem_value_hi": "00000000", "mem_size": 1},
+    ]
+    records = list(MODULE.convert(
+        events,
+        [{"pc": "00000200", "regs": s0},
+         {"pc": "00000204", "regs": s1},
+         {"pc": "00000208", "regs": s2},
+         {"pc": "0000020c", "regs": s3},
+         {"pc": "00000210", "regs": s4}],
+    ))
+    assert records[3]["gpr_data"] == "0000003e"
+    assert records[3]["mem_rdata"] == "0000003e"
+
+
 if __name__ == "__main__":
+    test_bc1_branch_likely_uses_nonzero_fcc_selector()
+    test_cop1x_double_store_fr0_and_fr1_preserve_high_word()
+    test_movf_movt_nonzero_fcc_gpr_destination()
+    test_fr1_double_arithmetic_updates_fpr_hi_shadow()
+    test_sdc1_does_not_corrupt_replay_memory_with_gpr_override()
     test_special2_accumulate_has_no_gpr_destination()
     test_mfc0_cause_preserves_branch_delay_bit_from_qemu_state()
     test_special2_rd_operations_keep_their_destination()

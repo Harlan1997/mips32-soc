@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Convert QEMU system-mode plugin state/event streams to retire JSONL."""
 import argparse
+from fractions import Fraction
 import json
+import math
 import os
+import struct
 import sys
 
 def iter_jsonl(path):
@@ -122,6 +125,257 @@ def fpr_state(regs):
                    for index in range(31, -1, -1))
 
 
+def _double_bits_from_words(hi, lo):
+    return ((hi & 0xffffffff) << 32) | (lo & 0xffffffff)
+
+
+def _is_f64_nan(bits):
+    return ((bits >> 52) & 0x7ff) == 0x7ff and (bits & ((1 << 52) - 1)) != 0
+
+
+def _is_f64_snan(bits):
+    # Legacy MIPS: NaN with MSB of fraction (bit 51) set is SNaN.
+    return _is_f64_nan(bits) and bool((bits >> 51) & 1)
+
+
+def _is_f64_inf(bits):
+    return ((bits >> 52) & 0x7ff) == 0x7ff and (bits & ((1 << 52) - 1)) == 0
+
+
+def _is_f64_zero(bits):
+    return (bits & 0x7fffffffffffffff) == 0
+
+
+def _f64_to_fraction(bits):
+    val = struct.unpack(">d", bits.to_bytes(8, "big"))[0]
+    return Fraction(val)
+
+
+def _fraction_to_f64_bits(frac, rm, fs_flush, zero_sign=0):
+    if frac == 0:
+        return (zero_sign & 1) << 63
+    sign = 1 if frac < 0 else 0
+    mag = -frac if sign else frac
+    approx = float(mag)
+    if math.isinf(approx):
+        # Overflow
+        if rm == 0 or (rm == 2 and not sign) or (rm == 3 and sign):
+            return (sign << 63) | (0x7ff << 52)
+        return (sign << 63) | (0x7fe << 52) | ((1 << 52) - 1)
+    bits = struct.unpack(">Q", struct.pack(">d", approx))[0]
+    exact_approx = Fraction(approx)
+    if exact_approx != mag:
+        if rm == 1:  # RZ
+            if exact_approx > mag:
+                bits -= 1
+        elif rm == 2:  # +Inf
+            if (not sign and exact_approx < mag):
+                bits += 1
+            elif (sign and exact_approx > mag):
+                bits -= 1
+        elif rm == 3:  # -Inf
+            if (sign and exact_approx < mag):
+                bits += 1
+            elif (not sign and exact_approx > mag):
+                bits -= 1
+        else:  # RN (float(Fraction) already rounds ties-to-even, check overflow)
+            pass
+    if ((bits >> 52) & 0x7ff) == 0x7ff:
+        if rm == 1 or (rm == 2 and sign) or (rm == 3 and not sign):
+            bits = (0x7fe << 52) | ((1 << 52) - 1)
+    if fs_flush and ((bits >> 52) & 0x7ff) == 0 and (bits & ((1 << 52) - 1)) != 0:
+        bits = 0
+    return (sign << 63) | (bits & 0x7fffffffffffffff)
+
+
+def _update_fpr_hi_shadow_fr1(fpr_hi_shadow, instr, before, after, event):
+    """Maintain FR=1 FPR high-word shadow across transfers, loads, and D-ops."""
+    opcode = (instr >> 26) & 0x3f
+    cop1_rs = (instr >> 21) & 0x1f
+    cop1_ft = (instr >> 16) & 0x1f
+    cop1_fs = (instr >> 11) & 0x1f
+    cop1_fd = (instr >> 6) & 0x1f
+    funct = instr & 0x3f
+
+    if opcode == 0x11 and cop1_rs == 0x07:
+        # MTHC1 rt, fs writes the high word of the named FR=1 FPR.
+        fpr_hi_shadow[cop1_fs] = int(before[f"r{cop1_ft}"], 16) & 0xffffffff
+        return
+    if opcode == 0x11 and cop1_rs == 0x03:
+        # MFHC1 rt, fs exposes QEMU's authoritative FR=1 high word in after[r{rt}].
+        if cop1_ft != 0 and f"r{cop1_ft}" in after:
+            fpr_hi_shadow[cop1_fs] = int(after[f"r{cop1_ft}"], 16) & 0xffffffff
+        return
+    if (opcode == 0x13 and funct in (0x01, 0x05) and
+            event.get("mem_read") and event.get("mem_value_hi") is not None):
+        low_word = int(event["mem_value"], 16)
+        high_word = int(event["mem_value_hi"], 16)
+        loaded_low = int(after.get(f"fpr{cop1_fs}", "0"), 16) & 0xffffffff
+        fpr_hi_shadow[cop1_fs] = (low_word if loaded_low == high_word
+                                  else high_word) & 0xffffffff
+        return
+    if (opcode == 0x35 and event.get("mem_read") and
+            event.get("mem_value_hi") is not None):
+        fpr_hi_shadow[cop1_ft] = int(event["mem_value_hi"], 16) & 0xffffffff
+        return
+
+    fcsr = int(before.get("fcsr", "0"), 16)
+    rm = fcsr & 0x3
+    fs_flush = bool(fcsr & (1 << 24))
+
+    def get_f64(idx):
+        lo = int(before.get(f"fpr{idx}", "0"), 16) & 0xffffffff
+        return _double_bits_from_words(fpr_hi_shadow[idx], lo)
+
+    if opcode == 0x11 and cop1_rs == 0x10 and funct == 0x21:
+        # CVT.D.S fd, fs
+        s_bits = int(before.get(f"fpr{cop1_fs}", "0"), 16) & 0xffffffff
+        if ((s_bits >> 23) & 0xff) == 0xff and (s_bits & 0x7fffff) != 0:
+            if (s_bits >> 22) & 1:
+                fpr_hi_shadow[cop1_fd] = 0x7ff7ffff
+            else:
+                d_bits = (((s_bits >> 31) & 1) << 63) | (0x7ff << 52) | ((s_bits & 0x7fffff) << 29)
+                fpr_hi_shadow[cop1_fd] = (d_bits >> 32) & 0xffffffff
+        else:
+            fval = struct.unpack(">f", s_bits.to_bytes(4, "big"))[0]
+            d_bits = struct.unpack(">Q", struct.pack(">d", float(fval)))[0]
+            fpr_hi_shadow[cop1_fd] = (d_bits >> 32) & 0xffffffff
+        return
+    if opcode == 0x11 and cop1_rs == 0x14 and funct == 0x21:
+        # CVT.D.W fd, fs
+        w_bits = int(before.get(f"fpr{cop1_fs}", "0"), 16) & 0xffffffff
+        if w_bits & 0x80000000:
+            w_bits -= 0x100000000
+        d_bits = struct.unpack(">Q", struct.pack(">d", float(w_bits)))[0]
+        fpr_hi_shadow[cop1_fd] = (d_bits >> 32) & 0xffffffff
+        return
+    if opcode == 0x11 and cop1_rs == 0x11:
+        if funct == 0x06:  # MOV.D
+            fpr_hi_shadow[cop1_fd] = fpr_hi_shadow[cop1_fs]
+            return
+        if funct == 0x05:  # ABS.D
+            fpr_hi_shadow[cop1_fd] = fpr_hi_shadow[cop1_fs] & 0x7fffffff
+            return
+        if funct == 0x07:  # NEG.D
+            fpr_hi_shadow[cop1_fd] = fpr_hi_shadow[cop1_fs] ^ 0x80000000
+            return
+        if funct == 0x12:  # MOVZ.D
+            if int(before.get(f"r{cop1_ft}", "0"), 16) == 0:
+                fpr_hi_shadow[cop1_fd] = fpr_hi_shadow[cop1_fs]
+            return
+        if funct == 0x13:  # MOVN.D
+            if int(before.get(f"r{cop1_ft}", "0"), 16) != 0:
+                fpr_hi_shadow[cop1_fd] = fpr_hi_shadow[cop1_fs]
+            return
+        if funct == 0x11:  # MOVF.D / MOVT.D
+            cc = (cop1_ft >> 2) & 0x7
+            tf = cop1_ft & 0x1
+            cond = bool(fcsr & (1 << (23 if cc == 0 else 24 + cc)))
+            if cond == bool(tf):
+                fpr_hi_shadow[cop1_fd] = fpr_hi_shadow[cop1_fs]
+            return
+        if funct in (0x00, 0x01, 0x02):  # ADD.D / SUB.D / MUL.D
+            a_bits = get_f64(cop1_fs)
+            b_bits = get_f64(cop1_ft)
+            if _is_f64_snan(a_bits) or _is_f64_snan(b_bits):
+                fpr_hi_shadow[cop1_fd] = 0x7ff7ffff
+                return
+            if _is_f64_nan(a_bits):
+                fpr_hi_shadow[cop1_fd] = (a_bits >> 32) & 0xffffffff
+                return
+            if _is_f64_nan(b_bits):
+                fpr_hi_shadow[cop1_fd] = (b_bits >> 32) & 0xffffffff
+                return
+            if funct == 0x01:
+                b_bits ^= (1 << 63)
+            if funct in (0x00, 0x01):
+                if _is_f64_inf(a_bits) or _is_f64_inf(b_bits):
+                    if _is_f64_inf(a_bits) and _is_f64_inf(b_bits) and ((a_bits >> 63) != (b_bits >> 63)):
+                        fpr_hi_shadow[cop1_fd] = 0x7ff7ffff
+                    else:
+                        inf_b = a_bits if _is_f64_inf(a_bits) else b_bits
+                        fpr_hi_shadow[cop1_fd] = (inf_b >> 32) & 0xffffffff
+                    return
+                if _is_f64_zero(a_bits) and _is_f64_zero(b_bits):
+                    zsign = (a_bits >> 63) if ((a_bits >> 63) == (b_bits >> 63)) else (1 if rm == 3 else 0)
+                    fpr_hi_shadow[cop1_fd] = (zsign << 31)
+                    return
+                res = _fraction_to_f64_bits(
+                    _f64_to_fraction(a_bits) + _f64_to_fraction(b_bits),
+                    rm, fs_flush, zero_sign=(1 if rm == 3 else 0),
+                )
+            else:  # MUL.D
+                sign = ((a_bits >> 63) ^ (b_bits >> 63)) & 1
+                if (_is_f64_inf(a_bits) and _is_f64_zero(b_bits)) or (_is_f64_zero(a_bits) and _is_f64_inf(b_bits)):
+                    fpr_hi_shadow[cop1_fd] = 0x7ff7ffff
+                    return
+                if _is_f64_inf(a_bits) or _is_f64_inf(b_bits):
+                    fpr_hi_shadow[cop1_fd] = (sign << 31) | 0x7ff00000
+                    return
+                res = _fraction_to_f64_bits(
+                    _f64_to_fraction(a_bits) * _f64_to_fraction(b_bits),
+                    rm, fs_flush, zero_sign=sign,
+                )
+            fpr_hi_shadow[cop1_fd] = (res >> 32) & 0xffffffff
+            return
+    if opcode == 0x13 and funct in (0x21, 0x29, 0x31, 0x39):
+        # COP1X MADD.D / MSUB.D / NMADD.D / NMSUB.D: fd=sa, fr=rs, fs=rd, ft=rt
+        a_bits = get_f64(cop1_fs)
+        b_bits = get_f64(cop1_ft)
+        c_bits = get_f64(cop1_rs)
+        if _is_f64_snan(a_bits) or _is_f64_snan(b_bits) or _is_f64_snan(c_bits):
+            fpr_hi_shadow[cop1_fd] = 0x7ff7ffff
+            return
+        for cand in (a_bits, b_bits, c_bits):
+            if _is_f64_nan(cand):
+                fpr_hi_shadow[cop1_fd] = (cand >> 32) & 0xffffffff
+                return
+        psign = ((a_bits >> 63) ^ (b_bits >> 63)) & 1
+        csign = (c_bits >> 63) & 1
+        neg_all = funct in (0x31, 0x39)
+        sub_c = funct in (0x29, 0x39)
+        if neg_all:
+            psign ^= 1
+            csign ^= 1
+        if sub_c:
+            csign ^= 1
+        pinf = _is_f64_inf(a_bits) or _is_f64_inf(b_bits)
+        pzero = _is_f64_zero(a_bits) or _is_f64_zero(b_bits)
+        cinf = _is_f64_inf(c_bits)
+        if (pinf and pzero) or (pinf and cinf and psign != csign):
+            fpr_hi_shadow[cop1_fd] = 0x7ff7ffff
+            return
+        if pinf:
+            fpr_hi_shadow[cop1_fd] = (psign << 31) | 0x7ff00000
+            return
+        if cinf:
+            fpr_hi_shadow[cop1_fd] = (csign << 31) | 0x7ff00000
+            return
+        # MIPS32 R2 (24Kf, MAC2008=0) unfused multiply-add: round(fs * ft),
+        # then round(prod +/- fr), then flip sign for NMADD/NMSUB.
+        prod_sign = ((a_bits >> 63) ^ (b_bits >> 63)) & 1
+        prod_bits = _fraction_to_f64_bits(
+            _f64_to_fraction(a_bits) * _f64_to_fraction(b_bits),
+            rm, fs_flush, zero_sign=prod_sign,
+        )
+        if _is_f64_inf(prod_bits):
+            res = prod_bits
+        else:
+            c_eff_sign = ((c_bits >> 63) ^ (1 if sub_c else 0)) & 1
+            addv = _f64_to_fraction(c_bits)
+            if sub_c:
+                addv = -addv
+            exact = _f64_to_fraction(prod_bits) + addv
+            if _is_f64_zero(prod_bits) and _is_f64_zero(c_bits) and prod_sign == c_eff_sign:
+                zsign = prod_sign
+            else:
+                zsign = 1 if rm == 3 else 0
+            res = _fraction_to_f64_bits(exact, rm, fs_flush, zero_sign=zsign)
+        if neg_all:
+            res ^= (1 << 63)
+        fpr_hi_shadow[cop1_fd] = (res >> 32) & 0xffffffff
+
+
 def fpr_hi_state(regs, shadow=None):
     """Serialize FR=1 FPR high words, using the converter's architectural shadow."""
     if COMPACT_FPR:
@@ -210,7 +464,7 @@ def gpr_destination(instr, before=None):
         cc = (rt >> 2) & 0x7
         fcsr = int(before.get("fcsr", "0"), 16)
         condition = (fcsr & (1 << (23 if cc == 0 else 24 + cc))) != 0
-        if (rt == 0 and condition) or (rt == 1 and not condition):
+        if ((rt & 0x1) == 0 and condition) or ((rt & 0x1) == 1 and not condition):
             return None
         return rd
     if op == 0x00 and funct == 0x09:
@@ -301,13 +555,6 @@ def is_annulled_likely(events, states, index):
     branch = int(events[index - 1]["instr"], 16)
     return (likely_taken(branch, states[index - 1]) is False and
             int(events[index]["pc"], 16) == int(events[index - 1]["pc"], 16) + 4)
-
-
-def is_cop1_branch(instr):
-    # The current RTL retire stream omits the taken BC1TL control event while
-    # retaining the other BC1 forms used by the integrated workload.
-    return ((instr >> 26) & 0x3f) == 0x11 and ((instr >> 21) & 0x1f) == 8 and \
-           (((instr >> 16) & 0x1f) == 3)
 
 
 def is_direct_branch_to_next_pc(events, index):
@@ -544,13 +791,6 @@ def convert(events, states):
                 value = replay_mdu_hilo[0 if mdu_funct == 0x10 else 1]
                 after[f"r{destination_reg}"] = hex32(value)
                 replay_gpr_overrides[f"r{destination_reg}"] = hex32(value)
-        # The RTL retire observation currently commits the COP1 branch
-        # control through the normal delay-slot path but does not expose the
-        # branch instruction as a WB record. Keep its architectural effect in
-        # the following target/delay-slot sequence and omit this QEMU-only
-        # control event for alignment.
-        if is_cop1_branch(instr):
-            continue
         destination = gpr_destination(instr, before)
         if ((instr >> 26) & 0x3f) == 0x01 and \
                 ((instr >> 16) & 0x1f) in (0x12, 0x13) and \
@@ -614,11 +854,14 @@ def convert(events, states):
             else:
                 store_wdata = hex32(store_value)
         store_rt_key = f"r{(instr >> 16) & 0x1f}"
+        # Only integer GPR stores use field [20:16] as a GPR source; COP1/COP1X
+        # stores encode an FPR in [20:16] and write real QEMU memory bytes.
+        is_gpr_store = store_opcode in (0x28, 0x29, 0x2b, 0x38)
         if event.get("mem_write"):
             replay_store_size = (1 if store_opcode == 0x28 else
                                  2 if store_opcode == 0x29 else
                                  mem_size or 4)
-            if store_rt_key in replay_gpr_overrides:
+            if is_gpr_store and store_rt_key in replay_gpr_overrides:
                 replay_store = int(sc_store_data or store_wdata, 16)
                 for offset in range(replay_store_size):
                     replay_memory_bytes[mem_addr + offset] = \
@@ -823,29 +1066,12 @@ def convert(events, states):
             gpr_we, gpr_addr, gpr_data = 0, 0, "00000000"
             cp0_we = 0
         status_after = int(after.get("status", "0"), 16)
-        if not (status_after & (1 << 26)):
-            fpr_hi_shadow = [0] * 32
-        elif not synchronous_exception_taken:
-            cop1_rs = (instr >> 21) & 0x1f
-            cop1_fs = (instr >> 11) & 0x1f
-            cop1x_funct = instr & 0x3f
-            if opcode == 0x11 and cop1_rs == 0x07:
-                # MTHC1 rt, fs writes the high word of the named FR=1 FPR.
-                fpr_hi_shadow[cop1_fs] = int(before[f"r{(instr >> 16) & 0x1f}"], 16)
-            elif (opcode == 0x13 and cop1x_funct in (0x01, 0x05) and
-                  event.get("mem_read") and event.get("mem_value_hi") is not None):
-                low_word = int(event["mem_value"], 16)
-                high_word = int(event["mem_value_hi"], 16)
-                loaded_low = int(after.get(f"fpr{cop1_fs}", "0"), 16)
-                # Reverse-endian COP1X swaps the translated beat order: the
-                # word at effective-address+4 becomes the FPR low word. Use
-                # the architectural post-load value to choose the matching
-                # memory word for the FPR high-word shadow.
-                fpr_hi_shadow[cop1_fs] = (low_word if loaded_low == high_word
-                                          else high_word)
-            elif (opcode == 0x35 and event.get("mem_read") and
-                  event.get("mem_value_hi") is not None):
-                fpr_hi_shadow[(instr >> 16) & 0x1f] = int(event["mem_value_hi"], 16)
+        if (status_after & (1 << 26)) and not synchronous_exception_taken:
+            for fpr_idx in range(32):
+                raw_after_fpr = after.get(f"fpr{fpr_idx}")
+                if isinstance(raw_after_fpr, str) and len(raw_after_fpr) > 8:
+                    fpr_hi_shadow[fpr_idx] = (int(raw_after_fpr, 16) >> 32) & 0xffffffff
+            _update_fpr_hi_shadow_fr1(fpr_hi_shadow, instr, before, after, event)
         # A Cause replay override models only the value flowing through the
         # bounded interrupt handler.  Once an ordinary architectural write
         # commits the same GPR, the override must be retired as well; keeping
@@ -885,11 +1111,23 @@ def convert(events, states):
                 # The reverse-endian COP1X reference path reports physical
                 # beat order, while the architectural retire contract carries
                 # the FPR pair in low/high order at the effective address.
+                # In FR=0 mode, the architectural high word lives in the odd
+                # companion FPR (fs+1), whereas fpr_hi_shadow is cleared.
                 cop1x_fs = (instr >> 11) & 0x1f
                 fpr_low = before.get(f"fpr{cop1x_fs}")
                 if fpr_low is not None:
                     trace_mem_wdata = hex32(fpr_low)
-                    trace_mem_wdata_hi = hex32(fpr_hi_shadow[cop1x_fs])
+                    status_before = int(before.get("status", "0"), 16)
+                    if status_before & (1 << 26):
+                        raw_before = str(fpr_low)
+                        if len(raw_before) > 8:
+                            trace_mem_wdata_hi = hex32(int(raw_before, 16) >> 32)
+                        else:
+                            trace_mem_wdata_hi = hex32(fpr_hi_shadow[cop1x_fs])
+                    else:
+                        fpr_odd = before.get(f"fpr{(cop1x_fs + 1) & 0x1f}")
+                        if fpr_odd is not None:
+                            trace_mem_wdata_hi = hex32(fpr_odd)
         if is_merge_memory:
             # QEMU lowers merge operations into helper byte callbacks. Report
             # the original architectural effective address instead of the

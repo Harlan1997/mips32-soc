@@ -74,6 +74,11 @@ for seed in ${SEEDS}; do
             "${ROOT_DIR}/tb/uvm_tb/run_uvm.sh" >"${seed_dir}/rtl_gate.log" 2>&1
         shared_simv="${rtl_dir}/simv"
     fi
+    if grep -Eq '^(Error:|Error-\[|Fatal:|Fatal-\[)|^UVM_(ERROR|FATAL)[[:space:]]+(@|/)' "${seed_dir}/rtl_gate.log"; then
+        echo "ERROR: seed ${seed} RTL simulation reported simulator/protocol/UVM errors" >&2
+        grep -En '^(Error:|Error-\[|Fatal:|Fatal-\[)|^UVM_(ERROR|FATAL)[[:space:]]+(@|/)' "${seed_dir}/rtl_gate.log" >&2 || true
+        exit 1
+    fi
     test -s "${rtl_trace}"
 
     # Run QEMU retire capture + strict comparison against RTL

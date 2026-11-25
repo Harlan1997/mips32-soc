@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 
 
-MARKERS = [
+PREFIX_MARKERS = [
     "MIPS32_SOC_LINUX_BOOT_SUCCESS",
     "MIPS32_SOC_LINUX_GPIO_SUCCESS",
     "MIPS32_SOC_LINUX_MPROTECT_FAULT_SUCCESS",
@@ -17,12 +17,19 @@ MARKERS = [
     "MIPS32_SOC_LINUX_BRK_SUCCESS",
     "MIPS32_SOC_LINUX_SLEEP_SUCCESS",
     "MIPS32_SOC_LINUX_MMAP_SUCCESS",
+]
+# Parent (sched_yield -> YIELD_SUCCESS) and forked child (execve -> EXEC_SUCCESS)
+# race concurrently between MMAP_SUCCESS and WAIT_STATUS_SUCCESS in init.S.
+CONCURRENT_FORK_MARKERS = [
     "MIPS32_SOC_LINUX_YIELD_SUCCESS",
     "MIPS32_SOC_LINUX_EXEC_SUCCESS",
+]
+SUFFIX_MARKERS = [
     "MIPS32_SOC_LINUX_WAIT_STATUS_SUCCESS",
     "MIPS32_SOC_LINUX_FORK_WAIT_SUCCESS",
     "MIPS32_SOC_LINUX_TERMINAL",
 ]
+MARKERS = PREFIX_MARKERS + CONCURRENT_FORK_MARKERS + SUFFIX_MARKERS
 TERMINAL = MARKERS[-1]
 FATAL = re.compile(
     r"Kernel panic|Oops:|BUG:|REGRESSION_TEST_FAILED|SIGABRT|"
@@ -57,7 +64,22 @@ def normalize(data: bytes) -> str:
 def marker_offsets(stream: str) -> dict[str, int]:
     offsets: dict[str, int] = {}
     previous = -1
-    for marker in MARKERS:
+    for marker in PREFIX_MARKERS:
+        offset = stream.find(marker, previous + 1)
+        if offset < 0:
+            raise ValueError(f"missing or out-of-order marker: {marker}")
+        offsets[marker] = offset
+        previous = offset
+    concurrent_end = previous
+    for marker in CONCURRENT_FORK_MARKERS:
+        offset = stream.find(marker, previous + 1)
+        if offset < 0:
+            raise ValueError(f"missing or out-of-order concurrent marker: {marker}")
+        offsets[marker] = offset
+        if offset > concurrent_end:
+            concurrent_end = offset
+    previous = concurrent_end
+    for marker in SUFFIX_MARKERS:
         offset = stream.find(marker, previous + 1)
         if offset < 0:
             raise ValueError(f"missing or out-of-order marker: {marker}")
@@ -84,10 +106,33 @@ def validate(name: str, stream: str) -> dict[str, object]:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--stdout", type=Path, required=True)
-    parser.add_argument("--peripheral", type=Path, required=True)
-    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--stdout", type=Path)
+    parser.add_argument("--peripheral", type=Path)
+    parser.add_argument("--text-log", type=Path)
+    parser.add_argument("--name", default="Linux console")
+    parser.add_argument("--output", type=Path)
     args = parser.parse_args()
+
+    if args.text_log is not None:
+        text_bytes = args.text_log.read_bytes()
+        evidence = validate(args.name, normalize(text_bytes))
+        result = {
+            "result": "PASS",
+            "terminal_marker": TERMINAL,
+            "stream": evidence,
+            "required_markers": MARKERS,
+        }
+        if args.output is not None:
+            args.output.write_text(
+                json.dumps(result, indent=2, sort_keys=True) + "\n",
+                encoding="utf-8",
+            )
+        print(f"Linux terminal evidence ({args.name}): PASS")
+        print(f"required_markers={len(MARKERS)} terminal_count=1 bytes={evidence['bytes']}")
+        return 0
+
+    if args.stdout is None or args.peripheral is None or args.output is None:
+        parser.error("either --text-log or all of --stdout, --peripheral, and --output are required")
 
     stdout = args.stdout.read_bytes()
     uart = uart_bytes(args.peripheral)
