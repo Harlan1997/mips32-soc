@@ -459,16 +459,14 @@ module l2_cache_wt #(
                                 s_wstrb[0] ? s_wdata[7:0]   : data_ram[beat_index][beat_wordoff][7:0]
                             };
                         end
-                        // A full-line L1 writeback is a downstream write
-                        // transaction, not an L2 read-cache fill.  If the
-                        // line is not a matching L2 hit, retaining a valid
-                        // entry would let a later read return the old line
-                        // after the write has reached DDR.  Invalidate on
-                        // every write beat; the next read then refills from
-                        // the durable downstream store.  Matching hits are
-                        // updated above, but invalidating them as well keeps
-                        // partial-byte and burst ordering unambiguous.
-                        if (!req_uncached && valid_ram[beat_index] &&
+                        // A full-line L1 writeback or uncached/atomic write
+                        // (e.g. SC or kseg1 store) updates downstream memory
+                        // directly. Retaining a matching cached L2 line would
+                        // let a later cacheable read return stale data.
+                        // Invalidate on every matching write beat (both
+                        // cacheable and uncached) so the next read refills
+                        // from the durable downstream store.
+                        if (valid_ram[beat_index] &&
                             (tag_ram[beat_index] == beat_tag))
                             valid_ram[beat_index] <= 1'b0;
                         // Forward AW exactly once per burst. Subsequent beats

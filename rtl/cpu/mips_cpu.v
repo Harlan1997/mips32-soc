@@ -338,9 +338,17 @@ module mips_cpu #(
     // MIPS Cause.CE identifies the coprocessor that raised CpU.  The
     // pipeline retains the faulting instruction through WB, so the opt-in
     // COP1 unusable path can report CE=1 without affecting CP0/RI traps.
+    wire wb_is_cp1_encoding = (wb_inst[31:26] == 6'b010001) ||
+                              (wb_inst[31:26] == 6'b010011) ||
+                              (wb_inst[31:26] == 6'b110001) ||
+                              (wb_inst[31:26] == 6'b110101) ||
+                              (wb_inst[31:26] == 6'b111001) ||
+                              (wb_inst[31:26] == 6'b111101) ||
+                              ((wb_inst[31:26] == 6'b000000) &&
+                               (wb_inst[5:0] == 6'b000001));
     wire [1:0] effective_except_ce = (!sim_exception_active &&
                                       effective_except_code == 5'h0B &&
-                                      wb_inst[31:26] == 6'b010001) ? 2'b01 : 2'b00;
+                                      wb_is_cp1_encoding) ? 2'b01 : 2'b00;
     // A tagged load must retire before an asynchronous interrupt can flush
     // the pipeline. Otherwise the handler may observe a pre-load register
     // value while the response is still in the ROB.
@@ -562,8 +570,12 @@ module mips_cpu #(
     // Ordinary branches retain their architectural delay slot.  A not-taken
     // branch-likely is the exception: the already-fetched slot must be
     // annulled, while the current branch itself continues into ID/EX.
+    // Gate branch-likely IF/ID flush with ~(global_stall | stall_req_id) so a
+    // branch-likely held in ID behind a MEM/MDU/IF or ID-hazard stall is never
+    // erased before ID/EX accepts it.
     wire if_id_flush = exception_flush | ctx_restore_req |
-                        id_branch_likely_annul | id_branch_likely_taken;
+                        ((id_branch_likely_annul | id_branch_likely_taken) &
+                         ~global_stall & ~stall_req_id);
     
     // ID/EX flushes (inserts bubble) if load-use hazard occurs without global stall, or on exception
     wire flush_id_ex = (stall_req_id & ~global_stall) | exception_flush | ctx_restore_req;
@@ -868,6 +880,7 @@ module mips_cpu #(
     wire [31:0] ex_out; // from EX stage output
     wire        ex_mem_read;
     wire        ex_mem_write;
+    wire        ex_cache_op_valid;
     wire [2:0]  ex_mem_op;
 
     assign irq_id_gpr_write = id_reg_write;
@@ -1104,8 +1117,12 @@ module mips_cpu #(
                                (fpu_id_cop1 && fpu_id_long &&
                                 id_inst[5:0] == 6'h21);
     wire        fpu_id_gpr_write = fpu_id_mfc1 | fpu_id_cfc1 | fpu_id_mfhc1;
-    wire        fpu_rf_conflict = fpu_id_gpr_write && wb_reg_write;
-    wire        id_fpu_unusable = (fpu_id_valid || fpu_mem_id_valid) && !cpu_cu1;
+    wire        fpu_id_gpr_movft = (`SOC_FPU_ENABLE != 0) &&
+                                   (id_inst[31:26] == 6'b000000) &&
+                                   (id_inst[5:0] == 6'b000001) &&
+                                   !id_illegal_inst;
+    wire        id_fpu_unusable = (fpu_id_valid || fpu_mem_id_valid ||
+                                   fpu_id_gpr_movft) && !cpu_cu1;
     // FCSR Enables[11:7] correspond to the primitive flag order
     // {invalid, div0, overflow, underflow, inexact}.  An enabled flag is a
     // precise FPE exception: the FPU result must not commit and CP0 receives
@@ -1128,7 +1145,8 @@ module mips_cpu #(
                                     (fpu_ctc1_next[17] ||
                                      (|(fpu_ctc1_cause & fpu_ctc1_enable)));
     wire       id_fpu_exception = (`SOC_FPU_ENABLE != 0) &&
-                                  fpu_id_valid && !id_fpu_unusable &&
+                                  fpu_id_valid && !id_except_req_in &&
+                                  !id_fpu_unusable && !id_illegal_inst &&
                                   (fpu_ctc1_exception ||
                                    (|fpu_enabled_flags));
     // LWC1 completes through the ordinary MEM response edge, while COP1
@@ -1309,7 +1327,7 @@ module mips_cpu #(
     wire older_except_pending = ex_except_req_out || mem_except_req_out ||
                                 exception_flush || ctx_restore_req;
     wire fpu_id_commit = fpu_id_valid && !global_stall && !stall_req_id &&
-                         !older_except_pending &&
+                         !older_except_pending && !id_except_req_in &&
                          !id_fpu_unusable && !id_illegal_inst &&
                          !id_fpu_exception &&
                          fpu_id_cond_move_ok && fpu_id_fpr_cond_move_ok;
@@ -1445,7 +1463,9 @@ module mips_cpu #(
     // later instructions after the FIFO goes empty.
     wire        rf_we_selected = (fpu_id_gpr_write && !wb_reg_write) ?
                                  (!global_stall && !stall_req_id &&
-                                  !older_except_pending) :
+                                  !older_except_pending && !id_except_req_in &&
+                                  !id_fpu_unusable && !id_illegal_inst &&
+                                  !id_fpu_exception) :
                                  (wb_reg_write && wb_commit_valid &&
                                   !(wb_except_req && wb_arch_valid));
 
@@ -1550,12 +1570,19 @@ module mips_cpu #(
     // The memory forms are decoded separately from ordinary COP1 arithmetic,
     // but they consume the same CU1 and FR state in ID/EX.  Include them so a
     // Status write cannot let LWC1/LDC1/SWC1/SDC1 or indexed COP1X memory
-    // observe the pre-write privilege or register-pair mode.
+    // observe the pre-write privilege or register-pair mode.  In nonblocking
+    // ROB-FIFO mode an MTC0 Status can also sit inside mips_rob_fifo between
+    // MEM and WB, so drain queued ROB entries before decoding COP1 CU1/FR.
+    wire rob_cp0_status_pending = (`SOC_CPU_NONBLOCKING_ENABLE != 0) &&
+                                  (`SOC_L1_NONBLOCKING_ENABLE != 0) &&
+                                  (`SOC_ROB_FIFO_ENABLE != 0) &&
+                                  rob_busy;
     wire fpu_cp0_status_hazard = (fpu_id_valid || fpu_mem_id_valid) &&
                                  id_flush_valid &&
                                  (ex_cp0_status_write ||
                                   mem_cp0_status_write ||
-                                  wb_cp0_status_write);
+                                  wb_cp0_status_write ||
+                                  rob_cp0_status_pending);
     // A tagged load can leave EX/MEM before its data reaches architectural
     // WB.  Its consumer is not limited to a branch/jump: ordinary ALU,
     // address-generation, store, and CP0-source instructions must also wait
@@ -1575,11 +1602,49 @@ module mips_cpu #(
                                 (nb_load_busy[3] && (nb_load_rd[3] != 0) &&
                                  ((nb_load_rd[3] == id_rs_addr) ||
                                   (nb_load_rd[3] == id_rt_addr))));
+    // MFC1/CFC1/MFHC1 write the integer regfile directly in ID.  Stall when
+    // WB is using the write port OR when an older EX/MEM instruction targets
+    // the same GPR (preventing an older WB write from overwriting the younger
+    // ID-stage transfer, i.e., a WAW hazard, and preserving retire-order state).
+    wire        fpu_rf_conflict = fpu_id_gpr_write &&
+                                  (wb_reg_write ||
+                                   ((id_inst[20:16] != 5'd0) &&
+                                    ((ex_flush_valid && ex_reg_write &&
+                                      (ex_waddr == id_inst[20:16])) ||
+                                     (mem_flush_valid && mem_reg_write &&
+                                      (mem_waddr == id_inst[20:16])) ||
+                                     fpu_gpr_pending_reg[id_inst[20:16]])));
+    // ID-stage FPU commits mutate architectural FPR/FCSR/GPR state ahead of
+    // WB.  Hold them until older EX/MEM instructions that can still fault in
+    // MEM (loads, stores, CACHE ops, ERET) have completed, preserving precise
+    // architectural FPU state on AdEL/AdES/TLB/DBE/CacheErr exceptions in both
+    // blocking and nonblocking configurations.
+    wire        fpu_precise_order_hazard = (`SOC_FPU_ENABLE != 0) &&
+                                           (fpu_id_valid || fpu_id_gpr_write ||
+                                            fpu_id_gpr_movft) &&
+                                           ((ex_flush_valid &&
+                                             (ex_mem_read || ex_mem_write ||
+                                              ex_cache_op_valid || ex_is_eret)) ||
+                                            (mem_flush_valid &&
+                                             (mem_mem_read || mem_mem_write ||
+                                              mem_cache_op_valid || mem_is_eret)));
+    // In nonblocking ROB-FIFO mode, also wait for outstanding nonblocking
+    // loads and queued ROB entries to drain so an older faulting load cannot
+    // be preceded by speculative FPU state mutations (and retire-aligned FPU
+    // snapshots remain exact).
+    wire        fpu_nb_order_hazard = (`SOC_CPU_NONBLOCKING_ENABLE != 0) &&
+                                      (`SOC_L1_NONBLOCKING_ENABLE != 0) &&
+                                      (`SOC_ROB_FIFO_ENABLE != 0) &&
+                                      (fpu_id_valid || fpu_id_gpr_write ||
+                                       fpu_id_gpr_movft) &&
+                                      ((|nb_load_busy) || rob_busy);
     assign stall_req_id = stall_req_id_raw | fpu_rf_conflict |
                           fpu_lwc1_hazard |
                           cp0_read_hazard |
                           fpu_cp0_status_hazard |
-                          nb_load_use_hazard;
+                          nb_load_use_hazard |
+                          fpu_precise_order_hazard |
+                          fpu_nb_order_hazard;
     
     mips_id_stage u_mips_id_stage (
         .clk           (clk),
@@ -1611,9 +1676,12 @@ module mips_cpu #(
         .ctx_restore_done(),
         
         // Forwarding
+        // Link instructions (JAL/JALR/BGEZAL/BLTZAL/likely) architecturally
+        // write PC+8; forward ex_pc_plus_8 so a delay-slot consumer reading
+        // $ra/rd from EX receives the link address instead of ALU output.
         .fw_ex_we      (fw_ex_we),
         .fw_ex_waddr   (ex_waddr),
-        .fw_ex_val     (ex_out),
+        .fw_ex_val     ((ex_mem_to_reg == 2'b10) ? ex_pc_plus_8 : ex_out),
         .fw_mem_we     (fw_mem_we),
         .fw_mem_waddr  (mem_waddr),
         // SC writes its architectural success bit through the same MEM/WB
@@ -1878,7 +1946,6 @@ module mips_cpu #(
     assign linux_irq_restart_hazard = !wait_state &&
                                       linux_irq_restart_hazard_any;
 `endif
-    wire        ex_cache_op_valid;
     wire [4:0]  ex_cache_op;
     
     mips_id_ex_reg u_mips_id_ex_reg (
@@ -1908,17 +1975,17 @@ module mips_cpu #(
         .id_bd          (id_bd),
         .id_delay_slot_next_pc(id_delay_slot_next_pc),
         .id_delay_slot_branch_inst(id_delay_slot_branch_inst),
-        .id_cp0_we      (id_cp0_we),
-        .id_is_eret     (id_is_eret),
-        .id_tlb_op      (id_tlb_op),
+        .id_cp0_we      (id_cp0_we && !id_except_req_out),
+        .id_is_eret     (id_is_eret && !id_except_req_out),
+        .id_tlb_op      (id_except_req_out ? 3'd0 : id_tlb_op),
         .id_sel_mdu_out (id_sel_mdu_out),
         .id_alu_src     (id_alu_src),
-        .id_reg_write   (id_reg_write),
-        .id_mem_read    (id_mem_read),
-        .id_mem_write   (id_mem_write),
+        .id_reg_write   (id_reg_write && !id_except_req_out),
+        .id_mem_read    (id_mem_read && !id_except_req_out),
+        .id_mem_write   (id_mem_write && !id_except_req_out),
         .id_mem_op      (id_mem_op),
         .id_mem_to_reg  (id_mem_to_reg),
-        .id_cache_op_valid(id_cache_op_valid),
+        .id_cache_op_valid(id_cache_op_valid && !id_except_req_out),
         .id_cache_op    (id_cache_op),
         
         .ex_val_rs      (ex_val_rs),
@@ -2042,7 +2109,7 @@ module mips_cpu #(
     wire mem_enable_nb_load = (`SOC_CPU_NONBLOCKING_ENABLE != 0) &&
                               (`SOC_L1_NONBLOCKING_ENABLE != 0) &&
                               (`SOC_ROB_FIFO_ENABLE != 0) &&
-                              (mem_inst[31:26] != 6'b110001) &&
+                              !fpu_mem_lwc1 &&
                               (mem_inst[31:26] != 6'b110000) &&
                               (mem_inst[31:26] != 6'b111000) &&
                               !mem_double_mem &&
@@ -2065,7 +2132,11 @@ module mips_cpu #(
     // A D-side walker miss must hold the MEM operation without exposing the
     // untranslated address to the data fabric.  The architectural exception
     // remains deferred until the walker returns a latched fault.
-    assign dmem_request_blocked = dmem_translation_fault | hw_walker_d_miss;
+    reg completed_mem_bus_fault_q;
+    reg completed_mem_cache_fault_q;
+    assign dmem_request_blocked = dmem_translation_fault | hw_walker_d_miss |
+                                  completed_mem_bus_fault_q |
+                                  completed_mem_cache_fault_q;
 
     wire [4:0] d_fault_capture_code = hw_walker_d_fault ?
                                       (mem_mem_write ? 5'h03 : 5'h02) :
@@ -2234,8 +2305,7 @@ module mips_cpu #(
                           mem_mem_write &&
                           ((mem_inst[31:26] == 6'b111001) ||
                            ((mem_inst[31:26] == 6'b010011) &&
-                            (mem_inst[5:0] == 6'h08 ||
-                             mem_inst[5:0] == 6'h0d)));
+                            mem_inst[5:0] == 6'h08));
     assign fpu_mem_lwc1_commit = fpu_mem_lwc1 && data_data_ok_current &&
                                  !(data_bus_error_current === 1'b1) &&
                                  !(data_cache_error_current === 1'b1) &&
@@ -2470,8 +2540,10 @@ module mips_cpu #(
     wire mem_mmu_refill = mem_mmu_fault & !hw_walker_d_fault &
                           ((mmu_d_fault_type == 3'b001) || (mmu_d_fault_type == 3'b010)) &
                           ~mmu_dlookup_hit;
-    wire mem_bus_fault      = data_req & data_data_ok_current & (data_bus_error_current === 1'b1);
-    wire mem_cache_fault    = data_req & data_data_ok_current & (data_cache_error_current === 1'b1);
+    wire mem_bus_fault_now  = data_req & data_data_ok_current & (data_bus_error_current === 1'b1);
+    wire mem_cache_fault_now= data_req & data_data_ok_current & (data_cache_error_current === 1'b1);
+    wire mem_bus_fault      = mem_bus_fault_now | completed_mem_bus_fault_q;
+    wire mem_cache_fault    = mem_cache_fault_now | completed_mem_cache_fault_q;
     wire mem_cache_op_fault_seen = mem_cache_op_fault |
                                    (data_cache_op_valid & data_cache_op_done &
                                     (data_cache_op_error === 1'b1));
@@ -2501,11 +2573,29 @@ module mips_cpu #(
     wire [2:0]  wb_mem_op_trace;
     reg  [31:0] completed_load_data;
 
+    wire ex_mem_bundle_advance = (!global_stall ||
+                                  (mem_enable_nb_load && mem_mem_read &&
+                                   !mem_done && data_addr_ok_effective &&
+                                   data_req && mdu_ready)) &&
+                                 !(mem_double_mem && data_data_ok_current);
     always @(posedge clk or negedge rst_n) begin
-        if (!rst_n)
-            completed_load_data <= 32'd0;
-        else if (data_data_ok_current && mem_mem_read)
-            completed_load_data <= mem_rdata_fmt;
+        if (!rst_n || flush_ex_mem) begin
+            completed_load_data         <= 32'd0;
+            completed_mem_bus_fault_q   <= 1'b0;
+            completed_mem_cache_fault_q <= 1'b0;
+        end else begin
+            if (data_data_ok_current && mem_mem_read)
+                completed_load_data <= mem_rdata_fmt;
+            if (ex_mem_bundle_advance) begin
+                completed_mem_bus_fault_q   <= 1'b0;
+                completed_mem_cache_fault_q <= 1'b0;
+            end else begin
+                if (mem_bus_fault_now)
+                    completed_mem_bus_fault_q <= 1'b1;
+                if (mem_cache_fault_now)
+                    completed_mem_cache_fault_q <= 1'b1;
+            end
+        end
     end
 
     // A blocking response can complete while an unrelated front-end stall
@@ -2548,8 +2638,12 @@ module mips_cpu #(
     // same cycle; otherwise the cache drops data_ok and MEM/WB later samples
     // an invalid bus value.  Nonblocking issue/ROB backpressure retains its
     // original priority.
+    // Two-beat COP1/COP1X accesses remain in EX/MEM until mem_done (or an
+    // unblocked fault) advances the bundle; committing beat 0 into the
+    // legacy ROB would fire wb_valid prematurely and swallow beat-1 faults.
     wire blocking_response_commit = data_data_ok_current &&
-                                    (mem_mem_read || mem_mem_write);
+                                    (mem_mem_read || mem_mem_write) &&
+                                    !mem_double_mem;
     wire rob_stall = global_stall && !rob_head_ready && !nb_rob_issue &&
                      !blocking_response_commit;
     wire nb_rob_block = mem_enable_nb_load && data_req_raw && !rob_alloc_ready;
@@ -3218,6 +3312,7 @@ module mips_cpu #(
     // remains in ID; requiring both empty stages prevents stale speculative
     // adjacency from fabricating Cause.BD.
     wire interrupt_wb_branch_delay_from_ex = interrupt_accept &&
+                                             !mem_flush_valid &&
                                              ex_flush_valid &&
                                              (wb_pc_plus_8 != 32'd0) &&
                                              (ex_pc == (wb_pc + 32'd4)) &&
@@ -3247,6 +3342,7 @@ module mips_cpu #(
     // directly from the stage PCs.
     wire interrupt_mem_delay_from_id = interrupt_accept &&
                                        mem_flush_valid &&
+                                       !ex_flush_valid &&
                                        id_flush_valid &&
                                        mem_is_control_transfer &&
                                        (id_pc == (mem_pc + 32'd4));

@@ -1194,10 +1194,18 @@ module mips_control (
                             // selectors to be even.
                             if ((fpu_fr_enable !== 1'b1) &&
                                 (rs == 5'b10001) &&
-                                (inst[6] || inst[11] ||
+                                ((inst[6] &&
+                                  func != 6'h20 && func != 6'h24 &&
+                                  func != 6'h0c && func != 6'h0d &&
+                                  func != 6'h0e && func != 6'h0f) ||
+                                 inst[11] ||
                                  ((func == 6'h11) ? inst[17] :
                                   ((func != 6'h12 && func != 6'h13) &&
                                    inst[16]))))
+                                illegal_inst = 1'b1;
+                            if ((fpu_fr_enable !== 1'b1) &&
+                                ((rs == 5'b10000 || rs == 5'b10100) &&
+                                 (func == 6'h21) && inst[6]))
                                 illegal_inst = 1'b1;
                             if ((rs == 5'b10100 &&
                                  func != 6'h20 && func != 6'h21))

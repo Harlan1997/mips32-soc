@@ -59,6 +59,7 @@ module l1_cache_nb_cpu_axi #(
     // contract.  Keep it exclusively on the legacy cache until maintenance
     // has an explicit nonblocking completion contract.
     reg legacy_active, legacy_request_held, l1_active, l1_response_seen;
+    reg l1_blocking_read_active;
     reg legacy_aw_seen;
     // Keep one pending L2-bypass marker per direct-mapped L1 set. Linux can
     // issue an index maintenance sweep without refilling each line between
@@ -162,12 +163,17 @@ module l1_cache_nb_cpu_axi #(
                                   !legacy_active && legacy_can_start;
     wire l1_snoop_valid = coh_snoop_valid || atomic_l1_snoop_valid;
     wire [31:0] l1_snoop_addr = coh_snoop_valid ? coh_snoop_addr : cpu_addr;
+    // Blocking cacheable reads (cpu_id[3] == 0, e.g. LWC1/LWXC1/LDC1/LDXC1/LUXC1)
+    // hold cpu_req asserted across wait cycles until their response returns.
+    // Prevent re-issuing the same blocking beat while its response is pending,
+    // while keeping tagged nonblocking loads (cpu_id[3] == 1) multi-outstanding.
     wire l1_req = cpu_req && ENABLE_L1 && l1_address_supported &&
                   !cpu_uncacheable && !cpu_atomic &&
                   !cache_op_valid &&
                   !legacy_active &&
                   (cpu_we ? ((l1_outstanding == 0) && !l1_active) :
-                   (ENABLE_MULTI_OUTSTANDING || !l1_active));
+                   (!cpu_id[3] ? (!l1_blocking_read_active && !l1_active) :
+                    (ENABLE_MULTI_OUTSTANDING || !l1_active)));
     wire l1_path_request = cpu_req && ENABLE_L1 && l1_address_supported &&
                            !cpu_uncacheable && !cpu_atomic && !cache_op_valid;
 
@@ -442,6 +448,7 @@ module l1_cache_nb_cpu_axi #(
             legacy_req_uncacheable_q <= 1'b0;
             l1_active     <= 1'b0;
             l1_response_seen <= 1'b0;
+            l1_blocking_read_active <= 1'b0;
             l1_outstanding <= 3'd0;
         end else begin
             if (n_mem_req_valid && n_mem_req_ready && !n_mem_req_we) begin
@@ -504,6 +511,10 @@ module l1_cache_nb_cpu_axi #(
             // multi-outstanding mode.  Use the combined delta so the later
             // nonblocking assignment cannot overwrite the issue count.
             if (ENABLE_MULTI_OUTSTANDING) begin
+                if (l1_rsp_fire && !n_rsp_id[3] && l1_blocking_read_active)
+                    l1_blocking_read_active <= 1'b0;
+                else if (l1_req && n_cpu_ready && !cpu_we && !cpu_id[3])
+                    l1_blocking_read_active <= 1'b1;
                 case ({(l1_req && n_cpu_ready), l1_rsp_fire})
                     2'b10: l1_outstanding <= l1_outstanding + 1'b1;
                     2'b01: l1_outstanding <= l1_outstanding - 1'b1;

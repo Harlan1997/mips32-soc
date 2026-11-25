@@ -118,10 +118,10 @@ module mips_if_stage #(
             else
                 pc <= next_pc;
 
-            if (ctx_restore_req || exception_req || bpu_recover) begin
+            if (ctx_restore_req || exception_req || (bpu_recover && !stall)) begin
                 bpu_delay_pending <= 1'b0;
                 branch_likely_delay_pending <= 1'b0;
-            end else if (branch_likely_delay_pending) begin
+            end else if (!stall && branch_likely_delay_pending) begin
                 branch_likely_delay_pending <= 1'b0;
             end else if (!stall) begin
                 if (branch_likely_taken) begin

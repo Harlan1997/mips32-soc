@@ -766,9 +766,13 @@ module mips_fpu (
             exact_sum = lhs_term + rhs_term;
 
             if (exact_sum == 0) begin
-                // Exact cancellation is +0 except under round-toward-minus-
-                // infinity, where IEEE-754 preserves a negative zero.
-                packed_result = {(mode == 2'b11), 63'd0};
+                // Adding two zeros with matching effective sign preserves that
+                // sign in all rounding modes; opposite signs or non-zero exact
+                // cancellation yield -0 only under round-toward-minus-infinity.
+                if (lhs[62:0] == 0 && rhs[62:0] == 0 && lhs[63] == rhs[63])
+                    packed_result = {lhs[63], 63'd0};
+                else
+                    packed_result = {(mode == 2'b11), 63'd0};
             end else begin
                 result_sign = (exact_sum < 0);
                 magnitude = result_sign ? -exact_sum : exact_sum;
@@ -946,7 +950,11 @@ module mips_fpu (
             exact_sum = product_term + add_term;
 
             if (exact_sum == 0) begin
-                packed_result = {(mode == 2'b11), 63'd0};
+                if (product == 0 && add_mant == 0 &&
+                    product_sign == add_sign)
+                    packed_result = {product_sign, 63'd0};
+                else
+                    packed_result = {(mode == 2'b11), 63'd0};
             end else begin
                 result_sign = (exact_sum < 0);
                 magnitude = result_sign ? -exact_sum : exact_sum;
@@ -1299,7 +1307,7 @@ module mips_fpu (
     real ar_real, br_real, c_real;
     real ar_double, br_double, cr_double, rr_double, exact_single,
          exact_double, exact_arithmetic;
-    reg a_nan, b_nan, c_nan, a_snan, b_snan, c_snan, unordered;
+    reg a_nan, b_nan, c_nan, a_snan, b_snan, c_snan, unordered, snan_sign;
     reg fma_product_inf, fma_add_inf, fma_product_sign, fma_add_sign;
     reg single_bits_override_valid, double_bits_override_valid;
     reg [31:0] single_bits_override;
@@ -1309,10 +1317,16 @@ module mips_fpu (
     reg double_exact_inexact;
     reg [33:0] single_exact_add_pack;
     reg [34:0] single_exact_fma_pack;
+    reg [34:0] single_fma_mul_pack;
+    reg [34:0] single_fma_add_pack;
+    reg [31:0] single_fma_prod;
     reg [1:0] double_mul_relation;
     reg [1:0] double_div_relation;
     reg [1:0] double_sqrt_relation;
     reg [66:0] double_fma_pack;
+    reg [66:0] double_fma_mul_pack;
+    reg [66:0] double_fma_add_pack;
+    reg [63:0] double_fma_prod;
     reg double_fma_valid;
     always @(*) begin
         ar = $bitstoshortreal(a);
@@ -1336,6 +1350,7 @@ module mips_fpu (
         b_snan = 1'b0;
         c_snan = 1'b0;
         unordered = 1'b0;
+        snan_sign = 1'b0;
         fma_product_inf = 1'b0;
         fma_add_inf = 1'b0;
         fma_product_sign = 1'b0;
@@ -1349,10 +1364,16 @@ module mips_fpu (
         double_exact_inexact = 1'b0;
         single_exact_add_pack = 34'd0;
         single_exact_fma_pack = 35'd0;
+        single_fma_mul_pack = 35'd0;
+        single_fma_add_pack = 35'd0;
+        single_fma_prod = 32'd0;
         double_mul_relation = 2'b00;
         double_div_relation = 2'b00;
         double_sqrt_relation = 2'b00;
         double_fma_pack = 67'd0;
+        double_fma_mul_pack = 67'd0;
+        double_fma_add_pack = 67'd0;
+        double_fma_prod = 64'd0;
         double_fma_valid = 1'b0;
         exact_double = 0.0;
         exact_arithmetic = 0.0;
@@ -1408,11 +1429,13 @@ module mips_fpu (
                     double_bits_override = b_double;
                 else
                     double_bits_override = c_double;
+                if (op == OP_NMADD || op == OP_NMSUB)
+                    double_bits_override[63] = ~double_bits_override[63];
             end
             if (op == OP_CVT_S_D && a_nan) begin
                 single_bits_override_valid = 1'b1;
                 if (a_snan)
-                    single_bits_override = 32'h7fbf_ffff;
+                    single_bits_override = {a_double[63], 31'h7fbf_ffff};
                 else
                     single_bits_override = {a_double[63], 8'hff,
                                              (a_double[51:29] != 0) ?
@@ -1676,6 +1699,8 @@ module mips_fpu (
                     single_bits_override = b;
                 else
                     single_bits_override = c;
+                if (op == OP_NMADD || op == OP_NMSUB)
+                    single_bits_override[31] = ~single_bits_override[31];
             end
             if (op == OP_DIV && b[30:23] == 0 && b[22:0] == 0) begin
                 if ((a[30:23] == 0 && a[22:0] == 0) ||
@@ -1771,7 +1796,7 @@ module mips_fpu (
                     if (a_nan) begin
                         if (a_snan) begin
                             double_bits_override_valid = 1'b1;
-                            double_bits_override = 64'h7ff7_ffff_ffff_ffff;
+                            double_bits_override = {a[31], 63'h7ff7_ffff_ffff_ffff};
                             exception_flags[4] = 1'b1;
                         end else begin
                             double_bits_override_valid = 1'b1;
@@ -2008,20 +2033,43 @@ module mips_fpu (
             end
         end
 
+        // MIPS32 Release 2 (24Kf, FIR.HAS2008=0 / MAC2008=0) defines COP1X
+        // MADD.D/MSUB.D/NMADD.D/NMSUB.D as unfused multiply-then-add/sub with
+        // intermediate product rounding and post-rounding negation for
+        // NMADD/NMSUB, matching QEMU 24Kf.
         if (fmt_double && !a_nan && !b_nan &&
             a_double[62:52] != 11'h7ff && b_double[62:52] != 11'h7ff &&
             c_double[62:52] != 11'h7ff &&
             (op == OP_MADD || op == OP_MSUB ||
              op == OP_NMADD || op == OP_NMSUB)) begin
-            double_fma_pack = round_double_fma_exact(
-                a_double, b_double, c_double, rounding_mode,
-                (op == OP_MADD) ? 2'd0 :
-                (op == OP_MSUB) ? 2'd1 :
-                (op == OP_NMADD) ? 2'd2 : 2'd3);
-            result_double = double_fma_pack[63:0];
-            exception_flags[2] = double_fma_pack[66];
-            exception_flags[1] = double_fma_pack[65];
-            exception_flags[0] = double_fma_pack[64];
+            double_fma_mul_pack = round_double_fma_exact(
+                a_double, b_double,
+                {a_double[63] ^ b_double[63], 63'd0},
+                rounding_mode, 2'd0);
+            double_fma_prod = double_fma_mul_pack[63:0];
+            if (flush_subnormals &&
+                double_fma_prod[62:52] == 11'd0 &&
+                double_fma_prod[51:0] != 52'd0) begin
+                double_fma_prod = {double_fma_prod[63], 63'd0};
+                double_fma_mul_pack[65:64] = 2'b00;
+            end
+            if (double_fma_prod[62:52] == 11'h7ff) begin
+                result_double = double_fma_prod;
+                exception_flags[2] = double_fma_mul_pack[66];
+                exception_flags[1] = double_fma_mul_pack[65];
+                exception_flags[0] = double_fma_mul_pack[64];
+            end else begin
+                double_fma_add_pack = round_double_fma_exact(
+                    double_fma_prod, 64'h3ff0_0000_0000_0000, c_double,
+                    rounding_mode,
+                    (op == OP_MSUB || op == OP_NMSUB) ? 2'd1 : 2'd0);
+                result_double = double_fma_add_pack[63:0];
+                exception_flags[2] = double_fma_mul_pack[66] | double_fma_add_pack[66];
+                exception_flags[1] = double_fma_mul_pack[65] | double_fma_add_pack[65];
+                exception_flags[0] = double_fma_mul_pack[64] | double_fma_add_pack[64];
+            end
+            if (op == OP_NMADD || op == OP_NMSUB)
+                result_double[63] = ~result_double[63];
             double_fma_valid = 1'b1;
         end
 
@@ -2119,7 +2167,10 @@ module mips_fpu (
         // intermediate for arithmetic operations. This gives deterministic
         // behavioral inexact/underflow classification without depending on
         // simulator host floating-point status flags.
-        if (!fmt_double && a[30:23] != 8'hff &&
+        if (!fmt_double && !exception_flags[4] && a[30:23] != 8'hff &&
+            (op == OP_SQRT || b[30:23] != 8'hff) &&
+            ((op != OP_MADD && op != OP_MSUB && op != OP_NMADD &&
+              op != OP_NMSUB) || c[30:23] != 8'hff) &&
             ((op == OP_ADD) || (op == OP_SUB) || (op == OP_MUL) ||
              (op == OP_DIV) || (op == OP_SQRT) || (op == OP_MADD) || (op == OP_MSUB) ||
              (op == OP_NMADD) || (op == OP_NMSUB))) begin
@@ -2197,11 +2248,13 @@ module mips_fpu (
         // The host arithmetic is already rounded to the target format.  An
         // infinity produced from finite operands therefore represents the
         // IEEE overflow condition (division by zero is classified above).
-        if (!fmt_double &&
+        if (!fmt_double && !exception_flags[4] &&
             ((result[30:23] == 8'hff && result[22:0] == 0) ||
              ((result == 32'h7f7f_ffff || result == 32'hff7f_ffff) &&
               (($shortrealtobits(exact_single) & 32'h7fff_ffff) == 32'h7f80_0000))) &&
-            a[30:23] != 8'hff &&
+            a[30:23] != 8'hff && b[30:23] != 8'hff &&
+            ((op != OP_MADD && op != OP_MSUB && op != OP_NMADD &&
+              op != OP_NMSUB) || c[30:23] != 8'hff) &&
             ((op == OP_ADD) || (op == OP_SUB) || (op == OP_MUL) ||
              (op == OP_DIV) || (op == OP_MADD) || (op == OP_MSUB) ||
              (op == OP_NMADD) || (op == OP_NMSUB)) &&
@@ -2254,20 +2307,46 @@ module mips_fpu (
              (op == OP_DIV) || (op == OP_SQRT) || (op == OP_MADD) ||
              (op == OP_MSUB) || (op == OP_NMADD) || (op == OP_NMSUB) ||
              (op == OP_RECIP) || (op == OP_RSQRT))) begin
+            if (a_snan)
+                snan_sign = a_double[63];
+            else if ((op == OP_ADD || op == OP_SUB || op == OP_MUL ||
+                      op == OP_DIV || op == OP_MADD || op == OP_MSUB ||
+                      op == OP_NMADD || op == OP_NMSUB) && b_snan)
+                snan_sign = b_double[63];
+            else if ((op == OP_MADD || op == OP_MSUB || op == OP_NMADD ||
+                      op == OP_NMSUB) && c_snan)
+                snan_sign = c_double[63];
+            else
+                snan_sign = 1'b0;
+            if (op == OP_NMADD || op == OP_NMSUB)
+                snan_sign = ~snan_sign;
             double_bits_override_valid = 1'b1;
-            double_bits_override = 64'h7ff7_ffff_ffff_ffff;
+            double_bits_override = {snan_sign, 63'h7ff7_ffff_ffff_ffff};
         end
         if (fmt_double && op == OP_CVT_S_D && exception_flags[4]) begin
             single_bits_override_valid = 1'b1;
-            single_bits_override = 32'h7fbf_ffff;
+            single_bits_override = {a_snan ? a_double[63] : 1'b0, 31'h7fbf_ffff};
         end
         if (!fmt_double && exception_flags[4] &&
              ((op == OP_ADD) || (op == OP_SUB) || (op == OP_MUL) ||
              (op == OP_DIV) || (op == OP_SQRT) || (op == OP_MADD) ||
              (op == OP_MSUB) || (op == OP_NMADD) || (op == OP_NMSUB) ||
              (op == OP_RECIP) || (op == OP_RSQRT))) begin
+            if (a_snan)
+                snan_sign = a[31];
+            else if ((op == OP_ADD || op == OP_SUB || op == OP_MUL ||
+                      op == OP_DIV || op == OP_MADD || op == OP_MSUB ||
+                      op == OP_NMADD || op == OP_NMSUB) && b_snan)
+                snan_sign = b[31];
+            else if ((op == OP_MADD || op == OP_MSUB || op == OP_NMADD ||
+                      op == OP_NMSUB) && c_snan)
+                snan_sign = c[31];
+            else
+                snan_sign = 1'b0;
+            if (op == OP_NMADD || op == OP_NMSUB)
+                snan_sign = ~snan_sign;
             single_bits_override_valid = 1'b1;
-            single_bits_override = 32'h7fbf_ffff;
+            single_bits_override = {snan_sign, 31'h7fbf_ffff};
         end
         // A finite non-zero result in the double subnormal range is the
         // underflow boundary for this behavioral contract. Exact cancellation
@@ -2319,20 +2398,40 @@ module mips_fpu (
             exception_flags[0] = single_exact_add_pack[32];
         end
 
+        // MIPS32 Release 2 (24Kf, FIR.HAS2008=0 / MAC2008=0) defines COP1X
+        // MADD.S/MSUB.S/NMADD.S/NMSUB.S as unfused multiply-then-add/sub with
+        // intermediate product rounding and post-rounding negation for
+        // NMADD/NMSUB, matching QEMU 24Kf.
         if (!fmt_double &&
             (op == OP_MADD || op == OP_MSUB ||
              op == OP_NMADD || op == OP_NMSUB) &&
             a[30:23] != 8'hff && b[30:23] != 8'hff &&
             c[30:23] != 8'hff) begin
-            single_exact_fma_pack = round_single_fma_exact(
-                a, b, c, rounding_mode,
-                (op == OP_MADD) ? 2'd0 :
-                (op == OP_MSUB) ? 2'd1 :
-                (op == OP_NMADD) ? 2'd2 : 2'd3);
-            result = single_exact_fma_pack[31:0];
-            exception_flags[2] = single_exact_fma_pack[34];
-            exception_flags[1] = single_exact_fma_pack[33];
-            exception_flags[0] = single_exact_fma_pack[32];
+            single_fma_mul_pack = round_single_fma_exact(
+                a, b, {a[31] ^ b[31], 31'd0}, rounding_mode, 2'd0);
+            single_fma_prod = single_fma_mul_pack[31:0];
+            if (flush_subnormals &&
+                single_fma_prod[30:23] == 8'd0 &&
+                single_fma_prod[22:0] != 23'd0) begin
+                single_fma_prod = {single_fma_prod[31], 31'd0};
+                single_fma_mul_pack[33:32] = 2'b00;
+            end
+            if (single_fma_prod[30:23] == 8'hff) begin
+                result = single_fma_prod;
+                exception_flags[2] = single_fma_mul_pack[34];
+                exception_flags[1] = single_fma_mul_pack[33];
+                exception_flags[0] = single_fma_mul_pack[32];
+            end else begin
+                single_fma_add_pack = round_single_fma_exact(
+                    single_fma_prod, 32'h3f80_0000, c, rounding_mode,
+                    (op == OP_MSUB || op == OP_NMSUB) ? 2'd1 : 2'd0);
+                result = single_fma_add_pack[31:0];
+                exception_flags[2] = single_fma_mul_pack[34] | single_fma_add_pack[34];
+                exception_flags[1] = single_fma_mul_pack[33] | single_fma_add_pack[33];
+                exception_flags[0] = single_fma_mul_pack[32] | single_fma_add_pack[32];
+            end
+            if (op == OP_NMADD || op == OP_NMSUB)
+                result[31] = ~result[31];
         end
 
         // MIPS FCSR.FS is an output flush mode.  QEMU's MIPS softfloat path

@@ -256,7 +256,8 @@ module l1_cache_nb #(
         if (hit_push && cpu_we && WRITE_THROUGH_STORES)
             wb_enqueue_count = wb_enqueue_count + 1;
         if (mem_match && (WRITE_THROUGH_STORES || pending_refill_match) &&
-            (mwe[mem_match_i] || secondary_valid[mem_match_i]) && !mem_rsp_error)
+            (mwe[mem_match_i] || (secondary_valid[mem_match_i] && secondary_we[mem_match_i])) &&
+            !mem_rsp_error)
             wb_enqueue_count = wb_enqueue_count + 1;
     end
 
@@ -483,7 +484,8 @@ module l1_cache_nb #(
                     if (mvalid[k] && mline[k] == {mem_rsp_addr[31:5],5'b0}) begin
                         valid[mem_rsp_addr[5 +: SET_BITS]] <= !mem_rsp_error;
                         dirty[mem_rsp_addr[5 +: SET_BITS]] <=
-                            (mwe[k] || secondary_valid[k]) && !mem_rsp_error;
+                            (mwe[k] || (secondary_valid[k] && secondary_we[k])) &&
+                            !mem_rsp_error && !WRITE_THROUGH_STORES;
                         tags[mem_rsp_addr[5 +: SET_BITS]] <=
                             mem_rsp_addr[31 -: TAG_BITS];
                         filled_line = mem_rsp_data;
@@ -494,13 +496,14 @@ module l1_cache_nb #(
                             coh_store_addr <= maddr[k];
                         end
                         primary_rsp_word = filled_line[maddr[k][4:2]*32 +: 32];
-                        if (secondary_valid[k] && !mem_rsp_error)
+                        if (secondary_valid[k] && secondary_we[k] && !mem_rsp_error)
                             filled_line = merge_store(filled_line, secondary_addr[k],
                                                       secondary_wdata[k], secondary_be[k]);
                         secondary_rsp_word = filled_line[secondary_addr[k][4:2]*32 +: 32];
                         lines[mem_rsp_addr[5 +: SET_BITS]] <= filled_line;
                         if ((WRITE_THROUGH_STORES || pending_refill_match) &&
-                            (mwe[k] || secondary_valid[k]) && !mem_rsp_error) begin
+                            (mwe[k] || (secondary_valid[k] && secondary_we[k])) &&
+                            !mem_rsp_error) begin
                             wb_addr[wb_tail] <= mem_rsp_addr;
                             wb_data[wb_tail] <= filled_line;
                             wb_tail <= wb_tail + 1'b1;

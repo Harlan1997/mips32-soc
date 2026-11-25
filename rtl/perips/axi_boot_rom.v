@@ -62,12 +62,15 @@ module axi_boot_rom #(
     integer i;
     // Long aggregate build paths are valid simulation inputs; do not truncate
     // the Boot ROM image plusarg at the legacy 128-character buffer limit.
+    // synopsys translate_off
     reg [4095:0] image_hex;
+    // synopsys translate_on
 
     initial begin
         for (i = 0; i < ROM_WORDS; i = i + 1) begin
             rom[i] = 32'd0;
         end
+        // synopsys translate_off
         image_hex = "";
         if (ROM_INIT_FILE != "") begin
             $readmemh(ROM_INIT_FILE, rom);
@@ -75,6 +78,7 @@ module axi_boot_rom #(
             $display("axi_boot_rom: loading image from %0s", image_hex);
             $readmemh(image_hex, rom);
         end
+        // synopsys translate_on
     end
 
     function addr_in_range;

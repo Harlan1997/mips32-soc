@@ -130,6 +130,8 @@ module icache (
     reg [255:0] refill_buf;
     reg [2:0]   refill_word_cnt;
     reg         refill_error;
+    reg         miss_flush_pending;
+    reg         uc_flush_pending;
     wire        flush_active = (flush === 1'b1);
 
     // Keep legacy direct icache unit benches source-compatible while the
@@ -289,8 +291,10 @@ module icache (
             end
             MISS:   if (arready && arvalid) next_state = REFILL;
             REFILL: if (rvalid && rlast)
-                        next_state = (refill_error || (rresp != 2'b00)) ? ERROR : IDLE;
-            UC_REQ: if (arready && arvalid) next_state = UC_RDATA;
+                        next_state = ((refill_error || (rresp != 2'b00)) &&
+                                      !(flush_active || miss_flush_pending)) ? ERROR : IDLE;
+            UC_REQ: if (arready && arvalid)
+                        next_state = (flush_active || uc_flush_pending) ? UC_DRAIN : UC_RDATA;
             UC_RDATA: if (rvalid && rready) next_state = IDLE;
             // A redirected fetch may leave a single uncached response in
             // flight. Drain it without presenting stale data to the CPU.
@@ -309,6 +313,7 @@ module icache (
             req_buf_valid <= 1'b0; req_buf_addr <= 32'd0;
             arvalid <= 1'b0; araddr <= 32'd0; rready <= 1'b0;
             refill_word_cnt <= 3'd0; refill_buf <= 256'd0; refill_error <= 1'b0;
+            miss_flush_pending <= 1'b0; uc_flush_pending <= 1'b0;
             maint_addr <= 32'd0; maint_op <= 5'd0; maint_way <= 2'd0;
             maint_tag_wdata <= 32'd0; maint_error <= 1'b0;
             for (si=0; si<SETS; si=si+1) begin
@@ -327,6 +332,25 @@ module icache (
             req_buf_valid <= 1'b0;
             arvalid <= 1'b0;
             rready <= 1'b1;
+            uc_flush_pending <= 1'b0;
+        end else if (flush_active && state == UC_REQ && arvalid && !arready) begin
+            // AXI4 A3.2.1: once ARVALID is asserted, hold ARVALID/ARADDR
+            // stable until ARREADY; drain the stale uncached response after
+            // the handshake completes.
+            req_buf_valid <= 1'b0;
+            uc_flush_pending <= 1'b1;
+        end else if (flush_active && state == MISS && arvalid) begin
+            // AXI4 A3.2.1: never drop ARVALID before ARREADY. Keep the miss
+            // request valid until handshake, then drain REFILL cleanly.
+            req_buf_valid <= 1'b0;
+            miss_flush_pending <= 1'b1;
+            if (arready) begin
+                state <= REFILL;
+                arvalid <= 1'b0;
+                rready <= 1'b1;
+                refill_word_cnt <= 3'd0;
+                refill_error <= 1'b0;
+            end
         end else if (flush_active && state == UC_RDATA) begin
             // Keep RREADY asserted until the already accepted request is
             // consumed; a response arriving on this edge is discarded too.
@@ -347,12 +371,12 @@ module icache (
             end
         end else if (flush_active &&
                      !(state == REFILL) &&
-                     !(state == MISS && arvalid && arready) &&
-                     !(state == UC_REQ && arvalid && arready) &&
+                     !(state == MISS && arvalid) &&
+                     !(state == UC_REQ && arvalid) &&
                      !(state == UC_RDATA) &&
                      !(state == UC_DRAIN)) begin
-            // No downstream response is outstanding in these states. Clear
-            // the request so the redirected address is sampled from IDLE.
+            // No downstream AXI request or response is active in these states.
+            // Clear the lookup so the redirected address is sampled from IDLE.
             state <= IDLE;
             req_buf_valid <= 1'b0;
             arvalid <= 1'b0;
@@ -360,6 +384,8 @@ module icache (
             refill_word_cnt <= 3'd0;
             refill_buf <= 256'd0;
             refill_error <= 1'b0;
+            miss_flush_pending <= 1'b0;
+            uc_flush_pending <= 1'b0;
         end else begin
             state <= next_state;
             case (state)
@@ -400,6 +426,7 @@ module icache (
                     if (arready && arvalid) begin
                         arvalid <= 1'b0;
                         rready  <= 1'b1;
+                        uc_flush_pending <= 1'b0;
                     end
                 end
                 UC_RDATA: begin
@@ -411,12 +438,19 @@ module icache (
                         rready <= 1'b0;
                 end
                 REFILL: begin
+                    if (flush_active) begin
+                        req_buf_valid <= 1'b0;
+                        miss_flush_pending <= 1'b1;
+                    end
                     if (rvalid && rready) begin
                         refill_buf[refill_word_cnt*32 +: 32] <= rdata;
                         refill_word_cnt <= refill_word_cnt + 1'b1;
                         if (rresp != 2'b00)
                             refill_error <= 1'b1;
-                        if (rlast) rready <= 1'b0;
+                        if (rlast) begin
+                            rready <= 1'b0;
+                            miss_flush_pending <= 1'b0;
+                        end
                     end
                 end
                 ERROR: begin
