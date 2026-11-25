@@ -236,8 +236,15 @@ The compact evidence files are `completion_report.md`,
 
 ## Scope Boundary
 
-This record verifies the declared Linux workload on the QEMU reference model.
-It does not prove RTL Linux userspace reachability, RTL/QEMU architectural
-trace equality, full ISA or MMU compliance, or physical hardware behavior.
-Those require the RTL producer and the deferred differential gate to reach the
-same terminal boundary.
+This record verifies the declared Linux workload on the QEMU reference model
+alone (`make qemu-system-linux-full-closure-gate` invokes
+`tb/isa_ref/run_qemu_linux_terminal_closure_gate.sh` in `QEMU_SUMMARY_ONLY=1`,
+`SKIP_COMPARE=1` mode). It does not execute RTL or compare retire traces, and it
+does not prove RTL Linux userspace reachability, RTL/QEMU architectural trace
+equality, full ISA or MMU compliance, or physical hardware behavior. Full
+bounded RTL/QEMU live-FIFO differential closure uses
+`tb/isa_ref/run_qemu_linux_full_closure_gate.sh`
+(`make qemu-system-linux-full-differential-gate`) and is governed by the
+acceptance and audit criteria in
+[`docs/rtl_linux_differential_remediation_plan.md`](rtl_linux_differential_remediation_plan.md)
+and [`AGENTS.md`](../AGENTS.md).

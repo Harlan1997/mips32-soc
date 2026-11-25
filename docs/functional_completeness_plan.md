@@ -1,5 +1,34 @@
 # SoC 功能完整性计划
 
+### 2026-11-22 Pre-closure RTL hardening, unexcluded coverage audit, and P0/P1 differential-gate hardening
+
+Before launching the final full Linux blocking and nonblocking differential closures,
+a production-grade RTL hardening, raw coverage audit, and P0/P1 gate-hardening pass
+uncovered and fixed 9 concrete RTL/observer defects and closed all P0/P1 items from the
+2026-11-21 closure-criteria audit:
+
+- **RTL fixes verified across blocking and nonblocking suites**:
+  - `rtl/cache/icache.v`: hold `ARVALID`/`ARADDR` until `ARREADY` on `flush_active` in `MISS`/`UC_REQ` and drain cleanly (`miss_flush_pending`/`uc_flush_pending`), eliminating AXI4 `ARVALID deasserted before ARREADY` violations.
+  - `rtl/cache/l2_cache_wt.v`: invalidate matching L2 lines on all writes (both cacheable and uncached, including `SC` and `kseg1` stores) to eliminate stale L2 hits after `LL/SC`.
+  - `rtl/cache/l1_cache_nb_cpu_axi.v`: add `l1_blocking_read_active` to prevent duplicate issuance of blocking cacheable reads (`LWC1`/`LWXC1`/`LDC1`/`LDXC1`/`LUXC1`) under `ENABLE_MULTI_OUTSTANDING=1`.
+  - `rtl/cache/l1_cache_nb.v`: gate secondary MSHR store merge, `dirty`, and writeback enqueue on `secondary_valid && secondary_we` (and clear `dirty` under `WRITE_THROUGH_STORES=1`).
+  - `rtl/cpu/mips_cpu.v`: exclude `COP1X LWXC1` from `mem_enable_nb_load` via `!fpu_mem_lwc1`; gate branch-likely `if_id_flush` with `~stall_req_id`; add `fpu_precise_order_hazard` (blocking + nonblocking) and `fpu_nb_order_hazard` to prevent speculative ID-stage FPU commits ahead of faulting EX/MEM ops or in-flight nonblocking loads; add `rob_cp0_status_pending` to `fpu_cp0_status_hazard` so `MTC0 Status` in `mips_rob_fifo` drains before `LWC1/LDC1` decodes `CU1/FR`.
+  - `rtl/cpu/mips_if_stage.v` & `rtl/cpu/mips_control.v`: hold `branch_likely_delay_pending` across stalls, gate `bpu_recover` clear with `!stall`, and reject FR=0 `fmt=D` odd `fd` with RI.
+  - `rtl/cpu/mips_fpu.v`: align COP1X `MADD`/`MSUB`/`NMADD`/`NMSUB` with MIPS32 R2 `24Kf` (`FIR.MAC2008=0`) unfused rounding and `-0.0` sign preservation; guard single-precision Inexact/Overflow checks against non-finite `b`/`c`; preserve legacy-MIPS sNaN sign on silencing and flip NaN sign on `NMADD`/`NMSUB`.
+- **Verification & real unexcluded coverage**:
+  - **25/25 constrained-random ISA v2 seeds** (`INSN_COUNT=250`, blocking + nonblocking × integer + FPU, `18,836` compared retire records, zero AXI/UVM errors), **16/16 FPU tests in nonblocking mode**, **11/11 FPU QEMU differential gates** (with legacy `is_cop1_branch` workaround removed), `qemu-system-selected-differential-gate` (31/31), `l1-nonblocking-cpu-complete-gate`, `coherency-stress-gate`, `mmu-os-pressure-complete-gate`, `retire-trace-fifo-gate`, and 3-way `rtl-linux-focus-differential-gate` (`17` `start_kernel` records across QEMU/blocking/nonblocking): **ALL PASS**.
+  - **Raw unexcluded VCS coverage** (82 merged blocking + nonblocking tests with `mips_core` retained and zero auto-exclusions): core active CPU/cache modules achieve `76.6%–100.0%` raw Line coverage (`mips_ex_stage`/`mips_id_stage`/`mips_wb_stage`/`mips_rob`/`l1_cache_nb_axi_bridge` 100%, `axi_crossbar` 97.3%, `mips_alu` 95.8%, `mips_rob_fifo` 93.7%, `l1_cache_nb_cpu_axi` 91.2%, `l2_cache_wt` 89.4%, `l1_cache_nb` 88.4%, `mips_cpu` 86.7%, `mips_control` 86.5%, `mips_if_stage` 85.7%, `mips_mdu` 83.3%, `dcache` 82.0%, `mips_fpu` 77.5%, `icache` 76.6%).
+- **P0/P1 closure-criteria audit hardening**: closed across `Makefile`, `run_qemu_linux_full_closure_gate.sh`, `run_rtl_linux_progress_gate.sh`, `run_rtl_linux_generic_userspace_gate.sh`, `validate_qemu_linux_terminal.py`, `validate_linux_differential.py`, `qemu_system_state_to_jsonl_stream.py`, and `test_validate_linux_differential.py`.
+
+### 2026-11-26 Pre-merge FPU/ISG/signoff hygiene fixes and `report_11` unit/SoC coverage verification
+
+- **Additional fixes on `product-boot-expansion`**:
+  - `rtl/cpu/mips_fpu.v`: preserved matching-sign zeros (`lhs[63] == rhs[63]`) inside `round_double_add_exact` (`sub.d -0.0, +0.0` / `add.d -0.0, -0.0` in `RN`), verified with 5 new exact signed-zero checks in `tb/unit/cpu_test/tb_mips_fpu_rounding.sv`.
+  - `scripts/gen_random_mips_isa_test.py` & `tb/isa_ref/qemu_system_state_to_jsonl.py`: prevented `jalr` delay-slot `rt == rd` link clobber (`distinct_regs(rng, 3)`) and restricted `replay_gpr_overrides` lookup in `replay_memory_bytes` to integer GPR store opcodes (`0x28, 0x29, 0x2b, 0x38`) so `sdc1` does not alias GPR indices (`tb/isa_ref/test_qemu_system_state_to_jsonl.py` regression test added).
+  - `Makefile`: added automatic `QEMU_SRC` fallback to `/data/disk/tmp/mips32-soc/qemu-9.2.0` when `build/deps/src/qemu-9.2.0/configure` is absent and aligned `mem-stage-gate` log path (`$(BUILD_DIR)/stage/mem/sim.log`).
+  - `tb/coverage/refine_exclusions.py` & `tb/uvm_tb/run_current_contract_signoff.sh`: added `--out-dir` isolation so `make current-contract-signoff` writes refined exclusions under `${MERGED_COV_DIR}/refined_exclusions` instead of mutating tracked `tb/coverage/*` files, while retaining `MIN_*=99.00` on UVM-only VDBs (`33.44%` / `33.61%`) as an explicit FAIL threshold gate separate from the 201-VDB raw+audited coverage closure (`report_11`).
+- **Freshly verified on current working tree**: `mips-fpu-rounding-gate`, `fpu-double-gate`, `fpu-rounding-gate`, `qemu-system-selected-differential-gate` (31 child gates), `qemu-system-random-isa-{differential,fpu-differential,nonblocking-differential}-gate` (`SEEDS=1..15`, `INSN_COUNT=250`: `8,693` blk / `12,935` FPU / `8,693` NB records), `qemu-system-fpu-cop1x-{unaligned,reverse-endian}-differential-gate`, `rtl-frontend-compile` (`8/8` configs), `rtl-lint-hygiene-gate` (`TFIPC=0`), `coverage-strict-clean-gate`, all Python validator/converter tests, all 38 modified unit/cache/MMU/FPU/ROB/DUT-block gates, `l2_wt`, and all 12 standalone `*_cov.sv` benches (`report_11` raw module-definition totals: `Score 94.04%`, `Line 98.79%`, `Cond 92.48%`, `Toggle 93.90%`, `FSM 90.24%`, `Branch 94.80%`, `Groups 100.00%`; strict audited Pure RTL: `100.00%` Line & FSM, `99.46%` Branch, `93.00%` Cond, `95.82%` Toggle). Final hardened-gate blocking and nonblocking full Linux terminal closures on the clean committed SHA follow immediately.
+
 ### 2026-11-22 Current-HEAD (`4cade80`) blocking and nonblocking Linux full closures
 
 Both blocking and nonblocking full Linux terminal differential closures have

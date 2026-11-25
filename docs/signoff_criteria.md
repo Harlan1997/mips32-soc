@@ -78,6 +78,22 @@
 - run scripts fail on simulator exit errors, SystemVerilog/VCS `Error`/`Fatal`
   messages, direct UVM error/fatal reports, nonzero UVM summary counts, and
   missing firmware artifacts
+- bounded full RTL/QEMU Linux differential closure (tracked in
+  `docs/rtl_linux_differential_remediation_plan.md` and `AGENTS.md`) is claimed
+  only when default blocking and opt-in nonblocking configurations independently
+  pass `tb/isa_ref/run_qemu_linux_full_closure_gate.sh` from current source
+  with: `trace_schema=00020000` (full 32-GPR and HI/LO state),
+  `rtl_produced == rtl_consumed` and `qemu_produced == qemu_consumed` (zero
+  unreported stream-converter drops), bounded alignment allowlist counts
+  (`rtl:first_pc_prefix == 23` plus validated exception/IRQ boundaries), 100%
+  consumption of all 5 replay schedules (`IRQ+TI`, `Count`, `Random`, `Cycle`,
+  `UART APB`) with bounded sequence-resync lag, all 12 guest workload markers
+  and zero fatal diagnostics on both producers, clean simulator/QEMU exit
+  (`LINUX_TERMINAL_STOP_COMPLETE`, `marker_recovered=0`, `child_status=0`, no
+  watchdog/EOF), and validated manifest/define identities; QEMU-only
+  `make qemu-system-linux-full-closure-gate` summary runs do not satisfy this
+  criterion, and bounded Linux closure remains distinct from strategic `>10^9`
+  Phase F cosim and unrestricted Linux/product signoff
 - coverage targets defined
 
 ## Release Quality

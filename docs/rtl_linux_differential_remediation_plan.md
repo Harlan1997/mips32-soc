@@ -3,12 +3,17 @@
 Plan date: 2026-09-20
 
 Status:
-- Current `HEAD` (`4cade80`) nonblocking full Linux terminal differential (2026-11-21): `PASS` (`66,895,442` compared records, `42` classified RTL alignment records, `LINUX_DIFFERENTIAL_MANIFEST_PASS`)
-- Current `HEAD` (`4cade80`) blocking full Linux terminal differential (2026-11-22): `PASS` (`65,203,337` compared records, `41` classified RTL alignment records, `LINUX_DIFFERENTIAL_MANIFEST_PASS`, `QEMU_TERMINAL_DRAIN_RECORDS=43`)
-- Current `HEAD` (`502dfb3`/`4cade80`) `start_kernel` focus differential (2026-11-21): `PASS` (`17` records, 3-way QEMU / blocking / nonblocking)
-- Current `HEAD` (`502dfb3`) full differential closure criteria audit (2026-11-21): `AUDIT_GAPS_OPEN` (P0/P1 gate, validator, stream-accounting, and manifest gaps documented below remain open for hardening)
-- Current `HEAD` (`502dfb3`) random ISA ISG (`SEEDS=1..15`, `INSN_COUNT=250`): `PASS` (`15/15` non-FPU `6,287` records; `15/15` FPU `6,651` records; `fpu_single` `sdxc1` `mem_wdata_hi` open)
-- Historical reference closures: blocking (`4074659`, 2026-10-25, `70,056,146` records) and nonblocking (`ff76b15`, 2026-11-17, `66,914,265` records)
+- Pre-closure RTL hardening, real unexcluded coverage audit, and P0/P1 gate hardening (2026-11-22): `PASS`
+  - **25-seed constrained-random ISA v2 (`INSN_COUNT=250`)**: `25/25 PASS` (`18,836` strictly compared retire records across blocking + nonblocking × integer + FPU, zero AXI/UVM errors; `fpu_single` `sdxc1` `mem_wdata_hi` resolved and legacy `is_cop1_branch` workaround removed)
+  - **16/16 FPU firmware tests in nonblocking mode** + **11/11 FPU QEMU differential gates** + **`qemu-system-selected-differential-gate` (31/31)** + **`l1-nonblocking-cpu-complete-gate`** + **`coherency-stress-gate`** + **`mmu-os-pressure-complete-gate`** + **`retire-trace-fifo-gate`**: `PASS`
+  - **Real unexcluded VCS coverage audit** (82 merged blocking + nonblocking tests with `mips_core` included, zero exclusions): `mips_ex_stage`/`mips_id_stage`/`mips_wb_stage`/`mips_rob`/`l1_cache_nb_axi_bridge` 100.0% Line, `axi_crossbar` 97.3%, `mips_alu` 95.8%, `mips_rob_fifo` 93.7%, `l1_cache_nb_cpu_axi` 91.2%, `l2_cache_wt` 89.4%, `l1_cache_nb` 88.4%, `mips_cpu` 86.7%, `mips_control` 86.5%, `mips_if_stage` 85.7%, `mips_mdu` 83.3%, `dcache` 82.0%, `mips_fpu` 77.5%, `icache` 76.6%
+  - **`start_kernel` 3-way focus differential (2026-11-22, frozen RTL)**: `PASS` (`17` records, exact match across QEMU / blocking / nonblocking)
+- Pre-merge RTL/FPU/ISG/signoff-isolation pass & clean-tree preparation (2026-11-26): `PASS`
+  - **Constrained-random ISA v2 (`SEEDS=1..15`, `INSN_COUNT=250`)**: `15/15 PASS` across blocking (`8,693` records), FPU (`12,935` records, incl. Seed 11 `sdc1` converter fix & Seed 14 `round_double_add_exact` `-0.0` fix), and nonblocking (`8,693` records)
+  - **`qemu-system-selected-differential-gate` (31/31)** + **`qemu-system-fpu-cop1x-{unaligned,reverse-endian}-differential-gate`** + **`l1-l2-nonblocking-complete-gate`** + **`coherency-stress-gate`** + **`retire-trace-fifo-gate`** + **`dut-block-unit-gate`** + **`rtl-frontend-compile` (`8/8`)** + **`rtl-lint-hygiene-gate`** + all modified `tb/unit/` & 12 `*_cov.sv` benches: `PASS`
+  - **2026-11-21 closure-criteria audit P0/P1 gaps**: `CLOSED_IN_WORKTREE` (unit-tested via `test_validate_linux_differential.py`, `test_qemu_system_state_to_jsonl.py`, `test_trace_compare_stream.py`, `test_merge_irq_replay_schedule.py`); P2 comparator field-expansion items (`BadVAddr` sync-redirect check, `mem_be` byte-lane compare, streaming Linux+FPU) remain documented scope boundaries
+- Final hardened-gate blocking & nonblocking full Linux terminal differentials on clean committed RTL: queued immediately after committing this verified tree (`differential_manifest.json` will bind directly to the committed SHA; prior `4cade80` passed blocking `65,203,337` and nonblocking `66,895,442`)
+- Historical reference closures: blocking (`4074659`, 2026-10-25, `70,056,146` records), nonblocking (`ff76b15`, 2026-11-17, `66,914,265` records), and `4cade80` (2026-11-21/22, `66,895,442` NB / `65,203,337` BLK)
 
 ### 2026-11-21 Full differential closure criteria audit
 
