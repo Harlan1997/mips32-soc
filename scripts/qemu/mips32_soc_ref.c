@@ -946,6 +946,9 @@ static void soc_ref_terminal_shutdown_tick(MIPS32SocRefState *s)
     s->terminal_shutdown_pending = false;
     qemu_system_shutdown_request(SHUTDOWN_CAUSE_GUEST_SHUTDOWN);
     if (s->cpu) {
+        /* Prevent rr_cpu_thread_fn from re-entering tcg_cpu_exec() before the
+         * main loop handles the async shutdown request. */
+        qatomic_set(&CPU(s->cpu)->stop, true);
         cpu_exit(CPU(s->cpu));
     }
 }
