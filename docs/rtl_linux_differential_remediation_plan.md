@@ -3,6 +3,8 @@
 Plan date: 2026-09-20
 
 Status:
+- Clean-commit `HEAD` (`39e60a8`) blocking full Linux terminal differential (2026-11-26): `PASS` (`65,203,337` compared records, `41` classified RTL alignment records `first_pc_prefix:23,rtl_sync_exception_redirect:18`, `0` mismatches, `0` resyncs/drops, `LINUX_DIFFERENTIAL_MANIFEST_PASS` `sha256=85621ee498d6f89917844f70c6456ee56b93d2644b09346fbb7e31bfa9370441`, `QEMU_TERMINAL_DRAIN_RECORDS=43`)
+- Clean-commit `HEAD` (`39e60a8`) nonblocking full Linux terminal differential (2026-11-26): `PASS` (`66,781,996` compared records, `42` classified RTL alignment records `first_pc_prefix:23,rtl_sync_exception_redirect:19`, `0` mismatches, `0` resyncs/drops, `LINUX_DIFFERENTIAL_MANIFEST_PASS` `sha256=18be10a0fa0eaa41d63e0c5015163a7b12764711dd6f30e10ea98baa18d93386`, `QEMU_TERMINAL_DRAIN_RECORDS=43`, all 7 `AGENTS.md` defines)
 - Pre-closure RTL hardening, real unexcluded coverage audit, and P0/P1 gate hardening (2026-11-22): `PASS`
   - **25-seed constrained-random ISA v2 (`INSN_COUNT=250`)**: `25/25 PASS` (`18,836` strictly compared retire records across blocking + nonblocking × integer + FPU, zero AXI/UVM errors; `fpu_single` `sdxc1` `mem_wdata_hi` resolved and legacy `is_cop1_branch` workaround removed)
   - **16/16 FPU firmware tests in nonblocking mode** + **11/11 FPU QEMU differential gates** + **`qemu-system-selected-differential-gate` (31/31)** + **`l1-nonblocking-cpu-complete-gate`** + **`coherency-stress-gate`** + **`mmu-os-pressure-complete-gate`** + **`retire-trace-fifo-gate`**: `PASS`
@@ -12,7 +14,7 @@ Status:
   - **Constrained-random ISA v2 (`SEEDS=1..15`, `INSN_COUNT=250`)**: `15/15 PASS` across blocking (`8,693` records), FPU (`12,935` records, incl. Seed 11 `sdc1` converter fix & Seed 14 `round_double_add_exact` `-0.0` fix), and nonblocking (`8,693` records)
   - **`qemu-system-selected-differential-gate` (31/31)** + **`qemu-system-fpu-cop1x-{unaligned,reverse-endian}-differential-gate`** + **`l1-l2-nonblocking-complete-gate`** + **`coherency-stress-gate`** + **`retire-trace-fifo-gate`** + **`dut-block-unit-gate`** + **`rtl-frontend-compile` (`8/8`)** + **`rtl-lint-hygiene-gate`** + all modified `tb/unit/` & 12 `*_cov.sv` benches: `PASS`
   - **2026-11-21 closure-criteria audit P0/P1 gaps**: `CLOSED_IN_WORKTREE` (unit-tested via `test_validate_linux_differential.py`, `test_qemu_system_state_to_jsonl.py`, `test_trace_compare_stream.py`, `test_merge_irq_replay_schedule.py`); P2 comparator field-expansion items (`BadVAddr` sync-redirect check, `mem_be` byte-lane compare, streaming Linux+FPU) remain documented scope boundaries
-- Final hardened-gate blocking & nonblocking full Linux terminal differentials on clean committed RTL: queued immediately after committing this verified tree (`differential_manifest.json` will bind directly to the committed SHA; prior `4cade80` passed blocking `65,203,337` and nonblocking `66,895,442`)
+- Deterministic terminal shutdown alignment (`39e60a8`, 2026-11-26): `scripts/qemu/mips32_soc_ref.c` sets `qatomic_set(&CPU(s->cpu)->stop, true)` at `soc_ref_terminal_shutdown_tick` so both blocking and nonblocking full Linux closures stop deterministically with `QEMU_TERMINAL_DRAIN_RECORDS=43` (`qemu-system-selected-differential-gate` 31/31 also re-verified after the edit).
 - Historical reference closures: blocking (`4074659`, 2026-10-25, `70,056,146` records), nonblocking (`ff76b15`, 2026-11-17, `66,914,265` records), and `4cade80` (2026-11-21/22, `66,895,442` NB / `65,203,337` BLK)
 
 ### 2026-11-21 Full differential closure criteria audit

@@ -1,5 +1,47 @@
 # SoC 功能完整性计划
 
+### 2026-11-26 Clean-commit (`39e60a8`) blocking and nonblocking Linux full closures
+
+Both default **blocking** and opt-in **nonblocking** hardened full Linux
+terminal differential closures passed on clean committed tree `39e60a8`
+(`git_dirty_status_hash=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`,
+including `scripts/qemu/mips32_soc_ref.c` deterministic vCPU stop
+`qatomic_set(&CPU(s->cpu)->stop, true)` at `soc_ref_terminal_shutdown_tick`
+eliminating the asynchronous BQL shutdown overshoot race) using kernel
+`/data/disk/tmp/mips32-soc/current-source-full-20261114/kernel-build/kernel/vmlinux`
+and RTL image `/data/disk/tmp/mips32-soc/head-4a2759b-image-20261121`:
+
+- **Blocking** (`build/isa_ref/qemu_linux_full_differential/`, `QEMU_TERMINAL_DRAIN_RECORDS=43`, `+define+TB_LINUX_DIFF_UART_TIMING=1 +define+SOC_FAST_SIM`):
+  `PASS` with `65,203,337` strictly compared records (`RTL=65,203,378`,
+  `QEMU=65,203,337`, `aligned RTL/QEMU=41/0`: `first_pc_prefix:23` +
+  `rtl_sync_exception_redirect:18`, `0` mismatches, `0` CP0 Count resyncs,
+  `0`/`0` stream resync drops), all schedules consumed (`976` IRQs, `944`
+  `Cause.TI`, `1920` combined timer/IRQ, `9649` Count including `2` RDHWR,
+  `128` Random, `8150421` cycle samples through retire `65203355` of
+  `65203355`, `16700` UART APB), `12/12` markers on both transcripts,
+  clean termination (`terminal_marker=flushed record=65203336`, `child_status=0`,
+  `rtl_terminal_stop_complete=1`, `marker_recovered=0`), and
+  `LINUX_DIFFERENTIAL_MANIFEST_PASS`
+  (`sha256=85621ee498d6f89917844f70c6456ee56b93d2644b09346fbb7e31bfa9370441`).
+- **Nonblocking** (`build/isa_ref/qemu_linux_full_differential_nb/`, `QEMU_TERMINAL_DRAIN_RECORDS=43`, all 7 `AGENTS.md` defines `+define+SOC_L1_NONBLOCKING_ENABLE=1 +define+SOC_CPU_NONBLOCKING_ENABLE=1 +define+SOC_ROB_FIFO_ENABLE=1 +define+SOC_L1_NONBLOCKING_DDR_ENABLE=1 +define+TB_L1_NONBLOCKING +define+TB_LINUX_DIFF_UART_TIMING=1 +define+SOC_FAST_SIM`):
+  `PASS` with `66,781,996` strictly compared records (`RTL=66,782,038`,
+  `QEMU=66,781,996`, `aligned RTL/QEMU=42/0`: `first_pc_prefix:23` +
+  `rtl_sync_exception_redirect:19`, `0` mismatches, `0` CP0 Count resyncs,
+  `0`/`0` stream resync drops), all schedules consumed (`1423` IRQs, `1391`
+  `Cause.TI`, `2814` combined timer/IRQ, `12528` Count including `2` RDHWR,
+  `127` Random, `8347753` cycle samples through retire `66782015` of
+  `66782015`, `16700` UART APB), `12/12` markers on both transcripts,
+  clean termination (`terminal_marker=flushed record=66781995`, `child_status=0`,
+  `rtl_terminal_stop_complete=1`, `marker_recovered=0`), and
+  `LINUX_DIFFERENTIAL_MANIFEST_PASS`
+  (`sha256=18be10a0fa0eaa41d63e0c5015163a7b12764711dd6f30e10ea98baa18d93386`).
+  (Note: with deterministic `cpu->stop = true` in `39e60a8`, an earlier NB run with `QEMU_TERMINAL_DRAIN_RECORDS=42` matched all `66,781,995` retired instructions and stopped cleanly 1 retire short of `final_seq=66782015`, confirming both Blocking and Nonblocking deterministically align on `QEMU_TERMINAL_DRAIN_RECORDS=43`.)
+
+This closes both the blocking and nonblocking declared generic Linux terminal
+workloads on clean commit `39e60a8` (`product-boot-expansion` ready for local
+`master` update). Unrestricted Linux, SMP, full ISA/privileged/FPU/MMU/OS
+semantics, and physical product signoff remain separate scope.
+
 ### 2026-11-22 Pre-closure RTL hardening, unexcluded coverage audit, and P0/P1 differential-gate hardening
 
 Before launching the final full Linux blocking and nonblocking differential closures,
@@ -27,7 +69,7 @@ uncovered and fixed 9 concrete RTL/observer defects and closed all P0/P1 items f
   - `scripts/gen_random_mips_isa_test.py` & `tb/isa_ref/qemu_system_state_to_jsonl.py`: prevented `jalr` delay-slot `rt == rd` link clobber (`distinct_regs(rng, 3)`) and restricted `replay_gpr_overrides` lookup in `replay_memory_bytes` to integer GPR store opcodes (`0x28, 0x29, 0x2b, 0x38`) so `sdc1` does not alias GPR indices (`tb/isa_ref/test_qemu_system_state_to_jsonl.py` regression test added).
   - `Makefile`: added automatic `QEMU_SRC` fallback to `/data/disk/tmp/mips32-soc/qemu-9.2.0` when `build/deps/src/qemu-9.2.0/configure` is absent and aligned `mem-stage-gate` log path (`$(BUILD_DIR)/stage/mem/sim.log`).
   - `tb/coverage/refine_exclusions.py` & `tb/uvm_tb/run_current_contract_signoff.sh`: added `--out-dir` isolation so `make current-contract-signoff` writes refined exclusions under `${MERGED_COV_DIR}/refined_exclusions` instead of mutating tracked `tb/coverage/*` files, while retaining `MIN_*=99.00` on UVM-only VDBs (`33.44%` / `33.61%`) as an explicit FAIL threshold gate separate from the 201-VDB raw+audited coverage closure (`report_11`).
-- **Freshly verified on current working tree**: `mips-fpu-rounding-gate`, `fpu-double-gate`, `fpu-rounding-gate`, `qemu-system-selected-differential-gate` (31 child gates), `qemu-system-random-isa-{differential,fpu-differential,nonblocking-differential}-gate` (`SEEDS=1..15`, `INSN_COUNT=250`: `8,693` blk / `12,935` FPU / `8,693` NB records), `qemu-system-fpu-cop1x-{unaligned,reverse-endian}-differential-gate`, `rtl-frontend-compile` (`8/8` configs), `rtl-lint-hygiene-gate` (`TFIPC=0`), `coverage-strict-clean-gate`, all Python validator/converter tests, all 38 modified unit/cache/MMU/FPU/ROB/DUT-block gates, `l2_wt`, and all 12 standalone `*_cov.sv` benches (`report_11` raw module-definition totals: `Score 94.04%`, `Line 98.79%`, `Cond 92.48%`, `Toggle 93.90%`, `FSM 90.24%`, `Branch 94.80%`, `Groups 100.00%`; strict audited Pure RTL: `100.00%` Line & FSM, `99.46%` Branch, `93.00%` Cond, `95.82%` Toggle). Final hardened-gate blocking and nonblocking full Linux terminal closures on the clean committed SHA follow immediately.
+- **Freshly verified on current working tree**: `mips-fpu-rounding-gate`, `fpu-double-gate`, `fpu-rounding-gate`, `qemu-system-selected-differential-gate` (31 child gates), `qemu-system-random-isa-{differential,fpu-differential,nonblocking-differential}-gate` (`SEEDS=1..15`, `INSN_COUNT=250`: `8,693` blk / `12,935` FPU / `8,693` NB records), `qemu-system-fpu-cop1x-{unaligned,reverse-endian}-differential-gate`, `rtl-frontend-compile` (`8/8` configs), `rtl-lint-hygiene-gate` (`TFIPC=0`), `coverage-strict-clean-gate`, all Python validator/converter tests, all 38 modified unit/cache/MMU/FPU/ROB/DUT-block gates, `l2_wt`, and all 12 standalone `*_cov.sv` benches and `report_11` raw module-definition totals: `Score 94.04%`, `Line 98.79%`, `Cond 92.48%`, `Toggle 93.90%`, `FSM 90.24%`, `Branch 94.80%`, `Groups 100.00%`; strict audited Pure RTL: `100.00%` Line & FSM, `99.46%` Branch, `93.00%` Cond, `95.82%` Toggle). Clean-commit `39e60a8` hardened blocking and nonblocking full Linux closures subsequently passed as recorded above.
 
 ### 2026-11-22 Current-HEAD (`4cade80`) blocking and nonblocking Linux full closures
 
