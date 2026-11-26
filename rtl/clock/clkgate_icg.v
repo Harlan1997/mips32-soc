@@ -18,9 +18,11 @@ module clkgate_icg (
 
     reg latch;
 
+    /* verilator lint_off LATCH */
     always @(*) begin
         if (~clk_in) latch = enable | test_en;
     end
+    /* verilator lint_on LATCH */
 
     assign clk_out = clk_in & latch;
 

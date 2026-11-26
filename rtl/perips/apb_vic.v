@@ -180,7 +180,7 @@ module apb_vic #(
             end
         end else if (wr && (paddr[11:8] == 4'h1)) begin
             if (paddr[7:2] < NUM_SOURCES) begin
-                prio_r[paddr[7:2]] <= pwdata[3:0];
+                prio_r[paddr[6:2]] <= pwdata[3:0];
             end
         end
     end
@@ -249,7 +249,7 @@ module apb_vic #(
                 10'h084: prdata = {28'h0, running_prio_r}; // 0x210 RUNNING_PRIO
                 default: begin
                     if ((paddr[11:8] == 4'h1) && (paddr[7:2] < NUM_SOURCES)) begin
-                        prdata = {28'h0, prio_r[paddr[7:2]]};
+                        prdata = {28'h0, prio_r[paddr[6:2]]};
                     end
                 end
             endcase

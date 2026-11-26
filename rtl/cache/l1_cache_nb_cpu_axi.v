@@ -1,3 +1,5 @@
+`include "soc_config.vh"
+
 // CPU-facing opt-in wrapper for the L1 line-port cache.
 //
 // Cacheable data requests use l1_cache_nb plus the AXI line bridge. Uncached

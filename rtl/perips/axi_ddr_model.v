@@ -311,6 +311,7 @@ module axi_ddr_model #(
                         w_state  <= W_IDLE;
                     end
                 end
+                default: w_state <= W_IDLE;
             endcase
         end
     end

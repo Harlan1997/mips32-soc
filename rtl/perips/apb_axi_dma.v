@@ -506,17 +506,17 @@ module apb_axi_dma #(
                 prdata = {{(32-N_CHANNELS){1'b0}}, ch_int};
             end else if (apb_ch_valid) begin
                 case (paddr[5:2])
-                    4'h0: prdata = {24'h0, err_code_r[apb_ch], err_r[apb_ch], done_r[apb_ch],
-                                    int_en_r[apb_ch], sg_mode_r[apb_ch], en_r[apb_ch]};
-                    4'h1: prdata = src_r[apb_ch];
-                    4'h2: prdata = dst_r[apb_ch];
-                    4'h3: prdata = len_r[apb_ch];
-                    4'h4: prdata = desc_head_r[apb_ch];
-                    4'h5: prdata = {26'h0, err_code_r[apb_ch], err_r[apb_ch], done_r[apb_ch], busy_r[apb_ch]};
-                    4'h6: prdata = cur_src_r[apb_ch];
-                    4'h7: prdata = cur_dst_r[apb_ch];
-                    4'h8: prdata = cur_len_r[apb_ch];
-                    4'h9: prdata = desc_ptr_r[apb_ch];
+                    4'h0: prdata = {24'h0, err_code_r[apb_ch[1:0]], err_r[apb_ch[1:0]], done_r[apb_ch[1:0]],
+                                    int_en_r[apb_ch[1:0]], sg_mode_r[apb_ch[1:0]], en_r[apb_ch[1:0]]};
+                    4'h1: prdata = src_r[apb_ch[1:0]];
+                    4'h2: prdata = dst_r[apb_ch[1:0]];
+                    4'h3: prdata = len_r[apb_ch[1:0]];
+                    4'h4: prdata = desc_head_r[apb_ch[1:0]];
+                    4'h5: prdata = {26'h0, err_code_r[apb_ch[1:0]], err_r[apb_ch[1:0]], done_r[apb_ch[1:0]], busy_r[apb_ch[1:0]]};
+                    4'h6: prdata = cur_src_r[apb_ch[1:0]];
+                    4'h7: prdata = cur_dst_r[apb_ch[1:0]];
+                    4'h8: prdata = cur_len_r[apb_ch[1:0]];
+                    4'h9: prdata = desc_ptr_r[apb_ch[1:0]];
                     default: prdata = 32'h0;
                 endcase
             end

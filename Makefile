@@ -1328,6 +1328,11 @@ rtl-frontend-compile:
 rtl-lint-hygiene-gate:
 	RUN_DIR=$(BUILD_DIR)/unit_tb/rtl_lint_hygiene tb/unit/run_rtl_synth_hygiene_audit.sh
 
+verilator-lint-gate:
+	chmod +x tb/unit/run_verilator_lint_gate.sh
+	RUN_ROOT=$(BUILD_DIR)/unit_tb/verilator_lint tb/unit/run_verilator_lint_gate.sh
+.PHONY: verilator-lint-gate
+
 dut-block-unit-gate:
 	RUN_ROOT=$(DUT_BLOCK_UNIT_DIR) tb/unit/run_dut_block_unit_gate.sh
 

@@ -79,6 +79,7 @@ module mips_alu (
     reg [5:0] clo_result;
     integer   ci;
     integer   bi;
+
     always @(*) begin
         clz_result = 6'd32;   // all zeros → 32
         clo_result = 6'd32;   // all ones  → 32
@@ -94,6 +95,8 @@ module mips_alu (
     assign zero = (alu_out == 32'd0);
 
     // Main ALU mux
+    wire [63:0] rotr_tmp = {op_b, op_b} >> sa;
+
     always @(*) begin
         case (alu_op)
             OP_ADD, OP_ADDU, OP_SUB, OP_SUBU: begin
@@ -160,7 +163,7 @@ module mips_alu (
             OP_ROTR: begin
                 // Rotate-right op_b by sa via double-word right shift trick.
                 // Guarantees correct behaviour at sa=0 (which << 32 would break).
-                alu_out = ({op_b, op_b} >> sa) & 32'hFFFF_FFFF;
+                alu_out = rotr_tmp[31:0];
             end
             OP_MOV_PASS: begin
                 alu_out = op_a;

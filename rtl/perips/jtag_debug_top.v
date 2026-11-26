@@ -163,6 +163,7 @@ module jtag_debug_top (
             axi_cmd_shift <= 65'd0;
             axi_do_write  <= 1'b0;
             axi_do_read   <= 1'b0;
+            bypass_reg    <= 32'd0;
         end else begin
             axi_do_write <= 1'b0;
             axi_do_read  <= 1'b0;
@@ -172,11 +173,15 @@ module jtag_debug_top (
                     axi_cmd_shift[31:0] <= idcode_reg;
                 else if (ir_reg == IR_AXI_CMD)
                     axi_cmd_shift <= {1'b0, axi_addr, axi_rdata_sync};
+                else
+                    bypass_reg[0] <= 1'b0;
             end else if (tap_state == SHIFT_DR) begin
                 if (ir_reg == IR_IDCODE)
                     axi_cmd_shift[31:0] <= {tdi, axi_cmd_shift[31:1]};
                 else if (ir_reg == IR_AXI_CMD)
                     axi_cmd_shift <= {tdi, axi_cmd_shift[64:1]};
+                else
+                    bypass_reg[0] <= tdi;
             end else if (tap_state == UPDATE_DR) begin
                 if (ir_reg == IR_AXI_CMD) begin
                     axi_addr <= axi_cmd_shift[63:32];

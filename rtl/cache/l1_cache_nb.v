@@ -280,10 +280,7 @@ module l1_cache_nb #(
     endfunction
 
     integer k;
-    reg [31:0] fill_word;
-    reg [255:0] filled_line;
-    reg [31:0] primary_rsp_word;
-    reg [31:0] secondary_rsp_word;
+    // Local temporaries moved into named blocks in sequential logic below.
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             rsp_head <= 0; rsp_tail <= 0; rsp_count <= 0;
@@ -426,13 +423,14 @@ module l1_cache_nb #(
                 $display("L1NB CPU_REQ %s id=%h addr=%h data=%h be=%h hit=%b merge=%b", cpu_we ? "ST" : "LD", cpu_id, cpu_addr, cpu_wdata, cpu_be, hit, merge_mshr);
 `endif
                 if (hit) begin
-                    if (cpu_we) begin
-                        fill_word = lines[req_set][cpu_addr[4:2]*32 +: 32];
-                        if (cpu_be[0]) fill_word[7:0] = cpu_wdata[7:0];
-                        if (cpu_be[1]) fill_word[15:8] = cpu_wdata[15:8];
-                        if (cpu_be[2]) fill_word[23:16] = cpu_wdata[23:16];
-                        if (cpu_be[3]) fill_word[31:24] = cpu_wdata[31:24];
-                        lines[req_set][cpu_addr[4:2]*32 +: 32] <= fill_word;
+                    if (cpu_we) begin : blk_hit_store
+                        reg [31:0] fill_word_loc;
+                        fill_word_loc = lines[req_set][cpu_addr[4:2]*32 +: 32];
+                        if (cpu_be[0]) fill_word_loc[7:0] = cpu_wdata[7:0];
+                        if (cpu_be[1]) fill_word_loc[15:8] = cpu_wdata[15:8];
+                        if (cpu_be[2]) fill_word_loc[23:16] = cpu_wdata[23:16];
+                        if (cpu_be[3]) fill_word_loc[31:24] = cpu_wdata[31:24];
+                        lines[req_set][cpu_addr[4:2]*32 +: 32] <= fill_word_loc;
                         if (WRITE_THROUGH_STORES) begin
                             // Publish a post-store snapshot through the
                             // existing ordered line writeback queue. This
@@ -481,31 +479,34 @@ module l1_cache_nb #(
                          mem_rsp_data[223:192], mem_rsp_data[255:224]);
 `endif
                 for (k = 0; k < MSHR_COUNT; k = k + 1)
-                    if (mvalid[k] && mline[k] == {mem_rsp_addr[31:5],5'b0}) begin
+                    if (mvalid[k] && mline[k] == {mem_rsp_addr[31:5],5'b0}) begin : blk_mem_rsp
+                        reg [255:0] filled_line_loc;
+                        reg [31:0] primary_rsp_word_loc;
+                        reg [31:0] secondary_rsp_word_loc;
                         valid[mem_rsp_addr[5 +: SET_BITS]] <= !mem_rsp_error;
                         dirty[mem_rsp_addr[5 +: SET_BITS]] <=
                             (mwe[k] || (secondary_valid[k] && secondary_we[k])) &&
                             !mem_rsp_error && !WRITE_THROUGH_STORES;
                         tags[mem_rsp_addr[5 +: SET_BITS]] <=
                             mem_rsp_addr[31 -: TAG_BITS];
-                        filled_line = mem_rsp_data;
+                        filled_line_loc = mem_rsp_data;
                         if (mwe[k] && !mem_rsp_error)
-                            filled_line = merge_store(filled_line, maddr[k], mwdata[k], mbe[k]);
+                            filled_line_loc = merge_store(filled_line_loc, maddr[k], mwdata[k], mbe[k]);
                         if (mwe[k] && !mem_rsp_error) begin
                             coh_store_valid <= ENABLE_COHERENCY;
                             coh_store_addr <= maddr[k];
                         end
-                        primary_rsp_word = filled_line[maddr[k][4:2]*32 +: 32];
+                        primary_rsp_word_loc = filled_line_loc[maddr[k][4:2]*32 +: 32];
                         if (secondary_valid[k] && secondary_we[k] && !mem_rsp_error)
-                            filled_line = merge_store(filled_line, secondary_addr[k],
-                                                      secondary_wdata[k], secondary_be[k]);
-                        secondary_rsp_word = filled_line[secondary_addr[k][4:2]*32 +: 32];
-                        lines[mem_rsp_addr[5 +: SET_BITS]] <= filled_line;
+                            filled_line_loc = merge_store(filled_line_loc, secondary_addr[k],
+                                                          secondary_wdata[k], secondary_be[k]);
+                        secondary_rsp_word_loc = filled_line_loc[secondary_addr[k][4:2]*32 +: 32];
+                        lines[mem_rsp_addr[5 +: SET_BITS]] <= filled_line_loc;
                         if ((WRITE_THROUGH_STORES || pending_refill_match) &&
                             (mwe[k] || (secondary_valid[k] && secondary_we[k])) &&
                             !mem_rsp_error) begin
                             wb_addr[wb_tail] <= mem_rsp_addr;
-                            wb_data[wb_tail] <= filled_line;
+                            wb_data[wb_tail] <= filled_line_loc;
                             wb_tail <= wb_tail + 1'b1;
                         end
                         if (pending_refill_match && !mem_rsp_error) begin
@@ -515,11 +516,11 @@ module l1_cache_nb #(
                             dirty[mem_rsp_addr[5 +: SET_BITS]] <= 1'b0;
                         end
                         rsp_fifo_id[rsp_tail + hit_push] <= mid[k];
-                        rsp_fifo_data[rsp_tail + hit_push] <= primary_rsp_word;
+                        rsp_fifo_data[rsp_tail + hit_push] <= primary_rsp_word_loc;
                         rsp_fifo_error[rsp_tail + hit_push] <= mem_rsp_error;
                         if (secondary_valid[k]) begin
                             rsp_fifo_id[rsp_tail + hit_push + 1'b1] <= secondary_id[k];
-                            rsp_fifo_data[rsp_tail + hit_push + 1'b1] <= secondary_rsp_word;
+                            rsp_fifo_data[rsp_tail + hit_push + 1'b1] <= secondary_rsp_word_loc;
                             rsp_fifo_error[rsp_tail + hit_push + 1'b1] <= mem_rsp_error;
                             if (secondary_we[k] && !mem_rsp_error) begin
                                 coh_store_valid <= ENABLE_COHERENCY;
@@ -540,12 +541,15 @@ module l1_cache_nb #(
             if (response_push_count != 0 || rsp_pop)
                 rsp_count <= rsp_count + response_push_count - (rsp_pop ? 1 : 0);
             wb_count <= wb_count + wb_enqueue_count - (wb_pop ? 1 : 0);
-            // Build occupancy from the current MSHR bitmap. Nonblocking
-            // assignments to the output itself would otherwise accumulate
-            // from its previous value instead of counting the entries.
-            mshr_occupancy = 0;
-            for (k = 0; k < MSHR_COUNT; k = k + 1)
-                if (mvalid[k]) mshr_occupancy = mshr_occupancy + 1'b1;
+            // Build occupancy from the current MSHR bitmap using a local
+            // accumulator before nonblocking assignment to the output register.
+            begin : blk_mshr_occ
+                reg [3:0] mshr_occ_next;
+                mshr_occ_next = 4'd0;
+                for (k = 0; k < MSHR_COUNT; k = k + 1)
+                    if (mvalid[k]) mshr_occ_next = mshr_occ_next + 4'd1;
+                mshr_occupancy <= mshr_occ_next;
+            end
             wb_occupancy <= wb_count;
         end
     end

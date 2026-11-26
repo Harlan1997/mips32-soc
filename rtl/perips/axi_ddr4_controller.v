@@ -16,12 +16,12 @@ module axi_ddr4_controller #(
     // Linux boot uses a deterministic protocol model so long kernel memory
     // initialization is not dominated by synthetic refresh stalls. The
     // default contract keeps the periodic refresh pressure enabled.
-    parameter integer FAST_MODE = 1'b0,
-    parameter integer INJECT_INIT_FAIL = 1'b0,
-    parameter integer INJECT_FATAL = 1'b0,
-    parameter integer ENABLE_ECC = 1'b0,
-    parameter integer INJECT_ECC_CORRECTABLE = 1'b0,
-    parameter integer INJECT_ECC_UNCORRECTABLE = 1'b0
+    parameter [0:0] FAST_MODE = 1'b0,
+    parameter [0:0] INJECT_INIT_FAIL = 1'b0,
+    parameter [0:0] INJECT_FATAL = 1'b0,
+    parameter [0:0] ENABLE_ECC = 1'b0,
+    parameter [0:0] INJECT_ECC_CORRECTABLE = 1'b0,
+    parameter [0:0] INJECT_ECC_UNCORRECTABLE = 1'b0
 ) (
     input  wire        clk,
     input  wire        rst_n,

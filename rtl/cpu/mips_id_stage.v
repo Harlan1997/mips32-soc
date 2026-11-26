@@ -14,7 +14,7 @@ module mips_id_stage (
     input  wire        clk,
     input  wire        rst_n,
     input  wire [7:0]  fpu_condition,
-    input  wire        fpu_branch_invert,
+    output wire        fpu_branch_invert,
     input  wire        fpu_fr_enable,
     
     // Instruction and PC from IF/ID Pipeline Register

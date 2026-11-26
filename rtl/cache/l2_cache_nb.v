@@ -233,7 +233,7 @@ module l2_cache_nb #(
             end
         end
     endfunction
-    function [6:0] update_plru;
+    function automatic [6:0] update_plru;
         input [6:0] p; input [2:0] w; reg [6:0] pn;
         begin
             pn = p; pn[0] = (w<4)?1'b1:1'b0;
@@ -367,6 +367,7 @@ module l2_cache_nb #(
     integer pr, po; reg older_same_id;
     always @(*) begin
         resp_v = 1'b0; resp_i = {ORD_BITS{1'b0}}; resp_best_age = 8'hFF;
+        older_same_id = 1'b0;
         for (pr=0; pr<ORD_DEPTH; pr=pr+1) begin
             if (ord_st[pr]==OST_READY) begin
                 older_same_id = 1'b0;
@@ -670,7 +671,7 @@ module l2_cache_nb #(
                         mshr_error[mshr_free_i]   <= 1'b0;
                         mshr_done[mshr_free_i]    <= 1'b0;
                         mshr_evict[mshr_free_i]   <= valid_ram[acc_set][acc_victim] && dirty_ram[acc_set][acc_victim];
-                        mshr_eaddr[mshr_free_i]   <= {3'b000, tag_ram[acc_set][acc_victim], acc_set, {OFFSET_BITS{1'b0}}};
+                        mshr_eaddr[mshr_free_i]   <= {tag_ram[acc_set][acc_victim], acc_set, {OFFSET_BITS{1'b0}}};
                         if (valid_ram[acc_set][acc_victim] && dirty_ram[acc_set][acc_victim]) begin
                             mshr_wb_idx[mshr_free_i] <= wb_free_i;
                             wb_valid[wb_free_i] <= 1'b1;
@@ -712,7 +713,7 @@ module l2_cache_nb #(
                         mshr_error[mshr_free_i]  <= 1'b0;
                         mshr_done[mshr_free_i]   <= 1'b0;
                         mshr_evict[mshr_free_i]  <= valid_ram[acc_set][acc_victim] && dirty_ram[acc_set][acc_victim];
-                        mshr_eaddr[mshr_free_i]  <= {3'b000, tag_ram[acc_set][acc_victim], acc_set, {OFFSET_BITS{1'b0}}};
+                        mshr_eaddr[mshr_free_i]  <= {tag_ram[acc_set][acc_victim], acc_set, {OFFSET_BITS{1'b0}}};
                         if (valid_ram[acc_set][acc_victim] && dirty_ram[acc_set][acc_victim]) begin
                             mshr_wb_idx[mshr_free_i] <= wb_free_i;
                             wb_valid[wb_free_i] <= 1'b1;
@@ -954,19 +955,20 @@ module l2_cache_nb #(
             // (E) MSHR FREE — once no order entry still references it and it is
             // filled, release the slot for reuse.
             // ---------------------------------------------------------------
-            for (fk=0; fk<N_MSHR; fk=fk+1) begin
+            for (fk=0; fk<N_MSHR; fk=fk+1) begin : blk_mshr_free
+                reg mshr_refd_loc;
                 if (mshr_valid[fk] && mshr_done[fk]) begin
-                    mshr_refd = 1'b0;
+                    mshr_refd_loc = 1'b0;
                     for (fj=0; fj<ORD_DEPTH; fj=fj+1)
                         if (ord_st[fj]!=OST_EMPTY && ord_mshr[fj]==fk[MSHR_BITS-1:0] &&
                             (ord_st[fj]==OST_WAIT))
-                            mshr_refd = 1'b1;
+                            mshr_refd_loc = 1'b1;
                     // Also: an accept merging onto this MSHR THIS cycle adds a
                     // waiter that block-A writes via NBA (invisible above); do
                     // not free it, or that waiter would be stranded.
                     if (acc_merge_now && acc_merge_idx==fk[MSHR_BITS-1:0])
-                        mshr_refd = 1'b1;
-                    if (!mshr_refd) begin
+                        mshr_refd_loc = 1'b1;
+                    if (!mshr_refd_loc) begin
                         mshr_valid[fk]  <= 1'b0;
                         mshr_issued[fk] <= 1'b0;
                         mshr_filled[fk] <= 1'b0;

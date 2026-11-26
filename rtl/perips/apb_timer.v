@@ -52,6 +52,7 @@ module apb_timer (
                         if (pwdata[0]) // Write 1 to clear
                             r_int[0] <= 1'b0;
                     end
+                    default: ;
                 endcase
             end else if (r_ctrl[0] && r_val == 32'd0) begin
                 // Generate interrupt if enabled

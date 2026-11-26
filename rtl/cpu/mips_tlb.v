@@ -351,7 +351,25 @@ module mips_tlb #(
     // will be overwritten before any lookup can see them (guarded by valid).
     // -------------------------------------------------------------------------
     integer k;
-    reg inv_match;
+    reg [TLB_ENTRIES-1:0] inv_match_vec;
+    integer km;
+    always @(*) begin
+        for (km = 0; km < TLB_ENTRIES; km = km + 1) begin
+            inv_match_vec[km] = 1'b0;
+            if (km >= inv_wired_floor) begin
+                case (inv_scope)
+                    2'd0: inv_match_vec[km] = tlb_valid[km] &&
+                                              ((((tlb_vpn2[km] ^ inv_vpn2) &
+                                                 {3'b111, ~tlb_mask[km]}) == 19'b0)) &&
+                                              (tlb_g[km] || (tlb_asid[km] == inv_asid));
+                    2'd1: inv_match_vec[km] = tlb_valid[km] &&
+                                              (tlb_g[km] || (tlb_asid[km] == inv_asid));
+                    2'd2: inv_match_vec[km] = tlb_valid[km];
+                    default: inv_match_vec[km] = 1'b0;
+                endcase
+            end
+        end
+    end
     // This is the synchronous commit qualification.  The caller samples it
     // on the same edge that executes the invalidate branch; TLB writes have
     // priority and therefore cannot be acknowledged as invalidates.
@@ -377,20 +395,7 @@ module mips_tlb #(
             tlb_valid   [wr_index] <= 1'b1;
             end else if (inv_en) begin
             for (k = 0; k < TLB_ENTRIES; k = k + 1) begin
-                inv_match = 1'b0;
-                if (k >= inv_wired_floor) begin
-                    case (inv_scope)
-                      2'd0: inv_match = tlb_valid[k] &&
-                                         ((((tlb_vpn2[k] ^ inv_vpn2) &
-                                            {3'b111, ~tlb_mask[k]}) == 19'b0)) &&
-                                         (tlb_g[k] || (tlb_asid[k] == inv_asid));
-                      2'd1: inv_match = tlb_valid[k] &&
-                                         (tlb_g[k] || (tlb_asid[k] == inv_asid));
-                      2'd2: inv_match = tlb_valid[k];
-                      default: inv_match = 1'b0;
-                    endcase
-                end
-                if (inv_match) tlb_valid[k] <= 1'b0;
+                if (inv_match_vec[k]) tlb_valid[k] <= 1'b0;
             end
             end
         end

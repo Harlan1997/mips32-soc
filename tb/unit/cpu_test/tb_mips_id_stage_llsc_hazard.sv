@@ -38,7 +38,7 @@ module tb_mips_id_stage_llsc_hazard;
 
     mips_id_stage dut (
         .clk(clk), .rst_n(rst_n),
-        .fpu_condition(8'd0), .fpu_branch_invert(1'b0), .fpu_fr_enable(1'b0),
+        .fpu_condition(8'd0), .fpu_branch_invert(), .fpu_fr_enable(1'b0),
         .inst(inst), .pc_plus_4(32'd4),
         .rf_waddr(5'd0), .rf_wdata(32'd0), .rf_we(1'b0),
         .srs_current_set(4'd0), .srs_previous_set(4'd0),

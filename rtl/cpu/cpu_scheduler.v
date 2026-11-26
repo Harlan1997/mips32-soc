@@ -89,19 +89,19 @@ module cpu_scheduler #(
     assign switch_valid = (state == ST_RESTORE) && ctx_restore_ack;
     assign switch_from = current_r;
     assign switch_to = next_r;
-    assign ctx_restore_pc = pc_bank[next_r];
-    assign ctx_restore_sp = sp_bank[next_r];
-    assign ctx_restore_status = status_bank[next_r];
-    assign ctx_restore_asid = asid_bank[next_r];
-    assign ctx_restore_ptebase = ptebase_bank[next_r];
+    assign ctx_restore_pc = pc_bank[next_r[1:0]];
+    assign ctx_restore_sp = sp_bank[next_r[1:0]];
+    assign ctx_restore_status = status_bank[next_r[1:0]];
+    assign ctx_restore_asid = asid_bank[next_r[1:0]];
+    assign ctx_restore_ptebase = ptebase_bank[next_r[1:0]];
     assign ctx_restore_ptebase_valid = (state == ST_RESTORE);
-    assign ctx_restore_srsctl = srsctl_bank[next_r];
-    assign ctx_restore_userlocal = userlocal_bank[next_r];
-    assign ctx_restore_gpr = gpr_bank[next_r];
-    assign ctx_restore_srs_gpr = srs_gpr_bank[next_r];
-    assign ctx_restore_fpr = fpr_bank[next_r];
-    assign ctx_restore_fpr_hi = fpr_hi_bank[next_r];
-    assign ctx_restore_fcsr = fcsr_bank[next_r];
+    assign ctx_restore_srsctl = srsctl_bank[next_r[1:0]];
+    assign ctx_restore_userlocal = userlocal_bank[next_r[1:0]];
+    assign ctx_restore_gpr = gpr_bank[next_r[1:0]];
+    assign ctx_restore_srs_gpr = srs_gpr_bank[next_r[1:0]];
+    assign ctx_restore_fpr = fpr_bank[next_r[1:0]];
+    assign ctx_restore_fpr_hi = fpr_hi_bank[next_r[1:0]];
+    assign ctx_restore_fcsr = fcsr_bank[next_r[1:0]];
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
@@ -131,24 +131,25 @@ module cpu_scheduler #(
                     end
                 end
                 ST_SAVE: if (ctx_save_done) begin
-                    pc_bank[current_r] <= ctx_save_pc;
-                    sp_bank[current_r] <= ctx_save_sp;
-                    status_bank[current_r] <= ctx_save_status;
-                    asid_bank[current_r] <= ctx_save_asid;
-                    ptebase_bank[current_r] <= ctx_save_ptebase;
-                    srsctl_bank[current_r] <= ctx_save_srsctl;
-                    userlocal_bank[current_r] <= ctx_save_userlocal;
-                    gpr_bank[current_r] <= ctx_save_gpr;
-                    srs_gpr_bank[current_r] <= ctx_save_srs_gpr;
-                    fpr_bank[current_r] <= ctx_save_fpr;
-                    fpr_hi_bank[current_r] <= ctx_save_fpr_hi;
-                    fcsr_bank[current_r] <= ctx_save_fcsr;
+                    pc_bank[current_r[1:0]] <= ctx_save_pc;
+                    sp_bank[current_r[1:0]] <= ctx_save_sp;
+                    status_bank[current_r[1:0]] <= ctx_save_status;
+                    asid_bank[current_r[1:0]] <= ctx_save_asid;
+                    ptebase_bank[current_r[1:0]] <= ctx_save_ptebase;
+                    srsctl_bank[current_r[1:0]] <= ctx_save_srsctl;
+                    userlocal_bank[current_r[1:0]] <= ctx_save_userlocal;
+                    gpr_bank[current_r[1:0]] <= ctx_save_gpr;
+                    srs_gpr_bank[current_r[1:0]] <= ctx_save_srs_gpr;
+                    fpr_bank[current_r[1:0]] <= ctx_save_fpr;
+                    fpr_hi_bank[current_r[1:0]] <= ctx_save_fpr_hi;
+                    fcsr_bank[current_r[1:0]] <= ctx_save_fcsr;
                     state <= ST_RESTORE;
                 end
                 ST_RESTORE: if (ctx_restore_ack) begin
                     current_r <= next_r;
                     state <= ST_RUN;
                 end
+                default: state <= ST_RUN;
             endcase
 
             // Requests are pulses at the scheduler boundary.  Preserve one

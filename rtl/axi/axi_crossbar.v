@@ -329,6 +329,9 @@ module axi_crossbar #(
     integer am, mi, best_q, sc;
     reg     elig;
     always @(*) begin
+        best_q = -1;
+        elig   = 1'b0;
+        mi     = 0;
         for (i=0;i<S_ALL;i=i+1) begin
             rd_grant[i]   = {MIDW{1'b0}};
             rd_grant_v[i] = 1'b0;
@@ -392,9 +395,9 @@ module axi_crossbar #(
     // m_arready: granted master at its target slave sees that slave's accept
     generate for (gm=0; gm<N_M; gm=gm+1) begin: g_arready
         assign m_arready[gm] = m_enable[gm] && m_arvalid[gm] &&
-                               rd_grant_v[ar_tgt[gm]] &&
-                               (rg[ar_tgt[gm]]==gm[MIDW-1:0]) &&
-                               ar_accept[ar_tgt[gm]];
+                               rd_grant_v[ar_tgt[gm][2:0]] &&
+                               (rg[ar_tgt[gm][2:0]]==gm[MIDW-1:0]) &&
+                               ar_accept[ar_tgt[gm][2:0]];
     end endgenerate
 
     // Read response routing matches the returned RID to the oldest live entry
@@ -643,6 +646,9 @@ module axi_crossbar #(
     integer aw, wmi, wbest, wsc;
     reg     welig;
     always @(*) begin
+        wbest = -1;
+        welig = 1'b0;
+        wmi   = 0;
         for (i=0;i<S_ALL;i=i+1) begin
             wr_grant[i]   = {MIDW{1'b0}};
             wr_grant_v[i] = 1'b0;
@@ -650,13 +656,13 @@ module axi_crossbar #(
                 wr_grant[i]   = wr_lock_m[i];
                 wr_grant_v[i] = m_enable[wr_lock_m[i]] && m_awvalid[wr_lock_m[i]]
                                 && (wr_cnt[i] < N_OT) &&
-                                (!SERIALIZE_W_PER_MASTER || !master_w_pending[wr_lock_m[i]]);
+                                ((SERIALIZE_W_PER_MASTER == 0) || !master_w_pending[wr_lock_m[i]]);
             end else begin
             wbest         = -1;
             for (aw=0; aw<N_M; aw=aw+1) begin
                 welig = m_enable[aw] && m_awvalid[aw] && (aw_tgt[aw]==i[3:0])
                         && (wr_cnt[i] < N_OT) &&
-                        (!SERIALIZE_W_PER_MASTER || !master_w_pending[aw]);
+                        ((SERIALIZE_W_PER_MASTER == 0) || !master_w_pending[aw]);
                 if (welig && ($signed({1'b0,aw_qos[aw]}) > wbest))
                     wbest = {1'b0,aw_qos[aw]};
             end
@@ -664,7 +670,7 @@ module axi_crossbar #(
                 wmi = (wr_rr[i] + wsc) % N_M;
                 welig = m_enable[wmi] && m_awvalid[wmi] && (aw_tgt[wmi]==i[3:0])
                         && (wr_cnt[i] < N_OT) && ({1'b0,aw_qos[wmi]}==wbest) &&
-                        (!SERIALIZE_W_PER_MASTER || !master_w_pending[wmi]);
+                        ((SERIALIZE_W_PER_MASTER == 0) || !master_w_pending[wmi]);
                 if (welig && !wr_grant_v[i]) begin
                     wr_grant[i]   = wmi[MIDW-1:0];
                     wr_grant_v[i] = 1'b1;
@@ -711,9 +717,9 @@ module axi_crossbar #(
 
     generate for (gm=0; gm<N_M; gm=gm+1) begin: g_awready
         assign m_awready[gm] = m_enable[gm] && m_awvalid[gm] &&
-                               wr_grant_v[aw_tgt[gm]] &&
-                               (wg[aw_tgt[gm]]==gm[MIDW-1:0]) &&
-                               aw_accept[aw_tgt[gm]];
+                               wr_grant_v[aw_tgt[gm][2:0]] &&
+                               (wg[aw_tgt[gm][2:0]]==gm[MIDW-1:0]) &&
+                               aw_accept[aw_tgt[gm][2:0]];
     end endgenerate
 
     // W routing follows the global AW order of each master.  The old per-slave

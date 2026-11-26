@@ -208,7 +208,7 @@ module apb_uart_16550 #(
                         end
                         TX_DATA: begin
                             if (tx_bit_idx < data_bits) begin
-                                tx_line    <= tx_shift[tx_bit_idx];
+                                tx_line    <= tx_shift[tx_bit_idx[2:0]];
                                 tx_bit_idx <= tx_bit_idx + 1'b1;
                             end else begin
                                 if (pen) begin
@@ -334,7 +334,7 @@ module apb_uart_16550 #(
                                 end
                             end
                             RX_DATA: begin
-                                rx_shift[rx_bit_idx] <= rx_sync2;
+                                rx_shift[rx_bit_idx[2:0]] <= rx_sync2;
                                 if (rx_bit_idx == data_bits - 1) begin
                                     rx_parity_r <= 1'b0;
                                     if (pen) rx_state <= RX_PARITY;
@@ -447,10 +447,11 @@ module apb_uart_16550 #(
     reg [RX_AW:0] err_pos;
     always @(*) begin
         rx_fifo_has_err = 1'b0;
+        err_pos = {(RX_AW+1){1'b0}};
         if (fifo_en) begin
             for (i_err = 0; i_err < RX_FIFO_DEPTH; i_err = i_err + 1) begin
                 if (i_err < rx_count) begin
-                    err_pos = rx_rd + i_err;
+                    err_pos = rx_rd + i_err[RX_AW:0];
                     if (|rx_fifo[err_pos[RX_AW-1:0]][10:8])
                         rx_fifo_has_err = 1'b1;
                 end

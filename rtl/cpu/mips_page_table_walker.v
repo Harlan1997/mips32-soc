@@ -60,9 +60,9 @@ module mips_page_table_walker #(
                 // reduce the number of L2 index bits; they do not change
                 // the byte stride between adjacent PTEs.
                 16'h0003: l2_index_offset = {22'd0, v[21:14], 2'd0};
-                16'h000f: l2_index_offset = {26'd0, v[21:16], 2'd0};
-                16'h003f: l2_index_offset = {30'd0, v[21:18], 2'd0};
-                16'h00ff: l2_index_offset = {30'd0, v[21:20], 2'd0};
+                16'h000f: l2_index_offset = {24'd0, v[21:16], 2'd0};
+                16'h003f: l2_index_offset = {26'd0, v[21:18], 2'd0};
+                16'h00ff: l2_index_offset = {28'd0, v[21:20], 2'd0};
                 16'h03ff,
                 16'h0fff,
                 16'h3fff,
@@ -175,6 +175,7 @@ module mips_page_table_walker #(
                     resp_valid <= 1'b1;
                     state <= ST_IDLE;
                 end
+                default: state <= ST_IDLE;
             endcase
         end
     end

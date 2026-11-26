@@ -136,8 +136,8 @@ module mips_mdu (
     assign busy = ((state != ST_IDLE) && (state != ST_DONE)) ||
                   ((state == ST_DONE) && mul_commit_pending);
 
-    // Working temporary for MADD result
-    reg [63:0] acc_tmp;
+    // Combinational next value for MADD / MSUB accumulate
+    wire [63:0] acc_next = is_accsub ? ({hi_r, lo_r} - mul_prod) : ({hi_r, lo_r} + mul_prod);
 
     // Process four radix-4 digits without using a behavioural multiply.  The
     // extra two accumulator bits absorb the intermediate carry before the
@@ -442,10 +442,7 @@ module mips_mdu (
                 ST_ACC: begin
                     // MADD / MSUB accumulate: current {HI, LO} +/- signed mul_prod.
                     // mul_prod was negated in ST_MUL if result_neg_mul was set.
-                    acc_tmp = {hi_r, lo_r};
-                    if (is_accsub) acc_tmp = acc_tmp - mul_prod;
-                    else           acc_tmp = acc_tmp + mul_prod;
-                    {hi_r, lo_r} <= acc_tmp;
+                    {hi_r, lo_r} <= acc_next;
                     state <= ST_DONE;
                 end
 

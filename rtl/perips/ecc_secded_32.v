@@ -11,7 +11,8 @@ module ecc_secded_32 (
     function automatic [38:0] encode;
         input [31:0] d;
         reg [38:0] c;
-        integer p, k, di, parity;
+        integer p, k, di;
+        reg parity;
         begin
             c = 39'd0; di = 0;
             for (p = 1; p <= 38; p = p + 1)
@@ -26,7 +27,8 @@ module ecc_secded_32 (
         end
     endfunction
     assign code_out = encode(data_in);
-    integer p, k, syndrome, parity, di;
+    integer p, k, syndrome, di;
+    reg parity;
     reg [38:0] fixed;
     always @* begin
         syndrome = 0;

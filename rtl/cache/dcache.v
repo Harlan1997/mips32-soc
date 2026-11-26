@@ -392,7 +392,7 @@ module dcache #(
     wire victim_dirty = victim_tag_entry[TAG_BITS+1] && victim_tag_entry[TAG_BITS];
 
     // PLRU update: mark accessed way as most-recently-used (point bits away).
-    function [2:0] plru_touch;
+    function automatic [2:0] plru_touch;
         input [2:0] p;
         input [1:0] w;
         reg   [2:0] n;
@@ -512,6 +512,7 @@ module dcache #(
             CACHE_WB_DATA:  if (wready && wvalid && wlast) next_state = CACHE_WB_RESP;
             CACHE_WB_RESP:  if (bready && bvalid) next_state = CACHE_DONE;
             CACHE_DONE:     next_state = IDLE;
+            default:        next_state = IDLE;
         endcase
     end
 
@@ -755,13 +756,13 @@ module dcache #(
                             for (sw=0; sw<WAYS; sw=sw+1)
                                 if (tag_ram[sw][req_buf_addr[10:5]][TAG_BITS+1] &&
                                     (tag_ram[sw][req_buf_addr[10:5]][TAG_BITS-1:0] ==
-                                     normalize_coh_addr(req_buf_addr)[31:11])) begin
+                                     coh_store_addr[31:11])) begin
 `ifdef DCACHE_ARRAY_TRACE
                                     trace_array_write(3, sw, req_buf_addr[10:5],
-                                                      normalize_coh_addr(req_buf_addr)[31:5],
+                                                      coh_store_addr[31:5],
                                                       tag_ram[sw][req_buf_addr[10:5]],
                                                       {1'b1, 1'b0,
-                                                       normalize_coh_addr(req_buf_addr)[31:11]},
+                                                       coh_store_addr[31:11]},
                                                       data_ram[sw][req_buf_addr[10:5]],
                                                       merge_coh_word(data_ram[sw][req_buf_addr[10:5]],
                                                                      req_buf_wdata, req_buf_be,
@@ -776,9 +777,9 @@ module dcache #(
                                                         req_buf_wdata, req_buf_be,
                                                         req_buf_addr[4:2]);
                                     tag_ram[sw][req_buf_addr[10:5]] <=
-                                        {1'b1, 1'b0, normalize_coh_addr(req_buf_addr)[31:11]};
+                                        {1'b1, 1'b0, coh_store_addr[31:11]};
                                     tag_parity_ram[sw][req_buf_addr[10:5]] <=
-                                        ^{1'b1, 1'b0, normalize_coh_addr(req_buf_addr)[31:11]};
+                                        ^{1'b1, 1'b0, coh_store_addr[31:11]};
                                 end
                         end
                         req_buf_valid <= 1'b0;
@@ -909,6 +910,7 @@ module dcache #(
                     req_buf_valid <= 1'b0;
                     coh_refill_snoop_pending <= 1'b0;
                 end
+                default: ;
             endcase
         end
     end

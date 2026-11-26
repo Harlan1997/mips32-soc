@@ -237,7 +237,7 @@ module icache (
         else                    victim_way = plru_victim(plru_rdata);
     end
 
-    function [2:0] plru_touch;
+    function automatic [2:0] plru_touch;
         input [2:0] p;
         input [1:0] w;
         reg   [2:0] n;
@@ -302,8 +302,19 @@ module icache (
             ERROR:  next_state = IDLE;
             CACHE_LOOKUP: next_state = CACHE_DONE;
             CACHE_DONE:   next_state = IDLE;
+            default:      next_state = IDLE;
         endcase
     end
+
+    // Assemble full refilled line (last beat merges combinationally)
+    wire [255:0] full_refill_line;
+    genvar g;
+    generate
+        for (g=0; g<8; g=g+1) begin : gen_line
+            assign full_refill_line[g*32 +: 32] =
+                (refill_word_cnt == g[2:0]) ? rdata : refill_buf[g*32 +: 32];
+        end
+    endgenerate
 
     // State Reg & Data Path
     integer si, sw;
@@ -452,6 +463,13 @@ module icache (
                             miss_flush_pending <= 1'b0;
                         end
                     end
+                    if (sram_write_en) begin
+                        data_ram[victim_way][sram_addr] <= full_refill_line;
+                        tag_ram[victim_way][sram_addr]  <= {1'b1, req_buf_addr[31:11]};
+                        data_parity_ram[victim_way][sram_addr] <= ^full_refill_line;
+                        tag_parity_ram[victim_way][sram_addr]  <= ^{1'b1, req_buf_addr[31:11]};
+                        plru_ram[sram_addr]             <= plru_touch(plru_rdata, victim_way);
+                    end
                 end
                 ERROR: begin
                     req_buf_valid <= 1'b0;
@@ -478,6 +496,7 @@ module icache (
                 CACHE_DONE: begin
                     // cache_op_done/cache_op_error are state-qualified outputs.
                 end
+                default: ;
             endcase
         end
     end
@@ -489,27 +508,6 @@ module icache (
             cpu_rdata = data_rdata[hit_way][lookup_word*32 +: 32];
         else if (state == UC_RDATA)
             cpu_rdata = rdata;
-    end
-
-    // Assemble full refilled line (last beat merges combinationally)
-    wire [255:0] full_refill_line;
-    genvar g;
-    generate
-        for (g=0; g<8; g=g+1) begin : gen_line
-            assign full_refill_line[g*32 +: 32] =
-                (refill_word_cnt == g[2:0]) ? rdata : refill_buf[g*32 +: 32];
-        end
-    endgenerate
-
-    // Install refilled line into the victim way + mark it MRU
-    always @(posedge clk) begin
-        if (sram_write_en) begin
-            data_ram[victim_way][sram_addr] <= full_refill_line;
-            tag_ram[victim_way][sram_addr]  <= {1'b1, req_buf_addr[31:11]};
-            data_parity_ram[victim_way][sram_addr] <= ^full_refill_line;
-            tag_parity_ram[victim_way][sram_addr]  <= ^{1'b1, req_buf_addr[31:11]};
-            plru_ram[sram_addr]             <= plru_touch(plru_rdata, victim_way);
-        end
     end
 
 endmodule
