@@ -348,7 +348,11 @@ module mips_cp0 #(
                                 1'b0,                      // PC
                                 1'b0,                      // WR (watch)
                                 1'b0,                      // CA (code compression)
-                                (`SOC_EJTAG_ENABLE != 0),  // EP (EJTAG 4.10)
+`ifdef SOC_EJTAG_ENABLE
+                                1'b1,                      // EP (EJTAG 4.10)
+`else
+                                1'b0,                      // EP (EJTAG)
+`endif
                                 (`SOC_FPU_ENABLE != 0)      // FP
                               };
 

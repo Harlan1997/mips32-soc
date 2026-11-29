@@ -111,11 +111,9 @@
 `define SOC_SRS_ENABLE 0
 `endif
 
-// Opt-in MIPS32 EJTAG 4.10 debug architecture (Config1.EP=1, Debug/DEPC/DESAVE,
-// SDBBP/DERET, hardware IBP/DBP). Default 0 keeps Linux/QEMU Config1 parity.
-`ifndef SOC_EJTAG_ENABLE
-`define SOC_EJTAG_ENABLE 0
-`endif
+// Opt-in MIPS32 EJTAG 4.10 debug architecture (+define+SOC_EJTAG_ENABLE=1:
+// Config1.EP=1, Debug/DEPC/DESAVE, SDBBP/DERET, single-step, hardware IBP/DBP).
+// Left undefined by default to preserve Linux/QEMU Config1 bit-exact parity.
 
 // Verification-only second AXI response fault. Product/default builds keep
 // the existing single-fault behavior.

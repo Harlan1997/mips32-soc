@@ -458,8 +458,22 @@ module mips_cpu #(
             wait_resume_pc <= wb_pc_plus_8 - 32'd4;
         end
     end
+    // EJTAG 4.10 Debug Unit forward wires (active only when SOC_EJTAG_ENABLE is defined)
+    wire        ejtag_debug_mode;
+    wire        ejtag_debug_exc_req;
+    wire        ejtag_deret_valid;
+    wire        ejtag_deret_illegal;
+    wire        ejtag_cp0_reg_hit;
+    wire [31:0] ejtag_cp0_rdata;
+    wire [31:0] ejtag_depc_out;
+    wire        ejtag_redirect = ejtag_debug_exc_req || ejtag_deret_valid;
+    wire [31:0] ejtag_vec_base = ((`SOC_PRODUCT_BOOT_ENABLE != 0) || (`SOC_LINUX_BOOT_ENABLE != 0)) ?
+                                 32'hBFC0_0480 : 32'h0000_0480;
+    wire [31:0] ejtag_redirect_pc = ejtag_deret_valid ? ejtag_depc_out : ejtag_vec_base;
+
     wire sync_exception_flush = effective_except_req |
-                                (wb_is_eret && wb_commit_valid);
+                                (wb_is_eret && wb_commit_valid) |
+                                ejtag_redirect;
     assign exception_flush = sync_exception_flush |
                             interrupt_accept;
     wire [31:0] ebase_out;
@@ -482,6 +496,7 @@ module mips_cpu #(
     // A synchronous WB exception always takes precedence over an interrupt;
     // only an accepted interrupt may use the Cause.IV vector table.
     wire take_interrupt = interrupt_accept &&
+                          !ejtag_debug_mode &&
                           !(wb_except_req && wb_arch_valid && !cp0_exl) &&
                           !(wb_is_eret && wb_arch_valid);
     wire wb_cache_error_exception = wb_except_req && wb_arch_valid &&
@@ -492,7 +507,8 @@ module mips_cpu #(
     // contract. TLB refill is distinct from Invalid even though both report
     // TLBL/TLBS; its sideband survives the pipeline to select the refill slot.
     wire [31:0] veic_offset = 32'h0000_0200 + ({24'd0, external_vec_id} << 5);
-    wire [31:0] sync_exception_vector = (wb_is_eret && wb_commit_valid) ? epc_out :
+    wire [31:0] sync_exception_vector = ejtag_redirect ? ejtag_redirect_pc :
+                                  (wb_is_eret && wb_commit_valid) ? epc_out :
                                   ((`SOC_PRODUCT_BOOT_ENABLE != 0) ||
                                    (`SOC_LINUX_BOOT_ENABLE != 0)) ?
                                   (cp0_bev ? (wb_cache_error_exception ? 32'hBFC0_0100 :
@@ -502,7 +518,8 @@ module mips_cpu #(
                                               (ebase_out + 32'h0000_0180))) :
                                   (`SOC_MMU_BOOTSTRAP_ENABLE != 0) ? 32'h8000_0180 :
                                   32'h0000_0180;
-    wire [31:0] exception_vector = (wb_is_eret && wb_commit_valid) ? epc_out :
+    wire [31:0] exception_vector = ejtag_redirect ? ejtag_redirect_pc :
+                                  (wb_is_eret && wb_commit_valid) ? epc_out :
                                   ((`SOC_PRODUCT_BOOT_ENABLE != 0) ||
                                    (`SOC_LINUX_BOOT_ENABLE != 0)) ?
                                   (cp0_bev ? (wb_cache_error_exception ? 32'hBFC0_0100 :
@@ -3051,15 +3068,74 @@ module mips_cpu #(
     // it, which aliases adjacent LB/LBU/LH/LHU results.
     wire [31:0] wb_rdata_selected = wb_rdata_fmt;
 
+    wire [31:0] wb_cp0_rdata_mux = ejtag_cp0_reg_hit ? ejtag_cp0_rdata : cp0_rdata;
+
     mips_wb_stage u_mips_wb_stage (
         .mem_rdata_fmt (wb_rdata_selected),
         .ex_out      (wb_ex_out),
         .pc_plus_8   (wb_pc_plus_8),
         .mem_to_reg  (wb_mem_to_reg),
-        .cp0_data    (cp0_rdata),
+        .cp0_data    (wb_cp0_rdata_mux),
         
         .wb_wdata    (wb_wdata)
     );
+
+`ifdef SOC_EJTAG_ENABLE
+    wire [31:0] ejtag_target_pc_unused;
+    wire [31:0] ejtag_debug_reg_unused;
+    wire [31:0] ejtag_desave_unused;
+    mips_ejtag_unit u_mips_ejtag (
+        .clk             (clk),
+        .rst_n           (rst_n),
+        .inst_valid      (wb_commit_valid && !(wb_except_req && wb_arch_valid)),
+        .inst_word       (wb_inst),
+        .inst_pc         (wb_pc_plus_8 - 32'd8),
+        .inst_in_bd      (wb_bd),
+        .mem_valid       (1'b0),
+        .mem_is_write    (1'b0),
+        .mem_addr        (32'd0),
+        .norm_exc_valid  (wb_except_req && wb_arch_valid),
+        .norm_exc_code   (wb_except_code),
+        .ejtag_dint      (1'b0),
+        .ejtag_prob_trap (1'b0),
+        .ibp0_en         (1'b0),
+        .ibp0_addr       (32'd0),
+        .ibp0_mask       (32'd0),
+        .ibp1_en         (1'b0),
+        .ibp1_addr       (32'd0),
+        .ibp1_mask       (32'd0),
+        .dbp0_ld_en      (1'b0),
+        .dbp0_st_en      (1'b0),
+        .dbp0_addr       (32'd0),
+        .dbp0_mask       (32'd0),
+        .dbp1_ld_en      (1'b0),
+        .dbp1_st_en      (1'b0),
+        .dbp1_addr       (32'd0),
+        .dbp1_mask       (32'd0),
+        .cp0_we          (wb_cp0_we && wb_commit_valid && !(wb_except_req && wb_arch_valid)),
+        .cp0_addr        (wb_cp0_we ? wb_rd_addr : wb_cp0_raddr),
+        .cp0_sel         (wb_cp0_sel),
+        .cp0_wdata       (wb_ex_out),
+        .cp0_rdata       (ejtag_cp0_rdata),
+        .cp0_reg_hit     (ejtag_cp0_reg_hit),
+        .debug_mode      (ejtag_debug_mode),
+        .debug_exc_req   (ejtag_debug_exc_req),
+        .deret_valid     (ejtag_deret_valid),
+        .deret_illegal   (ejtag_deret_illegal),
+        .debug_target_pc (ejtag_target_pc_unused),
+        .debug_reg_out   (ejtag_debug_reg_unused),
+        .depc_out        (ejtag_depc_out),
+        .desave_out      (ejtag_desave_unused)
+    );
+`else
+    assign ejtag_debug_mode    = 1'b0;
+    assign ejtag_debug_exc_req = 1'b0;
+    assign ejtag_deret_valid   = 1'b0;
+    assign ejtag_deret_illegal = 1'b0;
+    assign ejtag_cp0_reg_hit   = 1'b0;
+    assign ejtag_cp0_rdata     = 32'd0;
+    assign ejtag_depc_out      = 32'd0;
+`endif
     
     // =========================================================================
     // Coprocessor 0

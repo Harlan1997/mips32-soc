@@ -884,6 +884,11 @@ module mips_control (
                             reg_dst   = 2'b01;
                         end
                     end
+`ifdef SOC_EJTAG_ENABLE
+                    6'b111111: begin  // SDBBP (EJTAG Software Debug Breakpoint)
+                        // Handled at WB by mips_ejtag_unit
+                    end
+`endif
                     default: illegal_inst = 1'b1;
                 endcase
             end
@@ -1018,6 +1023,13 @@ module mips_control (
                                 else
                                     illegal_inst = 1'b1;
                             end
+`ifdef SOC_EJTAG_ENABLE
+                            6'b011111: begin                // DERET (EJTAG Debug Return)
+                                if (inst[24:6] != 19'd0)
+                                    illegal_inst = 1'b1;
+                                // Valid DERET vs RI (!DM) resolved at WB by mips_ejtag_unit
+                            end
+`endif
                             6'b000001: begin                 // TLBR
                                 if (inst[24:6] == 19'd0) tlb_op = 3'b001;
                                 else illegal_inst = 1'b1;
