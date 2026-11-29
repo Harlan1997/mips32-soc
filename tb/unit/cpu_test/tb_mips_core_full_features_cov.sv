@@ -66,7 +66,7 @@ module tb_mips_core_full_features_cov;
 
     soc_debug_subsystem u_dbg (
         .clk(clk), .rst_n(rst_n),
-        .tck(dbg_tck), .tms(dbg_tms), .tdi(dbg_tdi), .tdo(dbg_tdo),
+        .tck(dbg_tck), .trst_n(rst_n), .tms(dbg_tms), .tdi(dbg_tdi), .tdo(dbg_tdo),
         .m_awid(dbg_awid), .m_awaddr(dbg_awaddr), .m_awlen(dbg_awlen), .m_awsize(dbg_awsize),
         .m_awburst(dbg_awburst), .m_awlock(dbg_awlock), .m_awcache(dbg_awcache), .m_awprot(dbg_awprot),
         .m_awvalid(dbg_awvalid), .m_awready(dbg_awready),

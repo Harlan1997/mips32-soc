@@ -62,7 +62,7 @@ Phase B **CPU 内核商用化** 主体交付完成（core-done 或 partial），
 
 ### A.3 Lint 基线
 - [x] Verilator RTL Lint 门禁通过（`make verilator-lint-gate`，3/3 配置 0 error / 0 latch / 0 multidrive）
-- [x] SpyGlass `lint/lint_rtl` 已接入（`make spyglass-lint-gate`，0 Fatal，已清零 `W442a`/`W442f`/`W122`/`UndrivenInTerm-ML`/外设 `InferLatch`；`CombLoop` 204 条待后续分支评估）
+- [x] SpyGlass `lint/lint_rtl` 与 `cdc/cdc_verify_struct` 已通过（`make spyglass-lint-gate` 0 Fatal / 0 `InferLatch`；`make spyglass-cdc-gate` 0 CDC ERROR；`CombLoop` 204 条待后续分支评估）
 - [x] VC Formal FPV 已接入（`make vc-formal-gate`，12/12 模块 `falsified=0`，133 proven / 42 covered）
 
 ### A.4 文档基线
@@ -80,7 +80,7 @@ Phase B **CPU 内核商用化** 主体交付完成（core-done 或 partial），
 |---|---|---|---|---|
 | A.1 覆盖率 | ✅ 已闭合 |  | 2026-11-28 | 41/41 功能组 100%，77 RTL 模块 Tier-A 审计达标（已于最新 RTL 复跑） |
 | A.2 清理 | ✅ 完成 |  | 2026-11-27 | 无产物/死脚本污染 |
-| A.3 Lint/Formal | ✅ 阶段闭合 |  | 2026-11-28 | Verilator 3/3 + SpyGlass Lint + VC Formal 通过（CDC 缺 `cdc_adv_checker` license） |
+| A.3 Lint/CDC/Formal | ✅ 阶段闭合 |  | 2026-11-29 | Verilator 3/3 + SpyGlass Lint (0 InferLatch) + SpyGlass CDC (0 ERROR) + VC Formal (12/12) 全部通过 |
 | A.4 文档 | ✅ 全部 |  | 2026-11-28 | 已完成 P2-#16 收口与 `RELEASE_BASELINE.md` |
 
 ---

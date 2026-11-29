@@ -117,6 +117,10 @@ module mips_page_table_walker #(
             va_q <= 0; ptbr_q <= 0; access_q <= 0; user_q <= 0;
         end else begin
             resp_valid <= 1'b0;
+            if (!ENABLE_AD_UPDATE) begin
+                pte_update_addr <= 32'd0;
+                pte_update_data <= 32'd0;
+            end
             case (state)
                 ST_IDLE: if (req_valid) begin
                     fault_valid <= 1'b0;

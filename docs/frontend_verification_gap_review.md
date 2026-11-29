@@ -57,17 +57,18 @@
 | 项 | 现状 | 证据 |
 |---|---|---|
 | Lint | `rtl-lint-hygiene-gate`、`verilator-lint-gate`（3/3，0 error/latch/multidrive）、`spyglass-lint-gate` 已落地 | [Makefile](../Makefile) |
-| CDC/RDC | `spyglass-cdc-gate` 已接入，但本地 License 缺少 `cdc_adv_checker` feature，CDC 规则未实际运行；waiver 清单为空 | [cdc_waivers.md](cdc_waivers.md) |
+| CDC/RDC | `make spyglass-cdc-gate`（`cdc/cdc_verify_struct`）已跑通并达到 **0 CDC ERROR**（`Ac_unsync01/02=0`、`Clock_converge01=0`、`Reset_sync02=0`、`Ac_conv01~04=0`、`Ar_unsync01=0`）；仅剩 2 条 WARNING（`Reset_sync04=1`、`Setup_blackbox01=1`） | `build/spyglass/cdc/cdc_summary.rpt` |
 | Formal | `make vc-formal-gate`（VC Formal FPV，`falsified=0`）已落地；受 3 GiB 内存与 `45S` 时间窗限制，部分属性仍为 `undetermined`（如 `axi_crossbar` 37 条） | [RELEASE_BASELINE.md](RELEASE_BASELINE.md) |
 
 #### 1.1 本轮已修复的 CDC/复位问题（RTL 侧）
 
-- **JTAG `tck` ↔ `clk`**：[jtag_debug_top.v](../rtl/perips/jtag_debug_top.v) 已由演示级采样改为基于 `sync_2ff` 的请求/应答 toggle 握手；请求载荷在 `tck` 域保持，经同步后的 toggle 边沿触发 `clk` 域锁存。
-- **SoC 主复位**：[mips_soc_impl.v](../rtl/mips_soc_impl.v) 已例化 3 级 `reset_sync`（异步断言/同步释放）生成 `soc_rst_n`。
+- **JTAG `tck` ↔ `clk`**：[jtag_debug_top.v](../rtl/perips/jtag_debug_top.v) 改用 `sync_2ff` 双向 toggle 握手 + 纯 `cmd_req_pulse` 使能门控的 DMUX 锁存级（消除 3 条 `Ac_unsync02`）。
+- **SoC 与 JTAG 独立复位同步**：[mips_soc_impl.v](../rtl/mips_soc_impl.v) 例化 3 级 `clk` 域 `reset_sync` 生成 `soc_rst_n`；[soc_debug_subsystem.v](../rtl/soc_debug_subsystem.v) 从顶层原始 `rst_n` 例化 2 级 `tck` 域 `reset_sync` 生成 `tck_rst_n`（消除 `Reset_sync02`）。
+- **复位锁存器与衍生时钟误报清零**：[mips_cp0.v](../rtl/cpu/mips_cp0.v) 与 [mips_page_table_walker.v](../rtl/cpu/mips_page_table_walker.v) 的 5 处复位锁存器已全部清零，同步消除了 `Clock_converge01`（1 条）与 `Clock_info05c`（23 条）。
 
 #### 1.2 本轮复核发现的遗留风险
 
-1. **CDC 工具侧无任何签核**：以上修复只经过 `soc-smoke`、`dut-block-unit-gate`、`coverage-strict-clean-gate` 的功能回归，**没有经过 CDC 工具，也没有专门的跨时钟比例测试**。
+1. **CDC 进阶与跨时钟扫频**：`cdc/cdc_verify_struct` 已实现 0 ERROR，但尚缺 `tck`/`clk` 跨时钟频率比例扫频仿真与 RDC 进阶签核。
 2. **JTAG 握手无 overrun 保护**：请求侧没有 busy/ack 反压。若两次 `UPDATE_DR` 的间隔短于约 3 个 `clk` 周期（即 `tck` 过快），第二次 toggle 会被吞掉。需要在文档中明确 `f_tck` 与 `f_clk` 的比例约束，并补扫频测试。
 3. **复位域仍不统一**：`u_peripheral_subsystem` 的 `.rst_n` 仍直接接原始 `rst_n`，其余子系统接 `soc_rst_n`；`wdt_reset` 仍经组合逻辑（`rst_n & ~wdt_reset`）进入 `reset_sync` 的异步端。需评估 WDT 复位对外设子系统的覆盖是否符合预期，并补复位释放时序测试。
 4. **`rtl/clock/` 库大部分未使用**：10 个模块中，当前只有 `sync_2ff`（`jtag_debug_top`）与 `reset_sync`（`mips_soc_impl`）被 SoC 例化；`async_fifo`、`gray_counter`、`handshake_sync`、`pulse_sync`、`mux_sync`、`reset_agg`、`clkgate_icg`、`pll_wrapper` 均无外部实例。它们虽有 Formal 或单元验证，但没有集成验证。
@@ -78,7 +79,7 @@
 - **`mips_fpu` 不可综合**：SpyGlass 报 `ELAB_6312`（`mips_fpu.v:334` 的 `$shortrealtobits`），Verilator 同时有 18 条 `SHORTREAL` 警告。FPU 以 `real/shortreal` 行为级算术实现，**当前 FPU 的覆盖率与 QEMU 差分结论都建立在一个仿真专用模型上**。默认配置 `SOC_FPU_ENABLE=0` 不受影响，但只要 FPU 进入产品范围，就需要可综合的 FPU 实现及等价性验证。
 - **`axi_ddr4_controller` 内嵌行为存储**：SpyGlass 报 `SYNTH_5281`（声明宽度过大），说明控制器内部带有按字展开的 `ram`/`ecc_ram` 后备存储，与 §5 一致。
 - **`mips_cpu` 默认配置下存在未驱动信号**：`rob_busy`、`rob_retire_tag` 报 `UndrivenInTerm-ML` 与 `W123`。它们只在 ROB FIFO 路径下被驱动，默认配置下却被 nonblocking load 记分板逻辑读取。需确认默认配置下该逻辑是否被配置宏完全旁路，否则应显式 tie-off。
-- **仍存 5 条 `InferLatch`**：`mips_cp0.v`（`cp0_status`/`cp0_cause` 保留位、`cp0_srs_map`）与 `mips_page_table_walker.v`（`pte_update_addr`/`pte_update_data`）。多数是同步 `always` 内未赋值分支，需逐条判断是真锁存还是工具误报。
+- **`InferLatch` 已清零（0 条）**：`mips_cp0.v`（`cp0_status`/`cp0_cause` 保留位、`cp0_srs_map`）与 `mips_page_table_walker.v`（`pte_update_addr`/`pte_update_data`）的 5 处复位锁存器已全部改为同步绑零。
 - **204 条 `CombLoop`**：来自 `mips_cpu` 与 `mips_mmu` 展开后的组合反馈环（例如 `exception_flush → mmu_i_ok`、`fw_wb_we_selected → stall_req_id_raw`）。与 Verilator 的 `UNOPTFLAT` 对应，涉及流水线架构，未做修改。
 
 #### 1.4 产品 RTL 卫生遗留

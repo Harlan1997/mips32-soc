@@ -23,9 +23,10 @@
 | **多配置编译** | `make rtl-frontend-compile` | `PASS (8/8)` | `build/unit_tb/rtl_frontend_compile/` |
 | **RTL 卫生门禁** | `make rtl-lint-hygiene-gate` | `PASS`（0 未隔离调试/终止任务、注错宏默认 `0`、`-DSYNTHESIS` 0 调试残留、`TFIPC warnings=0`） | [run_rtl_synth_hygiene_audit.sh](../tb/unit/run_rtl_synth_hygiene_audit.sh) |
 | **开源 Lint** | `make verilator-lint-gate` | `PASS (3/3 configs)`（0 error / 0 latch / 0 multidrive） | [run_verilator_lint_gate.sh](../tb/unit/run_verilator_lint_gate.sh) |
-| **商用 Lint** | `make spyglass-lint-gate` | `PASS`（`lint/lint_rtl` 0 Fatal；已清零 `W442a`/`W442f`/`W122`/`UndrivenInTerm-ML`/外设 `InferLatch`） | `build/spyglass/lint/lint_summary.rpt` |
+| **商用 Lint** | `make spyglass-lint-gate` | `PASS`（`lint/lint_rtl` 0 Fatal；已清零 `InferLatch`、`W442a`/`W442f`/`W122`/`UndrivenInTerm-ML`） | `build/spyglass/lint/lint_summary.rpt` |
+| **商用 CDC** | `make spyglass-cdc-gate` | `PASS (0 CDC ERROR)`（`cdc/cdc_verify_struct` 全部 533 规则通过；`Ac_unsync01/02=0`、`Clock_converge01=0`、`Reset_sync02=0`、`Ac_conv01~04=0`、`Ar_unsync01=0`） | `build/spyglass/cdc/cdc_summary.rpt` |
 | **商用 Formal** | `make vc-formal-gate` | `PASS (12/12 modules, proven=133, covered=42, falsified=0)`（VC Formal FPV，单 worker 低内存策略 `45S`） | `build/vc_formal/vc_formal_report.md` |
-| **JTAG CDC & 复位同步** | `make rtl-lint-hygiene-gate` + `make soc-smoke` + `make coverage-strict-clean-gate` | `PASS`（[jtag_debug_top.v](../rtl/perips/jtag_debug_top.v) 改用 `sync_2ff` 双向 toggle 握手 CDC；[mips_soc_impl.v](../rtl/mips_soc_impl.v) 例化 3 级 `reset_sync` 并统一复位域） | [jtag_debug_top.v](../rtl/perips/jtag_debug_top.v)、[mips_soc_impl.v](../rtl/mips_soc_impl.v) |
+| **JTAG CDC & 复位同步** | `make spyglass-cdc-gate` + `make rtl-lint-hygiene-gate` + `make coverage-strict-clean-gate` | `PASS`（[jtag_debug_top.v](../rtl/perips/jtag_debug_top.v) 改用纯 `cmd_req_pulse` DMUX + `sync_2ff` 双向 toggle 握手；[soc_debug_subsystem.v](../rtl/soc_debug_subsystem.v) 与 [mips_soc_impl.v](../rtl/mips_soc_impl.v) 分别例化 `tck`/`clk` 域 `reset_sync`） | [jtag_debug_top.v](../rtl/perips/jtag_debug_top.v)、[soc_debug_subsystem.v](../rtl/soc_debug_subsystem.v)、[mips_soc_impl.v](../rtl/mips_soc_impl.v) |
 | **AXI4 协议检查** | `make coverage-strict-clean-gate` | `PASS`（[axi_protocol_checker.sv](../tb/uvm_tb/checkers/axi_protocol_checker.sv) 已扩展保留 burst、位宽、WRAP 对齐/长度、INCR 跨 4KB 边界检查） | [axi_protocol_checker.sv](../tb/uvm_tb/checkers/axi_protocol_checker.sv) |
 | **性能基准** | `make perf-benchmark-baseline-gate` | `PASS`（Dhrystone 2.1 100 runs = `96,046` cycles；CoreMark `ITERATIONS=1` = `572,591` ticks，`seedcrc=0xe9f5`） | `build/perf/{dhrystone,coremark}_gate/completion_report.md` |
 | **块级就绪** | `make dut-block-unit-gate` | `PASS (10/10)` | [run_dut_block_unit_gate.sh](../tb/unit/run_dut_block_unit_gate.sh) |
@@ -47,8 +48,8 @@
 
 ## 4. 已知未决风险与后续分支规划
 
-1. **P0-#1 CDC/RDC 工具签核与深层 Formal**：
-   - `make spyglass-cdc-gate` 因本地 License 缺少 `cdc_adv_checker` feature 暂未完成；[cdc_waivers.md](cdc_waivers.md) 为空（RTL 侧 JTAG CDC 与 `reset_sync` 复位同步已完成修复）。
+1. **P0-#1 深层 CDC/RDC 与 Formal**：
+   - `make spyglass-cdc-gate`（`cdc/cdc_verify_struct`）已跑通并清零全部 CDC ERROR（剩余 2 条 WARNING：`Reset_sync04=1`、`Setup_blackbox01=1`）；JTAG 跨时钟比例扫频与 RDC 进阶签核待后续分支补齐。
    - VC Formal 在 `45S` 上限下仍有部分 `undetermined`（含 `axi_crossbar` 37 条），以及 SpyGlass `CombLoop`（204 条）待后续分支深挖。
 2. **P0-#3 配置冻结**：宏分类矩阵已梳理至 [product_config_matrix.md](product_config_matrix.md)，尚待拍板冻结唯一量产配置并跑完整矩阵覆盖回归。
 3. **P0-#4 `initial` 与 `-xprop`**：`l2_cache_caching`/`l2_cache_nb`/`axi_ddr4_controller`/`axi_boot_rom` 仍依赖 `initial`，需改硬件初始化 FSM 并跑 VCS `-xprop`。

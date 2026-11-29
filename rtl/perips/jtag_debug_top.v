@@ -235,9 +235,7 @@ module jtag_debug_top (
             cmd_req_clk_d <= cmd_req_clk_sync;
     end
 
-    wire cmd_req_pulse   = (cmd_req_clk_sync ^ cmd_req_clk_d);
-    wire start_axi_write = cmd_req_pulse &&  cmd_is_write;
-    wire start_axi_read  = cmd_req_pulse && !cmd_is_write;
+    wire cmd_req_pulse = (cmd_req_clk_sync ^ cmd_req_clk_d);
 
     // =========================================================================
     // AXI4 Master State Machine (System Clock Domain)
@@ -249,23 +247,35 @@ module jtag_debug_top (
     localparam ST_AR   = 3'd4;
     localparam ST_R    = 3'd5;
     
-    reg [2:0] axi_state, next_axi_state;
+    reg [2:0]  axi_state, next_axi_state;
     reg [31:0] captured_rdata;
     reg        rdata_ack_tog;
+    reg        cmd_req_pulse_d;
+    reg        cmd_is_write_q;
     reg [31:0] axi_addr_q;
     reg [31:0] axi_wdata_q;
 
-    // Capture request payload when the clk-domain FSM accepts the synced toggle.
+    // Pure enable-based DMUX synchronizer (TCK -> System Clock):
+    // Capture request payload strictly on the synchronized toggle edge so the
+    // qualifier is never merged with clk-domain FSM state.
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
-            axi_addr_q  <= 32'd0;
-            axi_wdata_q <= 32'd0;
-        end else if (axi_state == ST_IDLE &&
-                     (start_axi_write || start_axi_read)) begin
-            axi_addr_q  <= axi_addr;
-            axi_wdata_q <= axi_wdata;
+            cmd_req_pulse_d <= 1'b0;
+            cmd_is_write_q  <= 1'b0;
+            axi_addr_q      <= 32'd0;
+            axi_wdata_q     <= 32'd0;
+        end else begin
+            cmd_req_pulse_d <= cmd_req_pulse;
+            if (cmd_req_pulse) begin
+                cmd_is_write_q <= cmd_is_write;
+                axi_addr_q     <= axi_addr;
+                axi_wdata_q    <= axi_wdata;
+            end
         end
     end
+
+    wire start_axi_write = cmd_req_pulse_d &&  cmd_is_write_q;
+    wire start_axi_read  = cmd_req_pulse_d && !cmd_is_write_q;
     
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin

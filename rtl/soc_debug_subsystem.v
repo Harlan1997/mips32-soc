@@ -8,6 +8,7 @@ module soc_debug_subsystem (
     input  wire        rst_n,
 
     input  wire        tck,
+    input  wire        trst_n,
     input  wire        tms,
     input  wire        tdi,
     output wire        tdo,
@@ -50,11 +51,20 @@ module soc_debug_subsystem (
     output wire        m_rready
 );
 
+    wire tck_rst_n;
+    reset_sync #(
+        .STAGES (2)
+    ) u_jtag_tck_reset_sync (
+        .clk       (tck),
+        .rst_pre_n (trst_n),
+        .rst_n     (tck_rst_n)
+    );
+
     jtag_debug_top u_jtag_debug_top (
         .clk          (clk),
         .rst_n        (rst_n),
         .tck          (tck),
-        .trst_n       (rst_n),
+        .trst_n       (tck_rst_n),
         .tms          (tms),
         .tdi          (tdi),
         .tdo          (tdo),

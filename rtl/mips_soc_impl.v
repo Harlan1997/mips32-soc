@@ -1480,6 +1480,7 @@ module mips_soc_impl #(
         .clk          (clk),
         .rst_n        (soc_rst_n),
         .tck          (tck),
+        .trst_n       (rst_n),
         .tms          (tms),
         .tdi          (tdi),
         .tdo          (tdo),

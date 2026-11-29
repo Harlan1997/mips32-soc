@@ -599,8 +599,18 @@ module mips_cp0 #(
         end else begin
             // -----------------------------------------------------------------
             // Cause.IP[7:2] update every cycle: mirror hw_int OR timer routing.
+            // Tie reserved zero bits synchronously to prevent reset-only latch
+            // inference in synthesis/CDC tools.
             // -----------------------------------------------------------------
             cp0_cause[15:10] <= combined_ip_hw;
+            cp0_cause[26:24] <= 3'd0;
+            cp0_cause[22:16] <= 7'd0;
+            cp0_cause[7]     <= 1'b0;
+            cp0_cause[1:0]   <= 2'd0;
+            cp0_status[31:30] <= 2'd0;
+            cp0_status[24:23] <= 2'd0;
+            cp0_status[20:16] <= 5'd0;
+            cp0_status[7:5]   <= 3'd0;
 
             // -----------------------------------------------------------------
             // TI (Cause[30]) latch: software writing Compare clears; matching
@@ -846,6 +856,8 @@ module mips_cp0 #(
                     {5'd12, 3'd3}: begin
                         if (`SOC_SRS_ENABLE != 0)
                             cp0_srs_map <= wdata;
+                        else
+                            cp0_srs_map <= 32'd0;
                     end
                     {5'd11, 3'd0}: begin
                         // Compare: sets timer match value; TI clear handled

@@ -233,7 +233,7 @@ module tb_ddr_periph_d4_cov;
     reg         db_awr = 0, db_wr = 0, db_bv = 0, db_arr = 0, db_rv = 0, db_rl = 1;
     reg  [1:0]  db_brsp = 0, db_rrsp = 0; reg [31:0] db_rd = 0;
     soc_debug_subsystem u_dbg (
-        .clk(clk), .rst_n(ddr_rst_n), .tck(db_tck), .tms(db_tms), .tdi(db_tdi), .tdo(db_tdo),
+        .clk(clk), .rst_n(ddr_rst_n), .tck(db_tck), .trst_n(ddr_rst_n), .tms(db_tms), .tdi(db_tdi), .tdo(db_tdo),
         .m_awid(db_awid), .m_awaddr(db_awaddr), .m_awlen(db_awlen), .m_awsize(db_awsize),
         .m_awburst(db_awburst), .m_awlock(db_awlock), .m_awcache(db_awcache), .m_awprot(db_awprot),
         .m_awvalid(db_awv), .m_awready(db_awr),
