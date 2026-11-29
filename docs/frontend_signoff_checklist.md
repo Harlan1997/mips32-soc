@@ -307,8 +307,8 @@ MULT/MULTU/DIV/DIVU、HI/LO 移动、MADD/MADDU/MSUB/MSUBU、MUL、除零、符�
 - [ ] SVA 断言覆盖率纳入 gate 门槛
 
 ### F.2 Formal Verification
-- [~] Fabric arbitration liveness + deadlock freedom proven —— `axi_crossbar` 与 `axi_id_tracker` 已接入 `make vc-formal-gate`（`falsified=0`，`axi_crossbar` 部分属性受时间窗限制仍 `undetermined`）；长周期 liveness 仍待后续扩展
-- [~] Cache 控制 FSM proven or bounded ≥ 32 cycles —— `icache`、`dcache`、`l2_cache_nb`（缩减参数）已接入 `make vc-formal-gate`（`falsified=0`，部分属性受时间窗限制仍 `undetermined`）；全尺寸与完整证明待后续扩展
+- [~] Fabric arbitration liveness + deadlock freedom proven —— `axi_crossbar`（`N_M=4, N_OT=2, DW=8` + 无符号 `OT_CNT_W` 计数器，47/48 `proven`、0 `falsified`）与 `axi_id_tracker`（4/4 `proven`、0 `falsified`）已通过 `make vc-formal-gate`；长周期 liveness 仍待后续扩展
+- [~] Cache 控制 FSM proven or bounded ≥ 32 cycles —— `icache`（3/3 `proven`）、`dcache`（8/9 `proven`）、`l2_cache_nb`（4/6 `proven`，其余 bounded ≥ 41 cycles）均 `falsified=0`；全尺寸与剩余 3 条属性待后续扩展
 - [x] TLB FSM proven —— `mips_tlb` 64-entry probe/lookup/multi-hit 一致性已通过 `make vc-formal-gate`（`falsified=0`）
 - [x] 中断优先级 / VIC 编码器 proven —— `apb_vic` 32 源最高优先级、同优先级最小 ID tie-break 与 `RUNNING_PRIO` 抢占已通过 `make vc-formal-gate`（73 proven / 4 covered / 0 falsified）
 - [x] 每个 formal proof 报告状态记录（proven / bounded / cex）—— 由 `make vc-formal-gate` 统一生成 `build/vc_formal/vc_formal_report.md`（覆盖 12 模块，记录 `proven / covered / undetermined / falsified` 状态）
@@ -335,8 +335,8 @@ MULT/MULTU/DIV/DIVU、HI/LO 移动、MADD/MADDU/MSUB/MSUBU、MUL、除零、符�
 ### F.7 性能基准
 - [ ] CoreMark 达标（AP-lite 目标：≥ 1.6 CoreMark/MHz）
 - [ ] Dhrystone 达标（≥ 1.5 DMIPS/MHz）
-- [ ] STREAM 带宽建档
-- [ ] memcpy 带宽建档
+- [x] STREAM 带宽建档 —— `make perf-stream-memcpy-gate`（Copy `85.0` / Scale `70.4` / Add `89.6` / Triad `68.9 MB/s` @100MHz，含 I$/D$/BPU 计数器）
+- [x] memcpy 带宽建档 —— `make perf-stream-memcpy-gate`（`memcpy_word` `86.2 MB/s` @100MHz，`0.862 B/cycle`）
 
 ### F.8 Fault Injection
 - [ ] AXI SLVERR / DECERR 传播恢复

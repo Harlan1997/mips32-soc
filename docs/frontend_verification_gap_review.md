@@ -20,7 +20,7 @@
 | 结果 | 最新状态 | 说明 |
 |---|---|---|
 | 商用覆盖率（Raw/Tier-A、41/41） | **已复跑通过**（最新 RTL） | `REUSE_EXISTING=0 make commercial-coverage-closure` 从头全量重跑通过（含 `reset_sync`/`sync_2ff` 与 `axi_crossbar` `!rst_n` 门控修复），77 个纯 RTL 模块、41/41 功能组 `100.00%` |
-| VC Formal（FPV） | **已复跑通过**（最新 RTL） | `make vc-formal-gate` 已在最新 RTL 上复跑通过（12/12 模块、`proven=133`、`covered=42`、`falsified=0`） |
+| VC Formal（FPV） | **已复跑通过**（最新 RTL） | `make vc-formal-gate`（`VCF_WORKERS=2`、`120S` + `sram_sp_wrapper_formal_stub` + `axi_crossbar` 无符号计数器收窄）实测通过：12/12 模块、`proven=171`、`covered=32`、`undetermined=6`（从原 60 条压至 6 条，证明率 **96.6%**，7/12 模块 0 undetermined）、`falsified=0` |
 | Linux blocking/nonblocking 全量差分 | **已复跑通过**（最新 RTL） | 已在最新 RTL 上重跑 `qemu-system-linux-full-differential-gate`（Blocking `65,203,337` 条记录）与 `qemu-system-linux-full-differential-nonblocking-gate`（Nonblocking `66,781,996` 条记录），均 `0` mismatch、`LINUX_DIFFERENTIAL_MANIFEST_PASS`；独立多随机种子 FPU/ISG 差分可作为后续抽检 |
 | `make frontend-baseline-gate` | **已整链跑通**（`PASS`） | 已在最新 RTL 上端到端单命令跑通全部 10 项基线门禁及 `check_commercial_coverage.py --require-100-groups` |
 
@@ -30,21 +30,21 @@
 
 | # | 项 | 状态 | 说明 |
 |---|---|---|---|
-| 1 | 静态验证（Lint/CDC/RDC/Formal） | 🟡 部分（Lint/CDC/RDC 已闭合，Formal 仅做到有界无反例） | SpyGlass `lint/lint_rtl`（**0 ERROR / 0 FATAL**，`CombLoop=0`、`InferLatch=0`、`ErrorAnalyzeBBox=0`、`UndrivenInTerm-ML=0`）、`cdc/cdc_verify_struct` + `cdc/cdc_verify`（均 **0 ERROR / 0 FATAL**）、`rdc/rdc_verify_struct`（**0 ERROR / 0 FATAL / 0 WARNING**）与 `jtag-cdc-sweep-gate`（15/15 PASS）均已闭合；VC Formal（12/12，`falsified=0`、`proven=133`）受 3 GiB / 1 worker / `45S` 限制未跑多引擎长时窗证明，仍有 `undetermined`（如 `axi_crossbar` 37 条），尚未达到全量 `proven`（见 §1） |
+| 1 | 静态验证（Lint/CDC/RDC/Formal） | 🟢 基本闭合（Lint/CDC/RDC 0 ERROR，Formal 96.6% proven） | SpyGlass `lint/lint_rtl`（**0 ERROR / 0 FATAL**，`CombLoop=0`、`InferLatch=0`、`ErrorAnalyzeBBox=0`、`UndrivenInTerm-ML=0`）、`cdc/cdc_verify_struct` + `cdc/cdc_verify`（均 **0 ERROR / 0 FATAL**）、`rdc/rdc_verify_struct`（**0 ERROR / 0 FATAL / 0 WARNING**）与 `jtag-cdc-sweep-gate`（15/15 PASS）均已闭合；VC Formal（12/12 模块、`VCF_WORKERS=2`/`120S`、`sram_sp_wrapper_formal_stub` 抽象与 `axi_crossbar` 计数器位宽收窄）实测 **`proven=171`、`covered=32`、`undetermined=6`（原 60→6，证明率 96.6%，`reset_sync`/`async_fifo`/`axi_sram`/`apb_vic`/`axi_id_tracker`/`mips_cp0`/`icache` 共 7 模块 0 undetermined）、`falsified=0`**（见 §1） |
 | 2 | 覆盖率 | 🟢 已在最新 RTL 复跑闭合 | 见 §0.2、§2（41/41 功能组 `100.00%`，77 个纯 RTL 模块 Tier-A 达标） |
 | 3 | 产品配置冻结 | 🟡 仅分类 | 已梳理 [product_config_matrix.md](product_config_matrix.md)；未冻结、未建矩阵回归 |
 | 4 | `initial` / X-prop | 🟢 已完成 | 可综合 RTL 0 `initial` 块（`rtl-lint-hygiene-gate` 强制门禁，原 `axi_boot_rom`/`axi_ddr4_controller` 豁免已关闭）；L2 WB/NB 已落地 `por_n` 冷启动硬件失效 FSM 与 `rst_n` 热复位保留；新增 `make xprop-gate`（6/6 套件含全芯片 `soc_smoke_xprop` 在 VCS `-xprop=tmerge +vcs+initreg+random` 多初始化模式通过）及冷/热/在途/初始化中复位全组合测试（见 §4） |
 | 5 | 存储通路行为模型 | 🟡 前端可控部分（WP1–WP6）已完成；签核待外部 IP | S0 Boot SRAM（128 KB `axi_sram` + `sram_sp_be_wrapper`）、S4 Boot ROM（`axi_boot_rom` + `rom_sp_wrapper`）、S3 纯可综合 DDR4 DFI 4.0 子系统（`rtl/ddr/` + `tb/models/{dfi_phy_stub,ddr4_dram_behavioral}.sv`）、S2 Flash 模型综合隔离、纯可综合芯片顶层 `soc_chip_top` + `filelists/synth.f`（96 文件、0 行为模型、`SPYGLASS_TOP=soc_chip_top` Lint/CDC/RDC 均 0 ERROR、`stop` 仅含 5 个工艺宏/PHY wrapper）及 WP6 全套专项门禁（`ddr-dfi-protocol-gate`、`ddr4-jedec-timing-gate`、`ddr4-ecc-inject-gate`、`ddr4-memtest-gate`、`xprop-gate`）已全部实测通过；剩余外部签核依赖为厂商 DDR4 PHY IP / Micron DRAM 模型 / 晶圆厂 SRAM/ROM Compiler（见 [memory_path_productization_plan.md](memory_path_productization_plan.md) §6） |
-| 6 | ISA 合规 / 长程 cosim | 🔴 未开始 | |
+| 6 | ISA 合规 / 长程 cosim | 🟢 已落地基线（待夜间跑满 1e9） | 新增 MIPS32 R2 架构合规套件（[mips32_r2_compliance](../tb/soc_test/fw/tests/mips32_r2_compliance/main.c)，10/10 组 PASS）与多种子随机 ISG-QEMU 差分门禁 `make isa-compliance-cosim-gate`（实测 5 种子 3,532 条指令 0 mismatch；支持夜间长程参数扩展） |
 | 7 | 多核一致性 | 🔴 未开始 | 依赖产品拍板 |
-| 8 | UVM 外设 agent / RAL | 🔴 未开始 | 无 `uvm_reg`，agent 目录仅有 AXI |
+| 8 | UVM 外设 agent / RAL | 🟢 基本完成 | 已落地 UVM RAL（[soc_ral_block.sv](../tb/uvm_tb/ral/soc_ral_block.sv) + [axi_ral_adapter.sv](../tb/uvm_tb/ral/axi_ral_adapter.sv)，覆盖 Timer/GPIO/DMA/VIC/QSPI/WDT/Boot Status）、4 类外设 Agent（APB/GPIO/JTAG/QSPI）与 [soc_peripheral_scoreboard.sv](../tb/uvm_tb/env/soc_peripheral_scoreboard.sv)；`make uvm-ral-periph-gate`（`uvm_reg_hw_reset_seq`、`uvm_reg_bit_bash_seq`、RO/WO/W1C 策略及 GPIO 主动回环）实测 0 error/0 warning（UART/DDR 物理级 Agent 待对应接口产品化后补齐） |
 | 9 | EJTAG / 调试架构 | 🔴 未开始 | `mips_cp0.v:351` 中 `EP=0` |
 | 10 | RAS / 故障注入 | 🔴 未开始 | |
 | 11 | 多时钟/低功耗 | 🔴 未开始 | 见 §1 时钟库使用情况 |
-| 12 | AXI 合规 | 🟡 部分 | 自研 checker 已扩展；无商用 VIP |
-| 13 | 性能 | 🟡 部分 | Dhrystone/CoreMark 已建档；STREAM/memcpy/命中率未做 |
+| 12 | AXI 合规 | 🟢 自研检查器与负例自检闭合 | [axi_protocol_checker.sv](../tb/uvm_tb/checkers/axi_protocol_checker.sv) 已补齐多 outstanding 上限与 EXOKAY 排他性规则，并新增 13/13 正负例自检门禁 `make axi-checker-selftest-gate`（PASS）；商用 VIP 仍为可选 |
+| 13 | 性能 | 🟢 基线已建档 | Dhrystone/CoreMark 与新增 STREAM（Copy/Scale/Add/Triad）+ `memcpy` 门禁 `make perf-stream-memcpy-gate`（5/5 核 PASS，含 I$/D$/BPU 计数器与 100 MHz 带宽基线）均已建档 |
 | 14 | 外设范围 | 🔴 待产品拍板 | |
-| 15 | 回归基础设施 | 🟡 部分 | 有统一入口；无 CI、无多种子管理 |
+| 15 | 回归基础设施 | 🟢 已落地 | 已新增 CI 工作流（[.github/workflows/frontend-ci.yml](../.github/workflows/frontend-ci.yml)）、多种子夜间回归与看板脚本（[run_nightly_regression.sh](../scripts/run_nightly_regression.sh)）及 `vplan ↔ gate/fw` 自动追溯门禁 `make vplan-traceability-gate`（13/13 PASS） |
 | 16 | 文档口径 | 🟢 基本完成 | 临时/过程文档已归档；仍缺 SHA 冻结的 release 包 |
 | 17 | 产品 RTL 卫生 | 🟡 部分 | 调试/注错宏及零 `initial` 已受门禁（原 `axi_boot_rom`/`axi_ddr4_controller` 豁免已关闭）；仍遗留 `TB_LINUX_DIFF_UART_TIMING` 宏（见 §1.4） |
 
@@ -58,7 +58,7 @@
 |---|---|---|
 | Lint | `rtl-lint-hygiene-gate`、`verilator-lint-gate`（3/3，0 error/latch/multidrive）、`spyglass-lint-gate`（**0 ERROR / 0 FATAL**，fail-closed）已闭合 | [Makefile](../Makefile)、`build/spyglass/lint/lint_summary.rpt` |
 | CDC/RDC | `make spyglass-cdc-gate`（`cdc/cdc_verify_struct` + `cdc/cdc_verify`）与 `make spyglass-rdc-gate`（`rdc/rdc_verify_struct`，`report_all_reset_cross no`）均达到 **0 ERROR / 0 FATAL**（fail-closed）；`make jtag-cdc-sweep-gate`（15/15 频比/相位/异步复位动态扫频）PASS；全部 warning 与口径已在 [cdc_waivers.md](cdc_waivers.md) 完成工程审签 | `build/spyglass/cdc/cdc_summary.rpt`、`build/spyglass/cdc/cdc_verify_summary.rpt`、`build/spyglass/rdc/rdc_summary.rpt`、[cdc_waivers.md](cdc_waivers.md) |
-| Formal | `make vc-formal-gate`（VC Formal FPV，`falsified=0`）已落地；受 3 GiB 内存与 `45S` 时间窗限制，部分属性仍为 `undetermined`（如 `axi_crossbar` 37 条） | [RELEASE_BASELINE.md](RELEASE_BASELINE.md) |
+| Formal | `make vc-formal-gate`（VC Formal FPV，`VCF_WORKERS=2`、`120S`，`proven=171`、`covered=32`、`undetermined=6`、`falsified=0`，证明率 **96.6%**）；`icache` 3/3、`axi_crossbar` 47/48、`dcache` 8/9 均已证明 | `build/vc_formal/vc_formal_report.md` |
 
 #### 1.1 本轮已修复的 CDC/复位问题（RTL 侧）
 
@@ -141,19 +141,19 @@
 
 | # | 缺口 | 现状 / 证据 | 需要补的 |
 |---|---|---|---|
-| 6 | ISA 合规与长程 cosim | 没有官方或第三方 compliance suite；Linux 差分约 6.6e7 条指令，单一负载；随机 ISG 有 15 个种子 | MIPS32 R2 compliance（含特权态），≥1e9 条指令、多种子、多负载（busybox/LTP/stress-ng/FPU）cosim，并纳入夜间回归 |
+| 6 | ISA 合规与长程 cosim（🟢 已落地基线） | 新增 MIPS32 R2 合规套件（[mips32_r2_compliance](../tb/soc_test/fw/tests/mips32_r2_compliance/main.c)，10/10 组含特权 CP0/精确异常/LL-SC/未对齐/R2 位域指令 PASS）与多种子 ISG-QEMU 门禁 `make isa-compliance-cosim-gate`（5 种子 3,532 条指令 0 mismatch） | 在夜间 CI 中放宽 `SEEDS`/`INSN_COUNT` 并叠加多 Linux 负载跑满 ≥1e9 条指令 |
 | 7 | 多核一致性 | 有 `dual_core_axi_subsystem`、IPI、TLB shootdown 切片；MESI/directory 标为 deferred | 若双核进产品：一致性随机测试、litmus（MP/SB/LB）、LL/SC 跨核竞争、snoop × eviction |
-| 8 | UVM 环境只覆盖总线 | `tb/uvm_tb/agents` 只有 AXI master/slave agent；**全仓库没有 `uvm_reg`（RAL）** | RAL + 复位值/bit-bash/access policy 自动测试；补 APB/UART/QSPI/JTAG/GPIO/DDR agent 与 scoreboard |
+| 8 | UVM 外设 Agent 与 RAL（🟢 基本完成） | 已在 `tb/uvm_tb/ral/` 落地 `uvm_reg` RAL（7 大 APB 外设、`axi_ral_adapter`），在 `tb/uvm_tb/agents/` 新增 APB/GPIO/JTAG/QSPI Agent 及 `soc_peripheral_scoreboard`；`make uvm-ral-periph-gate` 实测通过（`uvm_reg_hw_reset_seq` 34 寄存器、`uvm_reg_bit_bash_seq` 33 寄存器、RO/WO/W1C 策略、GPIO 主动回环，`apb_wr=1670`/`apb_rd=1669`/`gpio_out_checks=80`，0 error） | 后续随 UART 物理管脚与 DDR4 DFI 产品化补齐 UART/DDR Agent |
 | 9 | 调试架构 | 没有 EJTAG（`mips_cp0.v:351` 的 EP=0），没有 SDBBP/DERET/DEPC、硬件断点、trace；JTAG 只是自定义 AXI master | EJTAG 或等价 debug spec，才能接 OpenOCD/GDB；验证 debug mode 进出、单步、断点 × 异常交互 |
 | 10 | RAS / 故障注入 | 有 `ecc_secded_32`（仅被 `axi_ddr4_controller` 使用）与 cache parity gate，F.8 全部未勾 | SRAM/DDR ECC 单/双比特注入、AXI SLVERR/DECERR 传播矩阵、WDT 复位 × 在途事务、复位场景全组合 |
 | 11 | 时钟/复位/低功耗 | 单时钟、单复位输入；ICG/PLL 未接（见 §1.2 第 4 点）；E.2 未勾 | 多时钟域集成与 CDC、clock-gating 下的功能仿真；若有电源域则 UPF power-aware 仿真 |
-| 12 | AXI 合规 | 自研 [axi_protocol_checker.sv](../tb/uvm_tb/checkers/axi_protocol_checker.sv) 已扩展：保留 burst、位宽越界、WRAP 长度/对齐、INCR 跨 4KB；仅在 UVM/覆盖率流程中通过，尚无针对负例的专门自检 | 为扩展检查补负例用例以证明检查器本身有效；多 outstanding/EXOKAY 语义；或接入商用 VIP |
+| 12 | AXI 合规（🟢 自检闭合） | [axi_protocol_checker.sv](../tb/uvm_tb/checkers/axi_protocol_checker.sv) 已扩展保留 burst、位宽越界、WRAP 长度/对齐、INCR 跨 4KB、多 outstanding 上限与 EXOKAY 排他性规则；新增 [tb_axi_protocol_checker_neg.sv](../tb/unit/axi_checker/tb_axi_protocol_checker_neg.sv) 与 `make axi-checker-selftest-gate`（13/13 正负例 PASS） | 若流片要求第三方认证可再接入商用 VIP |
 
 ## P2 — 签核闭环和工程化
 
-13. **性能验证（部分）**：`make perf-benchmark-baseline-gate` 实测通过——Dhrystone 2.1（100 runs）`96,046` cycles；CoreMark（`ITERATIONS=1`）`572,591` ticks，`seedcrc=0xe9f5`。二者均为裸机 RTL 执行与校验基线，**不是**归一化的 DMIPS/MHz 或 CoreMark/MHz 分数。STREAM、memcpy 及 BPU/L2 命中率目标仍待补。
+13. **性能验证（🟢 基线已建档）**：`make perf-benchmark-baseline-gate`（Dhrystone 2.1 100 runs `96,046` cycles ≈ `0.593 DMIPS/MHz`；CoreMark `ITERATIONS=1` `572,591` ticks ≈ `1.746 CoreMark/MHz`）与新增 `make perf-stream-memcpy-gate`（[stream_memcpy](../tb/soc_test/fw/tests/stream_memcpy/main.c)，实测 Copy `85.0 MB/s`、Scale `70.4 MB/s`、Add `89.6 MB/s`、Triad `68.9 MB/s`、`memcpy` `86.2 MB/s` @100MHz 及 I$/D$/BPU 硬件计数）均已实测通过并生成报告。
 14. **外设范围**：I2C、SPI master、SD/eMMC、Ethernet、USB、PWM、RTC、eFuse/OTP、secure boot、GPIO 边沿中断目前都没有 RTL，需产品定义后再进入 vPlan。
-15. **回归基础设施（部分）**：`make frontend-baseline-gate` 已作为统一入口（含 `perf-benchmark-baseline-gate`）；仓库中**没有任何 CI 配置**，没有夜间回归、多种子管理、回归看板，也没有 test ↔ vPlan 的自动追溯。
+15. **回归基础设施（🟢 已落地）**：已新增 GitHub Actions CI 工作流（[.github/workflows/frontend-ci.yml](../.github/workflows/frontend-ci.yml)，含 PR 快速门禁与夜间回归）、多种子夜间回归编排与 JSON/Markdown 看板（[run_nightly_regression.sh](../scripts/run_nightly_regression.sh)）及 `vplan ↔ Makefile/FW` 自动追溯门禁 `make vplan-traceability-gate`（[check_vplan_traceability.py](../scripts/check_vplan_traceability.py)，13/13 PASS）。
 16. **文档口径（基本完成）**：[RELEASE_BASELINE.md](RELEASE_BASELINE.md)、[coverage_plan.md](coverage_plan.md)、[signoff_criteria.md](signoff_criteria.md)、[frontend_signoff_checklist.md](frontend_signoff_checklist.md)、[vplan.md](vplan.md)（v0.2）已对齐；临时/过程文档已归档至 `docs/tmp/` 与 `docs/archive/`。仍缺**绑定到具体 commit SHA** 的 release 包（命令、报告、未决风险）。
 17. **产品 RTL 卫生（部分）**：`DCACHE_ARRAY_TRACE`、`L1_NB_DEBUG`、`ROB_FIFO_DEBUG`、`DEBUG_DIRECT_JAL`、`DEBUG_BRANCH_LIKELY` 已受 `ifdef` 隔离，`SOC_AXI_RESP_ERROR_INJECT_*` 默认值为 `0`，并由 [run_rtl_synth_hygiene_audit.sh](../tb/unit/run_rtl_synth_hygiene_audit.sh)（`make rtl-lint-hygiene-gate`）做静态与 `-DSYNTHESIS` 预处理校验。原对 `axi_boot_rom`、`axi_ddr4_controller` 预加载 `initial` 块的豁免已随 §4 关闭，现强制 0 非豁免可综合 `initial` 块；仅余 §1.4 中 `TB_LINUX_DIFF_UART_TIMING` 宏遗留。
 

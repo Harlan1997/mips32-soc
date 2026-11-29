@@ -282,9 +282,10 @@ module axi_crossbar #(
     reg  [IDW-1:0]  rd_rid [0:S_ALL-1][0:N_OT-1];
     reg  [7:0]      rd_len [0:S_ALL-1][0:N_OT-1];
     reg  [N_OT-1:0] rd_valid [0:S_ALL-1];
+    localparam integer OT_CNT_W = $clog2(N_OT + 1);
     integer         rd_head[0:S_ALL-1];
     integer         rd_tail[0:S_ALL-1];
-    integer         rd_cnt [0:S_ALL-1];
+    reg [OT_CNT_W-1:0] rd_cnt [0:S_ALL-1];
     reg  [7:0]      rd_beat[0:S_ALL-1];   // DECERR beat counter (head entry)
 
     // The external AXI ID namespace is local to each master.  Since the
@@ -632,7 +633,7 @@ module axi_crossbar #(
     integer         wr_head[0:S_ALL-1];   // B pointer
     integer         wr_wptr[0:S_ALL-1];   // W-data pointer
     integer         wr_tail[0:S_ALL-1];
-    integer         wr_cnt [0:S_ALL-1];   // AW outstanding count
+    reg [OT_CNT_W-1:0] wr_cnt [0:S_ALL-1];   // AW outstanding count
     integer         wr_wpend[0:S_ALL-1];  // AW accepted but W not yet drained
     integer         wr_seq_next [0:N_M-1];
     integer         wr_seq [0:S_ALL-1][0:N_OT-1];

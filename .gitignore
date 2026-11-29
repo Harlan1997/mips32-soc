@@ -113,3 +113,4 @@ __pycache__/
 
 # Claude Code session state (not part of the repo)
 .claude/
+vcst_rtdb/

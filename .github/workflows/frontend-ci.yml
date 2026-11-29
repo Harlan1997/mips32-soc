@@ -1,0 +1,82 @@
+name: Frontend RTL Verification CI
+
+on:
+  push:
+    branches: [master, signoff, extend]
+  pull_request:
+    branches: [master, signoff]
+  schedule:
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+    inputs:
+      uvm_seeds:
+        description: 'Space-separated UVM seeds for nightly regression'
+        required: false
+        default: '1 2 3 4 5'
+      isg_seeds:
+        description: 'Space-separated ISG QEMU cosim seeds'
+        required: false
+        default: '1 2 3 4 5 6 7 8 9 10'
+
+jobs:
+  pr-fast-gates:
+    runs-on: [self-hosted, linux, eda]
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: RTL hygiene, Verilator lint & vPlan traceability
+        run: |
+          make rtl-lint-hygiene-gate
+          make verilator-lint-gate
+          make vplan-traceability-gate
+
+      - name: AXI checker self-test & X-prop random-init gate
+        run: |
+          make axi-checker-selftest-gate
+          make xprop-gate
+
+      - name: UVM RAL + peripheral agent gate
+        run: make uvm-ral-periph-gate
+
+      - name: STREAM/memcpy & integer perf baseline
+        run: |
+          make perf-stream-memcpy-gate
+          make perf-benchmark-baseline-gate
+
+      - name: Upload PR verification reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr-verification-reports
+          path: |
+            build/vplan/traceability_report.md
+            build/perf/stream_memcpy/stream_memcpy_report.md
+            build/perf/benchmark_baseline/completion_report.md
+
+  nightly-regression:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: [self-hosted, linux, eda]
+    timeout-minutes: 240
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run multi-seed nightly regression suite
+        env:
+          UVM_SEEDS: ${{ github.event.inputs.uvm_seeds || '1 2 3 4 5' }}
+          ISG_SEEDS: ${{ github.event.inputs.isg_seeds || '1 2 3 4 5 6 7 8 9 10' }}
+          ISG_INSN_COUNT: '1000'
+        run: bash scripts/run_nightly_regression.sh
+
+      - name: Upload nightly dashboard artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-regression-dashboard
+          path: |
+            build/nightly/dashboard.md
+            build/nightly/summary.json
+            build/vc_formal/vc_formal_report.md
+            build/vplan/traceability_report.md

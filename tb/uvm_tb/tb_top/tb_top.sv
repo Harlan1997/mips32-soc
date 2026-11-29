@@ -31,6 +31,8 @@ import uvm_pkg::*;
 `include "../tests/soc_jtag_reset_recovery_test.sv"
 `include "../tests/soc_cpu_cp0_exception_test.sv"
 `include "../tests/soc_pic_mask_arbitration_test.sv"
+`include "../tests/soc_ral_hw_reset_test.sv"
+`include "../tests/soc_ral_bit_bash_test.sv"
 
 `define BIND_SOC_FABRIC_AXI_PROTOCOL_CHECKER(INST, NAME, PREFIX) \
     bind soc_fabric axi_protocol_checker #( \
@@ -945,9 +947,36 @@ module tb_top;
         .rready  (axi_vif.rready)
     );
 
+    apb_if  apb_vif(clk, rst_n);
+    gpio_if gpio_vif(clk, rst_n, gpio_pins);
+    jtag_if jtag_vif(tck, rst_n);
+    qspi_if qspi_vif(clk, rst_n);
+
+    assign apb_vif.paddr   = u_soc.u_dut.u_peripheral_subsystem.u_axi2apb.paddr;
+    assign apb_vif.psel    = u_soc.u_dut.u_peripheral_subsystem.u_axi2apb.psel;
+    assign apb_vif.penable = u_soc.u_dut.u_peripheral_subsystem.u_axi2apb.penable;
+    assign apb_vif.pwrite  = u_soc.u_dut.u_peripheral_subsystem.u_axi2apb.pwrite;
+    assign apb_vif.pwdata  = u_soc.u_dut.u_peripheral_subsystem.u_axi2apb.pwdata;
+    assign apb_vif.prdata  = u_soc.u_dut.u_peripheral_subsystem.u_axi2apb.prdata;
+    assign apb_vif.pready  = u_soc.u_dut.u_peripheral_subsystem.u_axi2apb.pready;
+    assign apb_vif.pslverr = u_soc.u_dut.u_peripheral_subsystem.u_axi2apb.pslverr;
+
+    assign jtag_vif.tms    = tms;
+    assign jtag_vif.tdi    = tdi;
+    assign jtag_vif.tdo    = tdo;
+
+    assign qspi_vif.sclk   = spi_sclk;
+    assign qspi_vif.cs_n   = spi_cs_n;
+    assign qspi_vif.mosi   = spi_mosi;
+    assign qspi_vif.miso   = spi_miso;
+
     initial begin
         uvm_config_db#(virtual axi_if)::set(null, "*env.m_axi_agent*", "vif", axi_vif);
         uvm_config_db#(virtual axi_master_if)::set(null, "*env.m_axi_master_agent*", "vif", axi_master_vif);
+        uvm_config_db#(virtual apb_if)::set(null, "*env.m_apb_agent*", "vif", apb_vif);
+        uvm_config_db#(virtual gpio_if)::set(null, "*env.m_gpio_agent*", "vif", gpio_vif);
+        uvm_config_db#(virtual jtag_if)::set(null, "*env.m_jtag_agent*", "vif", jtag_vif);
+        uvm_config_db#(virtual qspi_if)::set(null, "*env.m_qspi_agent*", "vif", qspi_vif);
         
         $display("========================================");
         $display("  Starting MIPS32 SoC UVM Environment   ");
