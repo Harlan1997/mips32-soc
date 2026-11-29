@@ -30,7 +30,7 @@
 
 | # | 项 | 状态 | 说明 |
 |---|---|---|---|
-| 1 | 静态验证（Lint/CDC/RDC/Formal） | 🟢 门禁全闭合 | SpyGlass `lint/lint_rtl`（**0 ERROR / 0 FATAL**，`CombLoop=0`、`InferLatch=0`、`ErrorAnalyzeBBox=0`、`UndrivenInTerm-ML=0`）、`cdc/cdc_verify_struct` + `cdc/cdc_verify`（均 **0 ERROR / 0 FATAL**）、`rdc/rdc_verify_struct`（**0 ERROR / 0 FATAL / 0 WARNING**）、`jtag-cdc-sweep-gate`（15/15 跨频/相位/异步复位扫频 PASS）与 VC Formal（12/12，`falsified=0`）均已闭合；工程边界已记录于 [cdc_waivers.md](cdc_waivers.md) 与 §1 |
+| 1 | 静态验证（Lint/CDC/RDC/Formal） | 🟡 部分（Lint/CDC/RDC 已闭合，Formal 仅做到有界无反例） | SpyGlass `lint/lint_rtl`（**0 ERROR / 0 FATAL**，`CombLoop=0`、`InferLatch=0`、`ErrorAnalyzeBBox=0`、`UndrivenInTerm-ML=0`）、`cdc/cdc_verify_struct` + `cdc/cdc_verify`（均 **0 ERROR / 0 FATAL**）、`rdc/rdc_verify_struct`（**0 ERROR / 0 FATAL / 0 WARNING**）与 `jtag-cdc-sweep-gate`（15/15 PASS）均已闭合；VC Formal（12/12，`falsified=0`、`proven=133`）受 3 GiB / 1 worker / `45S` 限制未跑多引擎长时窗证明，仍有 `undetermined`（如 `axi_crossbar` 37 条），尚未达到全量 `proven`（见 §1） |
 | 2 | 覆盖率 | 🟢 已在最新 RTL 复跑闭合 | 见 §0.2、§2（41/41 功能组 `100.00%`，77 个纯 RTL 模块 Tier-A 达标） |
 | 3 | 产品配置冻结 | 🟡 仅分类 | 已梳理 [product_config_matrix.md](product_config_matrix.md)；未冻结、未建矩阵回归 |
 | 4 | `initial` / X-prop | 🔴 未开始 | 见 §4 |
