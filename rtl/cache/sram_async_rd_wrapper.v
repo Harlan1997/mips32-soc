@@ -34,17 +34,8 @@ module sram_async_rd_wrapper #(
     assign rdata0 = mem[raddr0];
     assign rdata1 = mem[raddr1];
 
-`ifndef SYNTHESIS
-    generate
-        if (INIT_ZERO != 0) begin : g_init_zero
-            initial begin
-                for (i = 0; i < DEPTH; i = i + 1) begin
-                    mem[i] = {WIDTH{1'b0}};
-                end
-            end
-        end
-    endgenerate
-`endif
+    // No simulation-only initial zeroing: real SRAM macros power up unknown
+    // and valid-bit gating prevents uninitialized reads.
 
     generate
         if (RESET_ZERO != 0) begin : g_rst_zero

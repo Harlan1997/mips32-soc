@@ -342,7 +342,7 @@ MULT/MULTU/DIV/DIVU、HI/LO 移动、MADD/MADDU/MSUB/MSUBU、MUL、除零、符�
 - [ ] AXI SLVERR / DECERR 传播恢复
 - [ ] WDT reset 场景
 - [ ] ECC 错误注入（若 DDR ECC 启用）
-- [ ] 复位场景全组合
+- [x] 复位场景全组合 —— 冷复位（POR 硬件失效 FSM）、热复位脏行保持、在途 AXI 事务复位恢复、二次 POR 全失效、初始化扫描中途热复位恢复及无 `initial` 写后读均已通过 `make xprop-gate`（[tb_reset_combinations.sv](../tb/unit/reset/tb_reset_combinations.sv)，VCS `-xprop=tmerge +vcs+initreg+random` 多初始化模式）
 
 ### F.9 覆盖率最终
 - [x] 商业前端代码覆盖率 Tier-A 审计闭合（77 纯 RTL 模块：Line 100.00% / FSM 100.00% / Branch 99.97% / Toggle 98.04% / Cond 97.25%，见 [commercial_coverage_report.md](commercial_coverage_report.md)）

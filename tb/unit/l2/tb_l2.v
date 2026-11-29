@@ -23,6 +23,7 @@
 
 module tb_l2;
     reg          clk = 0;
+    reg          por_n = 0;
     reg          rst_n = 0;
     integer      errs = 0;
 
@@ -87,7 +88,7 @@ module tb_l2;
         .LINE_BYTES(32),
         .WAYS(8)
     ) dut (
-        .clk(clk), .rst_n(rst_n),
+        .clk(clk), .por_n(por_n), .rst_n(rst_n),
         .s_awid(s_awid), .s_awaddr(s_awaddr), .s_awlen(s_awlen),
         .s_awsize(s_awsize), .s_awburst(s_awburst),
         .s_awvalid(s_awvalid), .s_awready(s_awready),
@@ -342,8 +343,10 @@ module tb_l2;
     integer way_idx;
 
     initial begin
-        #12 rst_n = 1;
+        #12 por_n = 1; rst_n = 1;
         @(negedge clk);
+        // Wait for cold-boot hardware invalidation FSM (NUM_SETS cycles) to finish
+        while (!s_arready) @(negedge clk);
 
         // ---------------------------------------------------------------------
         // Test 1: Reset defaults and first cold miss

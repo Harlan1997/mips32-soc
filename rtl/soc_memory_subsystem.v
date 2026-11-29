@@ -19,6 +19,7 @@ module soc_memory_subsystem #(
     parameter integer DDR_DEPTH_WORDS = 4194304
 ) (
     input  wire        clk,
+    input  wire        por_n,
     input  wire        rst_n,
 
     output wire        spi_sclk,
@@ -208,7 +209,7 @@ module soc_memory_subsystem #(
         .SIZE_BYTES(131072), .LINE_BYTES(32), .WAYS(8),
         .ID_WIDTH(4), .ADDR_WIDTH(32), .DATA_WIDTH(32)
     ) u_l2_cache (
-        .clk(clk), .rst_n(rst_n),
+        .clk(clk), .por_n(por_n), .rst_n(rst_n),
         // Upstream slave = original s0 (from fabric)
         .s_awid(s0_awid), .s_awaddr(s0_awaddr), .s_awlen(s0_awlen),
         .s_awsize(s0_awsize), .s_awburst(s0_awburst),

@@ -47,6 +47,7 @@ module l2_cache_nb #(
     parameter DOWNSTREAM_SLOTS = 1 // opt-in concurrent refill transactions
 ) (
     input  wire clk,
+    input  wire por_n,
     input  wire rst_n,
 
     // Upstream slave interface
@@ -142,14 +143,22 @@ module l2_cache_nb #(
     reg [DATA_WIDTH-1:0] data_ram  [0:NUM_SETS-1][0:WAYS-1][0:WORDS_PER_LN-1];
     reg [6:0]            plru_ram  [0:NUM_SETS-1];
 
-    integer cb_s, cb_w;
-    initial begin
-        for (cb_s = 0; cb_s < NUM_SETS; cb_s = cb_s + 1) begin
-            plru_ram[cb_s] = 7'd0;
-            for (cb_w = 0; cb_w < WAYS; cb_w = cb_w + 1) begin
-                valid_ram[cb_s][cb_w] = 1'b0;
-                dirty_ram[cb_s][cb_w] = 1'b0;
-            end
+    // Cold-boot hardware invalidation FSM: por_n clears init_done so metadata
+    // arrays are swept to 0 (1 set/cycle) before accepting AXI requests; warm
+    // rst_n preserves init_done and retention array contents.
+    reg                  init_done;
+    reg [INDEX_BITS-1:0] init_set;
+    integer cb_w;
+
+    always @(posedge clk or negedge por_n) begin
+        if (!por_n) begin
+            init_done <= 1'b0;
+            init_set  <= {INDEX_BITS{1'b0}};
+        end else if (rst_n && !init_done) begin
+            if (init_set == NUM_SETS - 1)
+                init_done <= 1'b1;
+            else
+                init_set <= init_set + {{(INDEX_BITS-1){1'b0}}, 1'b1};
         end
     end
 
@@ -181,12 +190,14 @@ module l2_cache_nb #(
         snoop_hitway = {WAY_BITS{1'b0}};
         snoop_dirty_hit = 1'b0;
         snoop_mshr_match = 1'b0;
-        for (si=0; si<WAYS; si=si+1) begin
-            if (valid_ram[snoop_set][si] &&
-                tag_ram[snoop_set][si] == snoop_tag) begin
-                snoop_way_hit = 1'b1;
-                snoop_hitway = si[WAY_BITS-1:0];
-                if (dirty_ram[snoop_set][si]) snoop_dirty_hit = 1'b1;
+        if (init_done) begin
+            for (si=0; si<WAYS; si=si+1) begin
+                if (valid_ram[snoop_set][si] &&
+                    tag_ram[snoop_set][si] == snoop_tag) begin
+                    snoop_way_hit = 1'b1;
+                    snoop_hitway = si[WAY_BITS-1:0];
+                    if (dirty_ram[snoop_set][si]) snoop_dirty_hit = 1'b1;
+                end
             end
         end
         for (sm=0; sm<N_MSHR; sm=sm+1)
@@ -488,7 +499,7 @@ module l2_cache_nb #(
     wire acc_miss_needs_wb = acc_miss_needs_mshr &&
                              valid_ram[acc_set][acc_victim] &&
                              dirty_ram[acc_set][acc_victim];
-    wire acc_can_alloc = ord_free_v &&
+    wire acc_can_alloc = init_done && ord_free_v &&
                          (acc_hit || mshr_match ||
                           (mshr_free_v && acc_victim_ok &&
                            (!acc_miss_needs_wb || wb_free_v))) &&
@@ -610,7 +621,14 @@ module l2_cache_nb #(
                 rd_error[k] <= 1'b0;
             end
             for (k=0; k<WB_DEPTH; k=k+1) wb_valid[k] <= 1'b0;
-            // retention arrays: not cleared (see l2_cache_caching rationale)
+            // retention arrays: not cleared on warm rst_n; cold-boot
+            // invalidation is performed by the hardware init FSM on por_n.
+        end else if (!init_done) begin
+            plru_ram[init_set] <= 7'd0;
+            for (cb_w = 0; cb_w < WAYS; cb_w = cb_w + 1) begin
+                valid_ram[init_set][cb_w] <= 1'b0;
+                dirty_ram[init_set][cb_w] <= 1'b0;
+            end
         end else begin
             // Snapshot a dirty snooped line before invalidating it. The miss
             // engine drains this entry through the same AXI AW/W/B path used
@@ -985,8 +1003,10 @@ module l2_cache_nb #(
     reg f_past_valid = 1'b0;
     always @(posedge clk) begin
         f_past_valid <= 1'b1;
-        if (!f_past_valid)
+        if (!f_past_valid) begin
             assume (!rst_n);
+            assume (!por_n);
+        end
         if (rst_n) begin
             assert (acc_state <= ACC_WCOMMIT);
             assert (me_state <= ME_REFILL_R);

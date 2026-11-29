@@ -65,7 +65,7 @@ UVM_RTL_FILES=(
     "${ROOT}/rtl/perips/apb_axi_dma.v" "${ROOT}/rtl/perips/apb_boot_status.v" "${ROOT}/rtl/perips/apb_ddr4_status.v"
     "${ROOT}/rtl/perips/apb_gpio.v" "${ROOT}/rtl/perips/apb_mmu_context_status.v" "${ROOT}/rtl/perips/apb_perf_counters.v"
     "${ROOT}/rtl/perips/apb_qspi_status.v" "${ROOT}/rtl/perips/apb_timer.v" "${ROOT}/rtl/perips/apb_uart_16550.v"
-    "${ROOT}/rtl/perips/apb_vic.v" "${ROOT}/rtl/perips/apb_wdt.v" "${ROOT}/rtl/perips/axi_boot_rom.v"
+    "${ROOT}/rtl/perips/apb_vic.v" "${ROOT}/rtl/perips/apb_wdt.v" "${ROOT}/rtl/perips/boot_rom_mem_behavioral.v" "${ROOT}/rtl/perips/axi_boot_rom.v"
     "${ROOT}/rtl/perips/ddr4_backing_mem_behavioral.v" "${ROOT}/rtl/perips/axi_ddr4_controller.v" "${ROOT}/rtl/perips/axi_ddr_model.v" "${ROOT}/rtl/perips/axi_flash_image_model.v"
     "${ROOT}/rtl/perips/axi_spi_flash.v" "${ROOT}/rtl/perips/axi_sram.v" "${ROOT}/rtl/perips/ecc_secded_32.v"
     "${ROOT}/rtl/clock/reset_sync.v" "${ROOT}/rtl/clock/sync_2ff.v"
@@ -102,7 +102,7 @@ make_hier() {
 export -f make_hier
 SOC_ALL_SRCS="'${ROOT}'/rtl/clock/reset_sync.v '${ROOT}'/rtl/clock/sync_2ff.v '${ROOT}'/rtl/cpu/*.v '${ROOT}'/rtl/axi/*.v '${ROOT}'/rtl/perips/*.v '${ROOT}'/rtl/cache/*.v '${ROOT}/rtl/soc_fabric.v' '${ROOT}/rtl/soc_core_subsystem.v' '${ROOT}/rtl/soc_memory_subsystem.v' '${ROOT}/rtl/soc_peripheral_subsystem.v' '${ROOT}/rtl/soc_debug_subsystem.v' '${ROOT}/rtl/mips_soc_impl.v' '${ROOT}/rtl/mips_soc.v' '${ROOT}/rtl/soc_top.v'"
 PERIP_SRCS="'${ROOT}/rtl/axi/axi2apb_bridge.v' '${ROOT}/rtl/perips/apb_axi_dma.v' '${ROOT}/rtl/perips/apb_gpio.v' '${ROOT}/rtl/perips/apb_timer.v' '${ROOT}/rtl/perips/apb_uart_16550.v' '${ROOT}/rtl/perips/apb_vic.v' '${ROOT}/rtl/perips/apb_wdt.v' '${ROOT}/rtl/perips/apb_boot_status.v' '${ROOT}/rtl/perips/apb_qspi_status.v' '${ROOT}/rtl/cpu/mmu_page_table_allocator.v' '${ROOT}/rtl/cpu/mmu_page_frame_allocator.v' '${ROOT}/rtl/cpu/mmu_context_allocator.v' '${ROOT}/rtl/perips/apb_mmu_context_status.v' '${ROOT}/rtl/perips/apb_ddr4_status.v' '${ROOT}/rtl/cpu/mmu_tlb_shootdown_mailbox.v' '${ROOT}/rtl/cpu/mmu_asid_allocator.v' '${ROOT}/rtl/perips/apb_perf_counters.v' '${ROOT}/rtl/perips/qspi_cmd_behavioral.v' '${ROOT}/rtl/perips/qspi_apb_integration.v' '${ROOT}/rtl/soc_peripheral_subsystem.v'"
-XSB_SRCS="'${ROOT}/rtl/axi/axi_crossbar.v' '${ROOT}/rtl/soc_fabric.v' '${ROOT}/rtl/cache/sram_async_rd_wrapper.v' '${ROOT}/rtl/cpu/cpu_scheduler.v' '${ROOT}/rtl/perips/axi_boot_rom.v'"
+XSB_SRCS="'${ROOT}/rtl/axi/axi_crossbar.v' '${ROOT}/rtl/soc_fabric.v' '${ROOT}/rtl/cache/sram_async_rd_wrapper.v' '${ROOT}/rtl/cpu/cpu_scheduler.v' '${ROOT}/rtl/perips/boot_rom_mem_behavioral.v' '${ROOT}/rtl/perips/axi_boot_rom.v'"
 XSB_HIER="+tree tb_xbar_sched_brom_cov.u_xbar0\n+tree tb_xbar_sched_brom_cov.u_xbar1\n+tree tb_xbar_sched_brom_cov.u_fab_ext\n+tree tb_xbar_sched_brom_cov.u_fab_noext\n+tree tb_xbar_sched_brom_cov.u_sched\n+tree tb_xbar_sched_brom_cov.u_brom_init\n+tree tb_xbar_sched_brom_cov.u_brom_plus"
 CORE_SRCS="'${ROOT}/rtl/include/soc_config.vh' '${ROOT}/rtl/cache/sram_async_rd_wrapper.v' '${ROOT}/rtl/cpu/cpu_scheduler.v' '${ROOT}/rtl/cpu/mips_alu.v' '${ROOT}/rtl/cpu/mips_bpu.v' '${ROOT}/rtl/cpu/mips_control.v' '${ROOT}/rtl/cpu/mips_core.v' '${ROOT}/rtl/cpu/mips_cp0.v' '${ROOT}/rtl/cpu/mips_cpu.v' '${ROOT}/rtl/cpu/mips_ex_mem_reg.v' '${ROOT}/rtl/cpu/mips_ex_stage.v' '${ROOT}/rtl/cpu/mips_fpu.v' '${ROOT}/rtl/cpu/mips_id_ex_reg.v' '${ROOT}/rtl/cpu/mips_id_stage.v' '${ROOT}/rtl/cpu/mips_if_id_reg.v' '${ROOT}/rtl/cpu/mips_if_stage.v' '${ROOT}/rtl/cpu/mips_mdu.v' '${ROOT}/rtl/cpu/mips_mem_stage.v' '${ROOT}/rtl/cpu/mips_mem_wb_reg.v' '${ROOT}/rtl/cpu/mips_micro_tlb.v' '${ROOT}/rtl/cpu/mips_mmu.v' '${ROOT}/rtl/cpu/mips_page_table_tlb_refill.v' '${ROOT}/rtl/cpu/mips_page_table_walker.v' '${ROOT}/rtl/cpu/mips_perf_counters.v' '${ROOT}/rtl/cpu/mips_regfile.v' '${ROOT}/rtl/cpu/mips_rob.v' '${ROOT}/rtl/cpu/mips_rob_fifo.v' '${ROOT}/rtl/cpu/mips_tlb.v' '${ROOT}/rtl/cpu/mips_wb_stage.v' '${ROOT}/rtl/cache/dcache.v' '${ROOT}/rtl/cache/sram_sp_wrapper.v' '${ROOT}/rtl/cache/icache.v' '${ROOT}/rtl/cache/l1_cache_nb.v' '${ROOT}/rtl/cache/l1_cache_nb_axi_bridge.v' '${ROOT}/rtl/cache/l1_cache_nb_cpu_axi.v' '${ROOT}/rtl/clock/reset_sync.v' '${ROOT}/rtl/clock/sync_2ff.v' '${ROOT}/rtl/perips/jtag_debug_top.v' '${ROOT}/rtl/soc_debug_subsystem.v' '${ROOT}/rtl/soc_core_subsystem.v'"
 CPU_SRCS="'${ROOT}'/rtl/cpu/*.v '${ROOT}'/rtl/cache/*.v"
@@ -556,7 +556,7 @@ if has_stage D; then
     run_u wave_e_xbar_cov "+tree tb_wave_e_xbar_cov.u_xbar5\n+tree tb_wave_e_xbar_cov.u_brom\n-module cov_fabric_xbar" "
         ${EDA} vcs -j1 -full64 -sverilog -timescale=1ns/1ps +incdir+'${ROOT}/rtl/include' +define+COV_BIND_FABRIC \
             ${CM_COMP} -cm_dir \"\${VDB_DIR}\" -cm_hier \"\${HIER_CFG}\" \
-            ${FCOV_SRCS} '${ROOT}/rtl/axi/axi_crossbar.v' '${ROOT}/rtl/perips/axi_boot_rom.v' \
+            ${FCOV_SRCS} '${ROOT}/rtl/axi/axi_crossbar.v' '${ROOT}/rtl/perips/boot_rom_mem_behavioral.v' '${ROOT}/rtl/perips/axi_boot_rom.v' \
             '${ROOT}/tb/coverage/unit_benches/tb_wave_e_xbar_cov.sv' -top tb_wave_e_xbar_cov -l compile.log &&
         timeout 60s ${EDA} ./simv -no_save ${CM} -cm_dir \"\${VDB_DIR}\" -cm_name wave_e_xbar_cov -l sim.log &&
         grep -q 'REGRESSION_TEST_SUCCESS tb_wave_e_xbar_cov' sim.log

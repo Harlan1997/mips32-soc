@@ -50,18 +50,9 @@ module axi_sram #(
     input  wire        s_rready
 );
 
-    // Memory array
+    // Memory array (no simulation-only initial clear; real SRAM powers up
+    // with unknown contents and must be written before read).
     reg [31:0] ram [0:MEM_DEPTH_WORDS-1];
-
-    // Initialize with 0
-    integer i;
-    initial begin
-        for (i = 0; i < MEM_DEPTH_WORDS; i = i + 1) begin
-            ram[i] = 32'd0;
-        end
-        // Optional: Preload with some hex file if needed
-        // $readmemh("boot.hex", ram);
-    end
 
     // =========================================================================
     // Read Logic

@@ -166,6 +166,7 @@ UVM_RTL_FILES=(
     "${ROOT}"/rtl/perips/apb_uart_16550.v
     "${ROOT}"/rtl/perips/apb_vic.v
     "${ROOT}"/rtl/perips/apb_wdt.v
+    "${ROOT}"/rtl/perips/boot_rom_mem_behavioral.v
     "${ROOT}"/rtl/perips/axi_boot_rom.v
     "${ROOT}"/rtl/perips/axi_ddr4_controller.v
     "${ROOT}"/rtl/perips/axi_ddr_model.v

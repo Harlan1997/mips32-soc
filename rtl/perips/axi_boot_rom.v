@@ -58,47 +58,11 @@ module axi_boot_rom #(
     localparam [1:0] AXI_SLVERR = `SOC_AXI_RESP_SLVERR;
     localparam [1:0] AXI_DECERR = `SOC_AXI_RESP_DECERR;
 
-    reg [31:0] rom [0:ROM_WORDS-1];
-    integer i;
-    // Long aggregate build paths are valid simulation inputs; do not truncate
-    // the Boot ROM image plusarg at the legacy 128-character buffer limit.
-    // synopsys translate_off
-    reg [4095:0] image_hex;
-    // synopsys translate_on
-
-    initial begin
-        for (i = 0; i < ROM_WORDS; i = i + 1) begin
-            rom[i] = 32'd0;
-        end
-        // synopsys translate_off
-        image_hex = "";
-        if (ROM_INIT_FILE != "") begin
-            $readmemh(ROM_INIT_FILE, rom);
-        end else if ($value$plusargs("BOOT_ROM_HEX=%s", image_hex)) begin
-            $display("axi_boot_rom: loading image from %0s", image_hex);
-            $readmemh(image_hex, rom);
-        end
-        // synopsys translate_on
-    end
-
     function addr_in_range;
         input [31:0] addr;
         begin
             addr_in_range = (addr >= `SOC_BOOT_ROM_BASE) &&
                             (addr <= (`SOC_BOOT_ROM_BASE + ROM_BYTES - 4));
-        end
-    endfunction
-
-    function [31:0] rom_read_word;
-        input [31:0] addr;
-        integer word_index;
-        begin
-            if (addr_in_range(addr)) begin
-                word_index = (addr - `SOC_BOOT_ROM_BASE) >> 2;
-                rom_read_word = rom[word_index];
-            end else begin
-                rom_read_word = 32'd0;
-            end
         end
     endfunction
 
@@ -110,11 +74,24 @@ module axi_boot_rom #(
     reg [2:0]  rd_size;
     reg [1:0]  rd_burst;
 
-    wire rd_error = !addr_in_range(rd_addr) || (rd_size > 3'd2);
+    wire        rd_in_range   = addr_in_range(rd_addr);
+    wire [31:0] rd_word_index = (rd_addr - `SOC_BOOT_ROM_BASE) >> 2;
+    wire [31:0] rom_rdata;
+
+    boot_rom_mem_behavioral #(
+        .ROM_WORDS     (ROM_WORDS),
+        .ROM_INIT_FILE (ROM_INIT_FILE)
+    ) u_rom_mem (
+        .word_index (rd_word_index),
+        .in_range   (rd_in_range),
+        .rdata      (rom_rdata)
+    );
+
+    wire rd_error = !rd_in_range || (rd_size > 3'd2);
 
     assign s_arready = !rd_busy;
     assign s_rid     = rd_id;
-    assign s_rdata   = rom_read_word(rd_addr);
+    assign s_rdata   = rom_rdata;
     assign s_rresp   = rd_error ? AXI_DECERR : AXI_OKAY;
     assign s_rlast   = rd_busy && (rd_beat == rd_len);
     assign s_rvalid  = rd_busy;

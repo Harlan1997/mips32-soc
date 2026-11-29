@@ -21,6 +21,7 @@ module l2_cache #(
     parameter DATA_WIDTH = 32
 ) (
     input  wire clk,
+    input  wire por_n,
     input  wire rst_n,
 
     input  wire [ID_WIDTH-1:0]   s_awid,
@@ -110,7 +111,7 @@ module l2_cache #(
         , .DOWNSTREAM_SLOTS(2)
 `endif
     ) u_impl (
-        .clk(clk), .rst_n(rst_n),
+        .clk(clk), .por_n(por_n), .rst_n(rst_n),
         .s_awid(s_awid), .s_awaddr(s_awaddr), .s_awlen(s_awlen),
         .s_awsize(s_awsize), .s_awburst(s_awburst),
         .s_awvalid(s_awvalid), .s_awready(s_awready),
@@ -149,7 +150,7 @@ module l2_cache #(
         .SIZE_BYTES(SIZE_BYTES), .LINE_BYTES(LINE_BYTES), .WAYS(WAYS),
         .ID_WIDTH(ID_WIDTH), .ADDR_WIDTH(ADDR_WIDTH), .DATA_WIDTH(DATA_WIDTH)
     ) u_impl (
-        .clk(clk), .rst_n(rst_n),
+        .clk(clk), .por_n(por_n), .rst_n(rst_n),
         .s_awid(s_awid), .s_awaddr(s_awaddr), .s_awlen(s_awlen),
         .s_awsize(s_awsize), .s_awburst(s_awburst),
         .s_awvalid(s_awvalid), .s_awready(s_awready),

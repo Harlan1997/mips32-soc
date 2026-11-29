@@ -536,8 +536,16 @@ module mips_soc_impl #(
     wire        arb_spi_sclk;
     wire        arb_spi_cs_n;
     wire        arb_spi_mosi;
+    wire        soc_por_n;
     wire        soc_rst_pre_n;
     wire        soc_rst_n;
+    reset_sync #(
+        .STAGES (3)
+    ) u_soc_por_sync (
+        .clk       (clk),
+        .rst_pre_n (rst_n),
+        .rst_n     (soc_por_n)
+    );
     assign soc_rst_pre_n = rst_n & ~wdt_reset;
     reset_sync #(
         .STAGES (3)
@@ -1140,6 +1148,7 @@ module mips_soc_impl #(
         ,.ENABLE_DDR4_STATUS_FATAL(ENABLE_DDR4_STATUS_FATAL)
     ) u_memory_subsystem (
         .clk          (clk),
+        .por_n        (soc_por_n),
         .rst_n        (soc_rst_n),
         .spi_sclk     (mem_spi_sclk),
         .spi_cs_n     (mem_spi_cs_n),

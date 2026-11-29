@@ -29,6 +29,7 @@ module l2_cache_caching #(
     parameter DATA_WIDTH = 32
 ) (
     input  wire clk,
+    input  wire por_n,
     input  wire rst_n,
 
     // Upstream slave interface
@@ -154,15 +155,22 @@ module l2_cache_caching #(
     reg [DATA_WIDTH-1:0] data_ram  [0:NUM_SETS-1][0:WAYS-1][0:WORDS_PER_LN-1];
     reg [6:0]            plru_ram  [0:NUM_SETS-1];
 
-    // Cold-boot initialization (retention arrays; not reset by warm rst_n).
-    integer cb_s, cb_w;
-    initial begin
-        for (cb_s = 0; cb_s < NUM_SETS; cb_s = cb_s + 1) begin
-            plru_ram[cb_s] = 7'd0;
-            for (cb_w = 0; cb_w < WAYS; cb_w = cb_w + 1) begin
-                valid_ram[cb_s][cb_w] = 1'b0;
-                dirty_ram[cb_s][cb_w] = 1'b0;
-            end
+    // Cold-boot hardware invalidation FSM: por_n clears init_done so the
+    // metadata arrays are swept to 0 (1 set/cycle) before accepting AXI
+    // requests; warm rst_n preserves init_done and retention array contents.
+    reg                  init_done;
+    reg [INDEX_BITS-1:0] init_set;
+    integer cb_w;
+
+    always @(posedge clk or negedge por_n) begin
+        if (!por_n) begin
+            init_done <= 1'b0;
+            init_set  <= {INDEX_BITS{1'b0}};
+        end else if (rst_n && !init_done) begin
+            if (init_set == NUM_SETS - 1)
+                init_done <= 1'b1;
+            else
+                init_set <= init_set + {{(INDEX_BITS-1){1'b0}}, 1'b1};
         end
     end
 
@@ -276,8 +284,8 @@ module l2_cache_caching #(
     integer i;
     always @(*) begin
         for (i = 0; i < WAYS; i = i + 1) begin
-            valids_of_index[i] = valid_ram[req_index][i];
-            way_hit[i]         = valid_ram[req_index][i] && (tag_ram[req_index][i] == req_tag);
+            valids_of_index[i] = init_done && valid_ram[req_index][i];
+            way_hit[i]         = init_done && valid_ram[req_index][i] && (tag_ram[req_index][i] == req_tag);
         end
     end
 
@@ -330,8 +338,8 @@ module l2_cache_caching #(
 
         case (state)
             ST_IDLE: begin
-                s_awready = 1'b1;
-                s_arready = ~s_awvalid;
+                s_awready = init_done;
+                s_arready = init_done && ~s_awvalid;
             end
 
             ST_W_ACCEPT: begin
@@ -411,9 +419,14 @@ module l2_cache_caching #(
 
             // NOTE: valid_ram / dirty_ram / plru_ram / tag_ram / data_ram are
             // retention arrays (see declaration above) and are intentionally NOT
-            // cleared here. Clearing them on a warm rst_n pulse would drop
-            // committed dirty lines before writeback. Cold-boot init is done in
-            // the initial block.
+            // cleared on warm rst_n. Cold-boot invalidation is performed by the
+            // hardware init FSM triggered by por_n.
+        end else if (!init_done) begin
+            plru_ram[init_set] <= 7'd0;
+            for (cb_w = 0; cb_w < WAYS; cb_w = cb_w + 1) begin
+                valid_ram[init_set][cb_w] <= 1'b0;
+                dirty_ram[init_set][cb_w] <= 1'b0;
+            end
         end else begin
             case (state)
                 ST_IDLE: begin
