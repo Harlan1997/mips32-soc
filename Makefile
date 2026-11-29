@@ -1369,6 +1369,25 @@ uvm-ral-periph-gate:
 	FW_HEX=$(BUILD_DIR)/firmware/apb_bit_sweep_idle/firmware.hex TESTNAME=soc_ral_bit_bash_test SEED=1 RUN_DIR=$(BUILD_DIR)/uvm/ral_bit_bash tb/uvm_tb/run_uvm.sh
 .PHONY: uvm-ral-periph-gate
 
+axi-checker-selftest-gate:
+	@mkdir -p $(BUILD_DIR)/unit_tb/axi_checker_selftest
+	@bash -c 'set -euo pipefail; source /etc/profile.d/modules.sh; [ -d /tool/module ] && module use /tool/module; module load vcs; cd $(BUILD_DIR)/unit_tb/axi_checker_selftest; vcs -full64 -sverilog -timescale=1ns/1ps $(CURDIR)/tb/uvm_tb/checkers/axi_protocol_checker.sv $(CURDIR)/tb/unit/axi_checker/tb_axi_protocol_checker_neg.sv -top tb_axi_protocol_checker_neg -l compile.log; ./simv -l sim.log; grep -q "REGRESSION_TEST_SUCCESS axi_protocol_checker_selftest" sim.log'
+.PHONY: axi-checker-selftest-gate
+
+perf-stream-memcpy-gate:
+	chmod +x tb/perf/run_stream_memcpy_gate.sh
+	RUN_DIR=$(BUILD_DIR)/perf/stream_memcpy bash tb/perf/run_stream_memcpy_gate.sh
+.PHONY: perf-stream-memcpy-gate
+
+isa-compliance-cosim-gate:
+	chmod +x scripts/run_isa_compliance_cosim_gate.sh
+	RUN_DIR=$(BUILD_DIR)/isa_compliance_cosim bash scripts/run_isa_compliance_cosim_gate.sh
+.PHONY: isa-compliance-cosim-gate
+
+vplan-traceability-gate:
+	python3 scripts/check_vplan_traceability.py $(BUILD_DIR)/vplan/traceability_report.md
+.PHONY: vplan-traceability-gate
+
 frontend-baseline-gate: rtl-frontend-compile rtl-lint-hygiene-gate verilator-lint-gate spyglass-lint-gate xprop-gate verification-foundation-gate ddr-contract-entry-audit vc-formal-gate dut-block-unit-gate perf-benchmark-baseline-gate coverage-strict-clean-gate
 	@if [ -d "$(BUILD_DIR)/verify_commercial_cov/report_commercial" ]; then \
 		python3 scripts/check_commercial_coverage.py "$(BUILD_DIR)/verify_commercial_cov/report_commercial" --require-100-groups; \

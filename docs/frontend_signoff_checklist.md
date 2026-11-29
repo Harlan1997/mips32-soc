@@ -335,8 +335,8 @@ MULT/MULTU/DIV/DIVU、HI/LO 移动、MADD/MADDU/MSUB/MSUBU、MUL、除零、符�
 ### F.7 性能基准
 - [ ] CoreMark 达标（AP-lite 目标：≥ 1.6 CoreMark/MHz）
 - [ ] Dhrystone 达标（≥ 1.5 DMIPS/MHz）
-- [ ] STREAM 带宽建档
-- [ ] memcpy 带宽建档
+- [x] STREAM 带宽建档 —— `make perf-stream-memcpy-gate`（Copy `85.0` / Scale `70.4` / Add `89.6` / Triad `68.9 MB/s` @100MHz，含 I$/D$/BPU 计数器）
+- [x] memcpy 带宽建档 —— `make perf-stream-memcpy-gate`（`memcpy_word` `86.2 MB/s` @100MHz，`0.862 B/cycle`）
 
 ### F.8 Fault Injection
 - [ ] AXI SLVERR / DECERR 传播恢复

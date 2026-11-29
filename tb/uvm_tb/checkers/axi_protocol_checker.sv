@@ -5,7 +5,10 @@ module axi_protocol_checker #(
     parameter string CHECKER_NAME = "axi",
     parameter bit    REQUIRE_SINGLE_OUTSTANDING = 1'b1,
     parameter bit    REQUIRE_W_AFTER_AW = 1'b1,
-    parameter bit    CHECK_BURST_SPEC = 1'b1
+    parameter bit    CHECK_BURST_SPEC = 1'b1,
+    parameter bit    CHECK_EXOKAY = 1'b1,
+    parameter int unsigned MAX_OUTSTANDING = 0,
+    parameter bit    SILENT_ERROR_COUNT = 1'b0
 ) (
     input  logic        clk,
     input  logic        rst_n,
@@ -62,19 +65,30 @@ module axi_protocol_checker #(
     logic        r_hold_q;
     logic [38:0] r_payload_q;
 
+    int unsigned err_count;
+
+    task automatic report_err(string msg);
+        err_count++;
+        if (!SILENT_ERROR_COUNT) begin
+            $error("[%0t] %s: %s", $time, CHECKER_NAME, msg);
+        end
+    endtask
+
     typedef struct {
         logic [3:0] id;
         logic [8:0] expected_beats;
         logic [8:0] seen_beats;
+        logic       is_excl;
     } write_req_s;
 
     typedef struct {
         logic [8:0] expected_beats;
         logic [8:0] seen_beats;
+        logic       is_excl;
     } read_req_s;
 
     write_req_s write_data_q[$];
-    logic [3:0] write_resp_q[16][$];
+    logic       write_resp_excl_q[16][$];
     read_req_s  read_q[16][$];
 
     wire         aw_fire = awvalid && awready;
@@ -94,7 +108,7 @@ module axi_protocol_checker #(
 
         count = write_data_q.size();
         for (int i = 0; i < 16; i++) begin
-            count += write_resp_q[i].size();
+            count += write_resp_excl_q[i].size();
         end
         return count;
     endfunction
@@ -113,10 +127,12 @@ module axi_protocol_checker #(
         automatic write_req_s write_req;
         automatic read_req_s  read_req;
         automatic logic [3:0] resp_id;
+        automatic logic       resp_excl;
         automatic logic [8:0] next_write_beat;
         automatic logic [8:0] next_read_beat;
 
         if (!rst_n) begin
+            err_count            = 0;
             aw_hold_q           <= 1'b0;
             aw_payload_q        <= '0;
             w_hold_q            <= 1'b0;
@@ -129,109 +145,111 @@ module axi_protocol_checker #(
             r_payload_q         <= '0;
             write_data_q.delete();
             for (int i = 0; i < 16; i++) begin
-                write_resp_q[i].delete();
+                write_resp_excl_q[i].delete();
                 read_q[i].delete();
             end
         end else begin
             if (aw_hold_q) begin
                 if (!awvalid) begin
-                    $error("[%0t] %s: AWVALID deasserted before AWREADY", $time, CHECKER_NAME);
+                    report_err("AWVALID deasserted before AWREADY");
                 end
                 if (aw_payload !== aw_payload_q) begin
-                    $error("[%0t] %s: AW payload changed while AWVALID waited for AWREADY", $time, CHECKER_NAME);
+                    report_err("AW payload changed while AWVALID waited for AWREADY");
                 end
             end
             if (w_hold_q) begin
                 if (!wvalid) begin
-                    $error("[%0t] %s: WVALID deasserted before WREADY", $time, CHECKER_NAME);
+                    report_err("WVALID deasserted before WREADY");
                 end
                 if (w_payload !== w_payload_q) begin
-                    $error("[%0t] %s: W payload changed while WVALID waited for WREADY", $time, CHECKER_NAME);
+                    report_err("W payload changed while WVALID waited for WREADY");
                 end
             end
             if (b_hold_q) begin
                 if (!bvalid) begin
-                    $error("[%0t] %s: BVALID deasserted before BREADY", $time, CHECKER_NAME);
+                    report_err("BVALID deasserted before BREADY");
                 end
                 if (b_payload !== b_payload_q) begin
-                    $error("[%0t] %s: B payload changed while BVALID waited for BREADY", $time, CHECKER_NAME);
+                    report_err("B payload changed while BVALID waited for BREADY");
                 end
             end
             if (ar_hold_q) begin
                 if (!arvalid) begin
-                    $error("[%0t] %s: ARVALID deasserted before ARREADY; held={id=%h addr=%h len=%h size=%h burst=%h lock=%h cache=%h prot=%h}",
-                           $time, CHECKER_NAME, ar_payload_q[57:54], ar_payload_q[53:22],
-                           ar_payload_q[21:14], ar_payload_q[13:11], ar_payload_q[10:9],
-                           ar_payload_q[8:7], ar_payload_q[6:3], ar_payload_q[2:0]);
+                    report_err($sformatf("ARVALID deasserted before ARREADY; held={id=%h addr=%h len=%h size=%h burst=%h lock=%h cache=%h prot=%h}",
+                               ar_payload_q[57:54], ar_payload_q[53:22],
+                               ar_payload_q[21:14], ar_payload_q[13:11], ar_payload_q[10:9],
+                               ar_payload_q[8:7], ar_payload_q[6:3], ar_payload_q[2:0]));
                 end
                 if (ar_payload !== ar_payload_q) begin
-                    $error("[%0t] %s: AR payload changed while ARVALID waited for ARREADY; held={id=%h addr=%h len=%h size=%h burst=%h lock=%h cache=%h prot=%h} current={id=%h addr=%h len=%h size=%h burst=%h lock=%h cache=%h prot=%h}",
-                           $time, CHECKER_NAME,
-                           ar_payload_q[57:54], ar_payload_q[53:22], ar_payload_q[21:14],
-                           ar_payload_q[13:11], ar_payload_q[10:9], ar_payload_q[8:7],
-                           ar_payload_q[6:3], ar_payload_q[2:0],
-                           arid, araddr, arlen, arsize, arburst, arlock, arcache, arprot);
+                    report_err($sformatf("AR payload changed while ARVALID waited for ARREADY; held={id=%h addr=%h} current={id=%h addr=%h}",
+                               ar_payload_q[57:54], ar_payload_q[53:22], arid, araddr));
                 end
             end
             if (r_hold_q) begin
                 if (!rvalid) begin
-                    $error("[%0t] %s: RVALID deasserted before RREADY", $time, CHECKER_NAME);
+                    report_err("RVALID deasserted before RREADY");
                 end
                 if (r_payload !== r_payload_q) begin
-                    $error("[%0t] %s: R payload changed while RVALID waited for RREADY", $time, CHECKER_NAME);
+                    report_err("R payload changed while RVALID waited for RREADY");
                 end
             end
 
             if (aw_fire) begin
                 if (CHECK_BURST_SPEC) begin
                     if (awburst == 2'b11) begin
-                        $error("[%0t] %s: reserved AWBURST=2'b11", $time, CHECKER_NAME);
+                        report_err("reserved AWBURST=2'b11");
                     end
                     if ((32'd1 << awsize) > 32'd4) begin
-                        $error("[%0t] %s: AWSIZE=%0d exceeds 32-bit bus width", $time, CHECKER_NAME, awsize);
+                        report_err($sformatf("AWSIZE=%0d exceeds 32-bit bus width", awsize));
                     end
                     if (awburst == 2'b10) begin
                         if (!(awlen inside {8'd1, 8'd3, 8'd7, 8'd15})) begin
-                            $error("[%0t] %s: illegal WRAP AWLEN=%0d", $time, CHECKER_NAME, awlen);
+                            report_err($sformatf("illegal WRAP AWLEN=%0d", awlen));
                         end
                         if ((awaddr & ((32'd1 << awsize) - 32'd1)) != 32'd0) begin
-                            $error("[%0t] %s: unaligned WRAP AWADDR=%h AWSIZE=%0d", $time, CHECKER_NAME, awaddr, awsize);
+                            report_err($sformatf("unaligned WRAP AWADDR=%h AWSIZE=%0d", awaddr, awsize));
                         end
                     end
                     if (awburst == 2'b01) begin
                         if (({20'd0, awaddr[11:0]} + (({23'd0, awlen} + 32'd1) << awsize)) > 32'd4096) begin
-                            $error("[%0t] %s: AW INCR burst crosses 4KB boundary addr=%h len=%0d size=%0d",
-                                   $time, CHECKER_NAME, awaddr, awlen, awsize);
+                            report_err($sformatf("AW INCR burst crosses 4KB boundary addr=%h len=%0d size=%0d",
+                                       awaddr, awlen, awsize));
                         end
                     end
                 end
                 if (REQUIRE_SINGLE_OUTSTANDING &&
                     (write_outstanding_count() != 0) &&
-                    !(b_fire && (write_resp_q[bid].size() != 0))) begin
-                    $error("[%0t] %s: AW accepted while another write transaction is outstanding", $time, CHECKER_NAME);
+                    !(b_fire && (write_resp_excl_q[bid].size() != 0))) begin
+                    report_err("AW accepted while another write transaction is outstanding");
+                end
+                if (!REQUIRE_SINGLE_OUTSTANDING && (MAX_OUTSTANDING > 0) &&
+                    (write_outstanding_count() >= MAX_OUTSTANDING) &&
+                    !(b_fire && (write_resp_excl_q[bid].size() != 0))) begin
+                    report_err($sformatf("AW outstanding exceeded MAX_OUTSTANDING=%0d", MAX_OUTSTANDING));
                 end
                 write_req.id             = awid;
                 write_req.expected_beats = {1'b0, awlen} + 9'd1;
                 write_req.seen_beats     = '0;
+                write_req.is_excl        = awlock[0];
                 write_data_q.push_back(write_req);
             end
 
             if (w_fire) begin
                 if (REQUIRE_W_AFTER_AW && (write_data_q.size() == 0)) begin
-                    $error("[%0t] %s: W beat accepted before an AW transaction", $time, CHECKER_NAME);
+                    report_err("W beat accepted before an AW transaction");
                 end else if (write_data_q.size() != 0) begin
                     write_req = write_data_q[0];
                     next_write_beat = write_req.seen_beats + 9'd1;
 
                     if (wlast !== (next_write_beat == write_req.expected_beats)) begin
-                        $error("[%0t] %s: WLAST mismatch beat=%0d expected_beats=%0d wlast=%0b",
-                               $time, CHECKER_NAME, next_write_beat, write_req.expected_beats, wlast);
+                        report_err($sformatf("WLAST mismatch beat=%0d expected_beats=%0d wlast=%0b",
+                                   next_write_beat, write_req.expected_beats, wlast));
                     end
 
                     write_req.seen_beats = next_write_beat;
                     if (next_write_beat == write_req.expected_beats) begin
                         void'(write_data_q.pop_front());
-                        write_resp_q[write_req.id].push_back(write_req.id);
+                        write_resp_excl_q[write_req.id].push_back(write_req.is_excl);
                     end else begin
                         write_data_q[0] = write_req;
                     end
@@ -239,63 +257,74 @@ module axi_protocol_checker #(
             end
 
             if (bvalid) begin
-                if (write_resp_q[bid].size() == 0) begin
-                    $error("[%0t] %s: BVALID asserted with no completed write data for BID=%0d",
-                           $time, CHECKER_NAME, bid);
+                if (write_resp_excl_q[bid].size() == 0) begin
+                    report_err($sformatf("BVALID asserted with no completed write data for BID=%0d", bid));
                 end
             end
 
             if (b_fire) begin
                 resp_id = bid;
-                if (write_resp_q[resp_id].size() != 0) begin
-                    void'(write_resp_q[resp_id].pop_front());
+                if (write_resp_excl_q[resp_id].size() != 0) begin
+                    resp_excl = write_resp_excl_q[resp_id].pop_front();
+                    if (CHECK_EXOKAY && (bresp == 2'b01) && !resp_excl) begin
+                        report_err($sformatf("EXOKAY BRESP returned for non-exclusive write BID=%0d", resp_id));
+                    end
                 end
             end
 
             if (ar_fire) begin
                 if (CHECK_BURST_SPEC) begin
                     if (arburst == 2'b11) begin
-                        $error("[%0t] %s: reserved ARBURST=2'b11", $time, CHECKER_NAME);
+                        report_err("reserved ARBURST=2'b11");
                     end
                     if ((32'd1 << arsize) > 32'd4) begin
-                        $error("[%0t] %s: ARSIZE=%0d exceeds 32-bit bus width", $time, CHECKER_NAME, arsize);
+                        report_err($sformatf("ARSIZE=%0d exceeds 32-bit bus width", arsize));
                     end
                     if (arburst == 2'b10) begin
                         if (!(arlen inside {8'd1, 8'd3, 8'd7, 8'd15})) begin
-                            $error("[%0t] %s: illegal WRAP ARLEN=%0d", $time, CHECKER_NAME, arlen);
+                            report_err($sformatf("illegal WRAP ARLEN=%0d", arlen));
                         end
                         if ((araddr & ((32'd1 << arsize) - 32'd1)) != 32'd0) begin
-                            $error("[%0t] %s: unaligned WRAP ARADDR=%h ARSIZE=%0d", $time, CHECKER_NAME, araddr, arsize);
+                            report_err($sformatf("unaligned WRAP ARADDR=%h ARSIZE=%0d", araddr, arsize));
                         end
                     end
                     if (arburst == 2'b01) begin
                         if (({20'd0, araddr[11:0]} + (({23'd0, arlen} + 32'd1) << arsize)) > 32'd4096) begin
-                            $error("[%0t] %s: AR INCR burst crosses 4KB boundary addr=%h len=%0d size=%0d",
-                                   $time, CHECKER_NAME, araddr, arlen, arsize);
+                            report_err($sformatf("AR INCR burst crosses 4KB boundary addr=%h len=%0d size=%0d",
+                                       araddr, arlen, arsize));
                         end
                     end
                 end
                 if (REQUIRE_SINGLE_OUTSTANDING &&
                     (read_outstanding_count() != 0) &&
                     !(r_fire && rlast && (read_q[rid].size() != 0))) begin
-                    $error("[%0t] %s: AR accepted while another read transaction is outstanding", $time, CHECKER_NAME);
+                    report_err("AR accepted while another read transaction is outstanding");
+                end
+                if (!REQUIRE_SINGLE_OUTSTANDING && (MAX_OUTSTANDING > 0) &&
+                    (read_outstanding_count() >= MAX_OUTSTANDING) &&
+                    !(r_fire && rlast && (read_q[rid].size() != 0))) begin
+                    report_err($sformatf("AR outstanding exceeded MAX_OUTSTANDING=%0d", MAX_OUTSTANDING));
                 end
                 read_req.expected_beats = {1'b0, arlen} + 9'd1;
                 read_req.seen_beats     = '0;
+                read_req.is_excl        = arlock[0];
                 read_q[arid].push_back(read_req);
             end
 
             if (rvalid) begin
                 if (read_q[rid].size() == 0) begin
-                    $error("[%0t] %s: RVALID asserted with no read transaction outstanding for RID=%0d",
-                           $time, CHECKER_NAME, rid);
+                    report_err($sformatf("RVALID asserted with no read transaction outstanding for RID=%0d", rid));
                 end else if (r_fire) begin
                     read_req = read_q[rid][0];
                     next_read_beat = read_req.seen_beats + 9'd1;
 
+                    if (CHECK_EXOKAY && (rresp == 2'b01) && !read_req.is_excl) begin
+                        report_err($sformatf("EXOKAY RRESP returned for non-exclusive read RID=%0d", rid));
+                    end
+
                     if (rlast !== (next_read_beat == read_req.expected_beats)) begin
-                        $error("[%0t] %s: RLAST mismatch beat=%0d expected_beats=%0d rlast=%0b",
-                               $time, CHECKER_NAME, next_read_beat, read_req.expected_beats, rlast);
+                        report_err($sformatf("RLAST mismatch beat=%0d expected_beats=%0d rlast=%0b",
+                                   next_read_beat, read_req.expected_beats, rlast));
                     end
 
                     read_req.seen_beats = next_read_beat;

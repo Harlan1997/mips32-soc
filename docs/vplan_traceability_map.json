@@ -1,0 +1,19 @@
+{
+  "schema": "vplan_traceability_v1",
+  "vplan_doc": "docs/vplan.md",
+  "mappings": [
+    {"vplan_id": "1.1-ISA",      "feature": "MIPS32 R2 ISA & Compliance",       "gates": ["isa-compliance-cosim-gate"], "fw_tests": ["mips32_r2_compliance", "soc_smoke"]},
+    {"vplan_id": "1.1-CP0-EXC",  "feature": "CP0 Registers & Precise Exceptions","gates": ["dut-block-unit-gate", "vc-formal-gate"], "fw_tests": ["cp0_sweep", "mips32_r2_compliance"]},
+    {"vplan_id": "1.1-MMU-TLB",  "feature": "MMU / 64-entry TLB",               "gates": ["dut-block-unit-gate", "vc-formal-gate"], "fw_tests": ["soc_smoke"]},
+    {"vplan_id": "1.1-BPU-MDU",  "feature": "BPU & Multi-cycle MDU",            "gates": ["dut-block-unit-gate", "vc-formal-gate"], "fw_tests": ["perf_workloads"]},
+    {"vplan_id": "1.2-L1-CACHE", "feature": "L1 I-Cache & D-Cache 4-way",       "gates": ["dut-block-unit-gate", "vc-formal-gate", "xprop-gate"], "fw_tests": ["stream_memcpy"]},
+    {"vplan_id": "1.2-L2-CACHE", "feature": "L2 Unified Cache (WT/WB/NB)",      "gates": ["dut-block-unit-gate", "vc-formal-gate", "xprop-gate"], "fw_tests": ["stream_memcpy"]},
+    {"vplan_id": "1.2-AXI-XBAR", "feature": "AXI4 Multi-OT Crossbar & Checker", "gates": ["axi-checker-selftest-gate", "vc-formal-gate"], "fw_tests": ["soc_smoke"]},
+    {"vplan_id": "1.3-APB-RAL",  "feature": "APB Peripherals & UVM RAL",        "gates": ["uvm-ral-periph-gate", "dut-block-unit-gate"], "fw_tests": ["apb_bit_sweep_idle"]},
+    {"vplan_id": "1.3-VIC-DMA",  "feature": "VIC 32-source & SG-DMA",           "gates": ["dut-block-unit-gate", "vc-formal-gate", "uvm-ral-periph-gate"], "fw_tests": ["vic_nested"]},
+    {"vplan_id": "1.3-QSPI-ROM", "feature": "QSPI XIP & Boot ROM",              "gates": ["dut-block-unit-gate", "xprop-gate"], "fw_tests": ["soc_smoke"]},
+    {"vplan_id": "1.4-CDC-RDC",  "feature": "Clock/Reset AASD, CDC & RDC",      "gates": ["spyglass-cdc-gate", "spyglass-rdc-gate", "jtag-cdc-sweep-gate", "xprop-gate"], "fw_tests": []},
+    {"vplan_id": "1.5-LINT-HYG", "feature": "Static Lint & Zero-initial Hygiene","gates": ["rtl-lint-hygiene-gate", "verilator-lint-gate", "spyglass-lint-gate"], "fw_tests": []},
+    {"vplan_id": "1.5-PERF",     "feature": "Dhrystone / CoreMark / STREAM / memcpy", "gates": ["perf-benchmark-baseline-gate", "perf-stream-memcpy-gate"], "fw_tests": ["stream_memcpy", "perf_workloads"]}
+  ]
+}
