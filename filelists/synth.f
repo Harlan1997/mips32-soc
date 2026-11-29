@@ -95,6 +95,7 @@ rtl/perips/apb_ddr4_status.v
 rtl/perips/apb_gpio.v
 rtl/perips/apb_mmu_context_status.v
 rtl/perips/apb_mmu_ipi_status.v
+rtl/perips/apb_smp_ctrl.v
 rtl/perips/apb_perf_counters.v
 rtl/perips/apb_qspi_status.v
 rtl/perips/apb_timer.v
