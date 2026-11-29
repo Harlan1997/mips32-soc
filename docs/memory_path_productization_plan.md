@@ -1,6 +1,6 @@
 # 存储通路产品化方案（关闭缺口 #5：存储通路仍是行为模型）
 
-> 状态：`PLAN / NOT_STARTED`
+> 状态：`PLAN / P0_CONFIRMED`
 > 基线：`signoff` / `master` @ `dc89ef1`
 > 关联文档：[frontend_verification_gap_review.md](frontend_verification_gap_review.md#L129)（§5）、[address_map.md](address_map.md)、[boot_memory_contract.md](boot_memory_contract.md)、[asic_c1_ddr4_phy_selection_plan.md](asic_c1_ddr4_phy_selection_plan.md)、[asic_c1_ddr4_parameter_decision.md](asic_c1_ddr4_parameter_decision.md)、[ddr4_external_input_acquisition.md](ddr4_external_input_acquisition.md)、[frontend_signoff_checklist.md](frontend_signoff_checklist.md)（D.3）
 
@@ -71,8 +71,17 @@ flowchart LR
 
 **验收**：`make rtl-frontend-compile`、`dut-block-unit-gate`、`coverage-strict-clean-gate` 通过；SpyGlass Lint/CDC/RDC 0 ERROR 且 `stop` 列表不含 S0 控制器；Blocking/Nonblocking Linux 全量差分 0 mismatch。
 
-> [!WARNING]
-> S0 当前深度为 4M 字，Linux/差分流程可能依赖 S0 的超额容量或 `canonical_linux_phys_addr` 映射。WP1 开始前必须先确认 Linux 镜像实际落在 S3 DDR 窗口还是 S0；若依赖 S0，需先完成 WP3 的 DDR 路径再收缩 S0。
+> [!NOTE]
+> **P0 确认结果（2026-11-29，`cf8b835`）**：Linux 镜像**不依赖** S0 的超额容量，WP1 不必等 WP3。
+> - 内核镜像 `ddr.hex`（实测 8,159,232 字 ≈ 31.1 MB）通过 `+DDR_HEX` → `preload_ddr_hex` 加载到 **S3** `axi_ddr4_controller`（Linux 配置 `DDR_DEPTH_WORDS=8M` 字 = 32 MB）。
+> - `bootrom.hex` 仅 28 字，经 `+BOOT_ROM_HEX` 进 S4；`FW_HEX` 同时把它冗余预载到 S0。
+> - S0 可寻址范围由 [axi_crossbar.v](../rtl/axi/axi_crossbar.v#L193) 决定：默认 64 KB（`addr[15:2]` 索引）；`SOC_LINUX_BOOT_ENABLE` 下扩为 **128 KB**（`0x0000_0000–0x0001_FFFF` 及 kseg0/kseg1 别名），Linux 把重定位后的异常桩放在上半 64 KB（如 `0x8001_0000`）；`0x0002_0000–0x07FF_FFFF` 由 crossbar 平移到 S3。
+> - 现有固件最大 6,145 字（`cp0_sweep`，约 24 KB），均在 64 KB 内。
+> - S0 例化的 `axi_ddr_model` 用的是 `DDR_DEPTH_WORDS`（4M/8M 字），`SRAM_DEPTH_WORDS` 参数在 RTL 中**未被使用**，阵列超出实际可寻址容量 32–64 倍。
+>
+> **WP1 需拍板的两点**：
+> 1. S0 物理容量：产品 64 KB 是否保留，Linux 配置是否需要 128 KB（或改为 Linux 也只用 64 KB、异常桩挪到 DDR）。
+> 2. S0 时序：默认配置下 `axi_ddr_model`（`FAST_MODE=0`）带 LFSR 随机延迟，换成确定性 SRAM 控制器后周期行为会变；需复跑覆盖率与 Linux 差分，确认 IRQ 重放调度不受影响。
 
 ### WP2 Boot ROM 产品化（S4）【现在可做】
 
@@ -128,11 +137,12 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  P0["P0 确认 Linux 镜像落点<br/>S0 vs S3"] --> W2["WP2 Boot ROM wrapper"]
+  P0["P0 已确认：Linux 镜像在 S3<br/>S0 仅需 64/128 KB"] --> W2["WP2 Boot ROM wrapper"]
+  P0 --> W1["WP1 S0 收缩为 SRAM 宏"]
   P0 --> W3["WP3 DDR 子系统 + DFI + stub"]
-  W3 --> W1["WP1 S0 收缩为 64 KB SRAM"]
   W2 --> W5["WP5 soc_chip_top + synth.f/sim.f"]
   W1 --> W5
+  W3 --> W5
   W4["WP4 Flash 模型外置"] --> W5
   W5 --> W6["WP6 DFI/JEDEC/ECC/memtest/X-prop 门禁"]
   W6 --> EXT["外部 IP 到位后：PHY/Controller 替换 + 训练签核"]
