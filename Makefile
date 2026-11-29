@@ -1343,6 +1343,11 @@ spyglass-cdc-gate:
 	RUN_ROOT=$(BUILD_DIR)/spyglass/cdc scripts/run_spyglass_cdc.sh
 .PHONY: spyglass-cdc-gate
 
+spyglass-rdc-gate:
+	chmod +x scripts/run_spyglass_rdc.sh
+	RUN_ROOT=$(BUILD_DIR)/spyglass/rdc scripts/run_spyglass_rdc.sh
+.PHONY: spyglass-rdc-gate
+
 vc-formal-gate:
 	chmod +x scripts/run_vc_formal_gate.sh
 	RUN_ROOT=$(BUILD_DIR)/vc_formal scripts/run_vc_formal_gate.sh

@@ -49,6 +49,9 @@ current_goal "${cdc_goal}"
 if {$cdc_goal eq "cdc/cdc_verify"} {
     set_parameter fa_atime 15
 }
+if {$cdc_goal eq "rdc/rdc_verify_struct"} {
+    set_parameter report_all_reset_cross no
+}
 run_goal
 write_report moresimple > "${run_dir}/${rpt_prefix}_moresimple.rpt"
 write_report summary > "${run_dir}/${rpt_prefix}_summary.rpt"

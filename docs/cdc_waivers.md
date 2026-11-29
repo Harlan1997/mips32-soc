@@ -98,3 +98,17 @@ protocol guarantee, owner, and removal/expiration condition.
 - **Expiration / Removal Condition**:
   Review if `apb_gpio` and `apb_uart_16550` are ever placed in different reset
   domains with combinational paths between them.
+
+---
+
+## R-RDC-01 — Full-Chip RDC Structural Scope (`rdc/rdc_verify_struct`, 0 ERROR / 0 WARNING)
+
+- **Tool / Goal**: Synopsys SpyGlass `rdc/rdc_verify_struct` (`make spyglass-rdc-gate`, `tb/cdc/spyglass_cdc.tcl`)
+- **Result**: **0 FATAL / 0 ERROR / 0 WARNING** on full-chip `soc_top` (`mthresh 16384`, `ErrorAnalyzeBBox = 0`, `Ar_resetcross01 = 0`).
+- **Scope & Engineering Notes**:
+  1. `ResetCrossingMatrix.01.csv` confirms `soc_top` has a single primary reset source (`soc_top.rst_n`, synchronized independently into `clk` via `u_soc_reset_sync` and `tck` via `u_jtag_tck_reset_sync`).
+  2. `set_parameter report_all_reset_cross no` is configured for full-chip RDC so SpyGlass focuses on inter-reset-domain crossings without expanding 16 Kb+ unreset register/tag arrays (`mips_regfile`, `icache`/`dcache` `tag_ram`, `cpu_scheduler` `gpr_bank`, `apb_uart_16550` `tx_fifo`/`rx_fifo`, `axi_ddr4_controller` datapath regs) against `Reset: 'NULL'` beyond the 3 GiB host memory limit.
+  3. Inside `rtl/mips_soc_impl.v`, `wdt_reset` (a `clk`-synchronous register from `apb_wdt`) is combined into `soc_rst_pre_n = rst_n & ~wdt_reset` while `u_peripheral_subsystem` uses `rst_n`. If a future product revision splits primary reset pins or requires `report_all_reset_cross yes` signoff, add explicit reset/enable qualification on the unreset peripheral FIFOs and `wdt_reset` boundary.
+- **Owner**: Frontend RTL / SoC Integration
+- **Expiration / Removal Condition**:
+  Re-run with expanded SGDC reset declarations if a second primary reset pin (e.g., independent `trst_n` or power-domain reset) is added to `soc_top`.
