@@ -1667,6 +1667,9 @@ axi-timeout-gate:
 async-bridge-gate:
 	RUN_DIR=$(BUILD_DIR)/unit_tb/async_bridges tb/unit/clock/run_async_bridge_gate.sh
 
+ddr4-selfrefresh-gate:
+	RUN_DIR=$(BUILD_DIR)/unit_tb/ddr4_selfrefresh tb/unit/ddr/run_selfrefresh_gate.sh
+
 cache-concurrency-gate:
 	RUN_DIR=$(BUILD_DIR)/unit_tb/cache_concurrency tb/unit/cache/run_concurrency_gate.sh
 

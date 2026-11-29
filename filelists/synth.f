@@ -89,6 +89,7 @@ rtl/cache/l2_cache.v
 
 // Pure-synthesizable DDR4 DFI 4.0 subsystem (WP3)
 rtl/ddr/axi_ddr4_dfi_controller.v
+rtl/ddr/ddr4_cmd_scheduler.v
 rtl/ddr/ddr4_phy_wrapper.v
 rtl/ddr/ddr_subsys_wrapper.v
 
