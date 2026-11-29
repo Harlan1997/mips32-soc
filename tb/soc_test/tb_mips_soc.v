@@ -3765,6 +3765,16 @@ module tb_mips_soc;
                  u_soc.u_impl.g_dual_core.u_core1.u_core1.u_cpu.u_mips_cp0.CPUNUM);
 `endif
         repeat (100) @(posedge clk);
+        if (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.u_mips_cp0.ebase_out[9:0] !== 10'd0 ||
+            u_soc.u_impl.g_dual_core.u_core1.u_core1.u_cpu.u_mips_cp0.ebase_out[9:0] !== 10'd1) begin
+            $display("REGRESSION_TEST_FAILED dual-core EBase.CPUNum mismatch core0=%0d core1=%0d",
+                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.u_mips_cp0.ebase_out[9:0],
+                     u_soc.u_impl.g_dual_core.u_core1.u_core1.u_cpu.u_mips_cp0.ebase_out[9:0]);
+            $finish;
+        end
+        $display("DUAL_CORE_EBASE_CPUNUM core0=%0d core1=%0d",
+                 u_soc.u_impl.u_core_subsystem.u_core.u_cpu.u_mips_cp0.ebase_out[9:0],
+                 u_soc.u_impl.g_dual_core.u_core1.u_core1.u_cpu.u_mips_cp0.ebase_out[9:0]);
         if (^u_soc.u_impl.g_dual_core.u_core1.u_core1.u_cpu.u_mips_if_stage.pc === 1'bx) begin
             $display("REGRESSION_TEST_FAILED dual-core core1 PC is unknown");
             $finish;

@@ -16,6 +16,7 @@ RUN_DIR="${RUN_DIR}" \
 VCS_EXTRA_ARGS="+define+SOC_ENABLE_DUAL_CORE" \
 "${SCRIPT_DIR}/run.sh"
 
+grep -q "DUAL_CORE_EBASE_CPUNUM core0=0 core1=1" "${RUN_DIR}/sim.log"
 grep -q "DUAL_CORE_CORE1_ACTIVE" "${RUN_DIR}/sim.log"
 grep -q "REGRESSION_TEST_SUCCESS" "${RUN_DIR}/sim.log"
 echo "dual-core SoC gate: PASS"

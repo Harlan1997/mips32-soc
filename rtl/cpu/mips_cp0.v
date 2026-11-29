@@ -292,7 +292,7 @@ module mips_cp0 #(
                              `SOC_CP0_PRID_REVISION };
 `endif
 
-    wire [31:0] ebase_val = { 2'b10, cp0_ebase_hi, cp0_ebase_wg, 1'b0, `SOC_CP0_CPUNUM };
+    wire [31:0] ebase_val = { 2'b10, cp0_ebase_hi, cp0_ebase_wg, 1'b0, CPUNUM };
     assign ebase_out = ebase_val;
     assign bev_out   = cp0_status[22];
     assign srs_current_set_out = (`SOC_SRS_ENABLE != 0) ? cp0_srs_css : 4'd0;

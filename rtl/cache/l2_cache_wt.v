@@ -121,7 +121,7 @@ module l2_cache_wt #(
 
     assign snoop_ack = snoop_valid;
     // -------- Cache arrays (tag_ram and data_ram via SRAM wrappers) --------
-    reg                  valid_ram [NUM_SETS-1:0];
+    reg [NUM_SETS-1:0]   valid_ram;
 
     wire [INDEX_BITS-1:0] snoop_index = snoop_addr[OFFSET_BITS +: INDEX_BITS];
     wire [TAG_BITS-1:0]   snoop_tag   = snoop_addr[ADDR_WIDTH-1 : INDEX_BITS+OFFSET_BITS];
@@ -314,7 +314,7 @@ module l2_cache_wt #(
             m_b_rcvd    <= 1'b0;
             write_resp  <= 2'b00;
             snoop_invalidate_pending <= 1'b0;
-            for (i = 0; i < NUM_SETS; i = i + 1) valid_ram[i] <= 1'b0;
+            valid_ram <= {NUM_SETS{1'b0}};
         end else begin
             if (snoop_valid && snoop_line_hit) begin
                 if (state == ST_R_HIT_LOOP)
