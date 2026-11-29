@@ -1652,6 +1652,12 @@ dual-core-soc-gate:
 dcache-coherency-gate:
 	RUN_DIR=$(BUILD_DIR)/unit_tb/dcache_coherency tb/unit/dcache/run_coherency.sh
 
+coherency-litmus-gate:
+	RUN_DIR=$(BUILD_DIR)/unit_tb/scu_mesi_litmus tb/unit/coherency/run_litmus_gate.sh
+
+scu-mesi-formal-gate:
+	VCF_FILTER=scu_mesi_formal VCF_MAX_TIME=30S scripts/run_vc_formal_gate.sh
+
 cache-concurrency-gate:
 	RUN_DIR=$(BUILD_DIR)/unit_tb/cache_concurrency tb/unit/cache/run_concurrency_gate.sh
 

@@ -35,6 +35,7 @@ MODULES=(
     "icache|create_clock clk -period 10|create_reset rst_n -sense low||${ROOT_DIR}/tb/formal/sram_sp_wrapper_formal_stub.v ${ROOT_DIR}/rtl/cache/icache.v"
     "dcache|create_clock clk -period 10|create_reset rst_n -sense low||${ROOT_DIR}/tb/formal/sram_sp_wrapper_formal_stub.v ${ROOT_DIR}/rtl/cache/dcache.v"
     "l2_cache_nb|create_clock clk -period 10|create_reset por_n -sense low; create_reset rst_n -sense low|-pvalue+l2_cache_nb.SIZE_BYTES=512 -pvalue+l2_cache_nb.WAYS=8 -pvalue+l2_cache_nb.N_MSHR=2 -pvalue+l2_cache_nb.ORD_DEPTH=2 -pvalue+l2_cache_nb.WB_DEPTH=2|${ROOT_DIR}/rtl/cache/l2_cache_nb.v"
+    "scu_mesi_formal|create_clock clk -period 10|create_reset rst_n -sense low||${ROOT_DIR}/rtl/cpu/scu_mesi.v ${ROOT_DIR}/tb/formal/scu_mesi_formal.sv"
 )
 
 REPORT="${RUN_ROOT}/vc_formal_report.md"

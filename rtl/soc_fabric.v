@@ -4,8 +4,9 @@
 // =============================================================================
 
 module soc_fabric #(
-    parameter ENABLE_EXT_AXI_MASTER = 1'b0,
-    parameter ENABLE_SOC_W_SERIALIZE = 1'b1
+    parameter ENABLE_EXT_AXI_MASTER   = 1'b0,
+    parameter ENABLE_CORE1_AXI_MASTER = 1'b0,
+    parameter ENABLE_SOC_W_SERIALIZE  = 1'b1
 ) (
     input  wire        clk,
     input  wire        rst_n,
@@ -165,6 +166,42 @@ module soc_fabric #(
     output wire [1:0]  ext_rresp,
     output wire        ext_rlast,
     output wire        ext_rvalid,
+    // Master 5: Dedicated Core 1 AXI Master (v2.0 SMP; independent of ext slot 4)
+    input  wire [3:0]  m5_awid,
+    input  wire [31:0] m5_awaddr,
+    input  wire [7:0]  m5_awlen,
+    input  wire [2:0]  m5_awsize,
+    input  wire [1:0]  m5_awburst,
+    input  wire [1:0]  m5_awlock,
+    input  wire [3:0]  m5_awcache,
+    input  wire [2:0]  m5_awprot,
+    input  wire        m5_awvalid,
+    input  wire [31:0] m5_wdata,
+    input  wire [3:0]  m5_wstrb,
+    input  wire        m5_wlast,
+    input  wire        m5_wvalid,
+    input  wire        m5_bready,
+    input  wire [3:0]  m5_arid,
+    input  wire [31:0] m5_araddr,
+    input  wire [7:0]  m5_arlen,
+    input  wire [2:0]  m5_arsize,
+    input  wire [1:0]  m5_arburst,
+    input  wire [1:0]  m5_arlock,
+    input  wire [3:0]  m5_arcache,
+    input  wire [2:0]  m5_arprot,
+    input  wire        m5_arvalid,
+    input  wire        m5_rready,
+    output wire        m5_awready,
+    output wire        m5_wready,
+    output wire [3:0]  m5_bid,
+    output wire [1:0]  m5_bresp,
+    output wire        m5_bvalid,
+    output wire        m5_arready,
+    output wire [3:0]  m5_rid,
+    output wire [31:0] m5_rdata,
+    output wire [1:0]  m5_rresp,
+    output wire        m5_rlast,
+    output wire        m5_rvalid,
     output wire [3:0]  s0_awid,
     output wire [31:0] s0_awaddr,
     output wire [7:0]  s0_awlen,
@@ -350,51 +387,52 @@ module soc_fabric #(
     // via m_enable when ENABLE_EXT_AXI_MASTER=0.
     // =========================================================================
     `include "soc_config.vh"
-    localparam integer NM = 5;
+    localparam integer NM = 6;
     localparam integer NS = 5;
 
-    wire [NM-1:0] xm_enable = { ENABLE_EXT_AXI_MASTER ? 1'b1 : 1'b0,
+    wire [NM-1:0] xm_enable = { ENABLE_CORE1_AXI_MASTER ? 1'b1 : 1'b0,
+                                ENABLE_EXT_AXI_MASTER   ? 1'b1 : 1'b0,
                                 1'b1, 1'b1, 1'b1, 1'b1 };
 
-    // ---- Pack master request vectors (idx: {ext,jtag,dma,d$,i$}) ----
+    // ---- Pack master request vectors (idx: {m5/core1,ext,jtag,dma,d$,i$}) ----
     // m0 = I$ is read-only: tie its AW/W to 0.
-    wire [NM*4-1:0]  xm_awid    = { ext_awid,   jtag_awid,   m2_awid,   m1_awid,   4'd0 };
-    wire [NM*32-1:0] xm_awaddr  = { ext_awaddr, jtag_awaddr, m2_awaddr, m1_awaddr, 32'd0 };
-    wire [NM*8-1:0]  xm_awlen   = { ext_awlen,  jtag_awlen,  m2_awlen,  m1_awlen,  8'd0 };
-    wire [NM*3-1:0]  xm_awsize  = { ext_awsize, jtag_awsize, m2_awsize, m1_awsize, 3'd0 };
-    wire [NM*2-1:0]  xm_awburst = { ext_awburst,jtag_awburst,m2_awburst,m1_awburst,2'd0 };
-    wire [NM*2-1:0]  xm_awlock  = { ext_awlock, jtag_awlock, m2_awlock, m1_awlock, 2'd0 };
-    wire [NM*4-1:0]  xm_awcache = { ext_awcache,jtag_awcache,m2_awcache,m1_awcache,4'd0 };
-    wire [NM*3-1:0]  xm_awprot  = { ext_awprot, jtag_awprot, m2_awprot, m1_awprot, 3'd0 };
-    wire [NM*4-1:0]  xm_awqos   = { `SOC_XBAR_QOS_EXT, `SOC_XBAR_QOS_JTAG,
+    wire [NM*4-1:0]  xm_awid    = { m5_awid,    ext_awid,   jtag_awid,   m2_awid,   m1_awid,   4'd0 };
+    wire [NM*32-1:0] xm_awaddr  = { m5_awaddr,  ext_awaddr, jtag_awaddr, m2_awaddr, m1_awaddr, 32'd0 };
+    wire [NM*8-1:0]  xm_awlen   = { m5_awlen,   ext_awlen,  jtag_awlen,  m2_awlen,  m1_awlen,  8'd0 };
+    wire [NM*3-1:0]  xm_awsize  = { m5_awsize,  ext_awsize, jtag_awsize, m2_awsize, m1_awsize, 3'd0 };
+    wire [NM*2-1:0]  xm_awburst = { m5_awburst, ext_awburst,jtag_awburst,m2_awburst,m1_awburst,2'd0 };
+    wire [NM*2-1:0]  xm_awlock  = { m5_awlock,  ext_awlock, jtag_awlock, m2_awlock, m1_awlock, 2'd0 };
+    wire [NM*4-1:0]  xm_awcache = { m5_awcache, ext_awcache,jtag_awcache,m2_awcache,m1_awcache,4'd0 };
+    wire [NM*3-1:0]  xm_awprot  = { m5_awprot,  ext_awprot, jtag_awprot, m2_awprot, m1_awprot, 3'd0 };
+    wire [NM*4-1:0]  xm_awqos   = { `SOC_XBAR_QOS_DCACHE, `SOC_XBAR_QOS_EXT, `SOC_XBAR_QOS_JTAG,
                                     `SOC_XBAR_QOS_DMA, `SOC_XBAR_QOS_DCACHE,
                                     `SOC_XBAR_QOS_ICACHE };
-    wire [NM-1:0]    xm_awvalid = { ext_awvalid, jtag_awvalid, m2_awvalid, m1_awvalid, 1'b0 };
+    wire [NM-1:0]    xm_awvalid = { m5_awvalid, ext_awvalid, jtag_awvalid, m2_awvalid, m1_awvalid, 1'b0 };
     wire [NM-1:0]    xm_awready;
 
-    wire [NM*32-1:0] xm_wdata   = { ext_wdata, jtag_wdata, m2_wdata, m1_wdata, 32'd0 };
-    wire [NM*4-1:0]  xm_wstrb   = { ext_wstrb, jtag_wstrb, m2_wstrb, m1_wstrb, 4'd0 };
-    wire [NM-1:0]    xm_wlast   = { ext_wlast, jtag_wlast, m2_wlast, m1_wlast, 1'b0 };
-    wire [NM-1:0]    xm_wvalid  = { ext_wvalid, jtag_wvalid, m2_wvalid, m1_wvalid, 1'b0 };
+    wire [NM*32-1:0] xm_wdata   = { m5_wdata,  ext_wdata, jtag_wdata, m2_wdata, m1_wdata, 32'd0 };
+    wire [NM*4-1:0]  xm_wstrb   = { m5_wstrb,  ext_wstrb, jtag_wstrb, m2_wstrb, m1_wstrb, 4'd0 };
+    wire [NM-1:0]    xm_wlast   = { m5_wlast,  ext_wlast, jtag_wlast, m2_wlast, m1_wlast, 1'b0 };
+    wire [NM-1:0]    xm_wvalid  = { m5_wvalid, ext_wvalid, jtag_wvalid, m2_wvalid, m1_wvalid, 1'b0 };
     wire [NM-1:0]    xm_wready;
 
     wire [NM*4-1:0]  xm_bid;
     wire [NM*2-1:0]  xm_bresp;
     wire [NM-1:0]    xm_bvalid;
-    wire [NM-1:0]    xm_bready  = { ext_bready, jtag_bready, m2_bready, m1_bready, 1'b0 };
+    wire [NM-1:0]    xm_bready  = { m5_bready, ext_bready, jtag_bready, m2_bready, m1_bready, 1'b0 };
 
-    wire [NM*4-1:0]  xm_arid    = { ext_arid,   jtag_arid,   m2_arid,   m1_arid,   m0_arid };
-    wire [NM*32-1:0] xm_araddr  = { ext_araddr, jtag_araddr, m2_araddr, m1_araddr, m0_araddr };
-    wire [NM*8-1:0]  xm_arlen   = { ext_arlen,  jtag_arlen,  m2_arlen,  m1_arlen,  m0_arlen };
-    wire [NM*3-1:0]  xm_arsize  = { ext_arsize, jtag_arsize, m2_arsize, m1_arsize, m0_arsize };
-    wire [NM*2-1:0]  xm_arburst = { ext_arburst,jtag_arburst,m2_arburst,m1_arburst,m0_arburst };
-    wire [NM*2-1:0]  xm_arlock  = { ext_arlock, jtag_arlock, m2_arlock, m1_arlock, m0_arlock };
-    wire [NM*4-1:0]  xm_arcache = { ext_arcache,jtag_arcache,m2_arcache,m1_arcache,m0_arcache };
-    wire [NM*3-1:0]  xm_arprot  = { ext_arprot, jtag_arprot, m2_arprot, m1_arprot, m0_arprot };
-    wire [NM*4-1:0]  xm_arqos   = { `SOC_XBAR_QOS_EXT, `SOC_XBAR_QOS_JTAG,
+    wire [NM*4-1:0]  xm_arid    = { m5_arid,    ext_arid,   jtag_arid,   m2_arid,   m1_arid,   m0_arid };
+    wire [NM*32-1:0] xm_araddr  = { m5_araddr,  ext_araddr, jtag_araddr, m2_araddr, m1_araddr, m0_araddr };
+    wire [NM*8-1:0]  xm_arlen   = { m5_arlen,   ext_arlen,  jtag_arlen,  m2_arlen,  m1_arlen,  m0_arlen };
+    wire [NM*3-1:0]  xm_arsize  = { m5_arsize,  ext_arsize, jtag_arsize, m2_arsize, m1_arsize, m0_arsize };
+    wire [NM*2-1:0]  xm_arburst = { m5_arburst, ext_arburst,jtag_arburst,m2_arburst,m1_arburst,m0_arburst };
+    wire [NM*2-1:0]  xm_arlock  = { m5_arlock,  ext_arlock, jtag_arlock, m2_arlock, m1_arlock, m0_arlock };
+    wire [NM*4-1:0]  xm_arcache = { m5_arcache, ext_arcache,jtag_arcache,m2_arcache,m1_arcache,m0_arcache };
+    wire [NM*3-1:0]  xm_arprot  = { m5_arprot,  ext_arprot, jtag_arprot, m2_arprot, m1_arprot, m0_arprot };
+    wire [NM*4-1:0]  xm_arqos   = { `SOC_XBAR_QOS_DCACHE, `SOC_XBAR_QOS_EXT, `SOC_XBAR_QOS_JTAG,
                                     `SOC_XBAR_QOS_DMA, `SOC_XBAR_QOS_DCACHE,
                                     `SOC_XBAR_QOS_ICACHE };
-    wire [NM-1:0]    xm_arvalid = { ext_arvalid, jtag_arvalid, m2_arvalid, m1_arvalid, m0_arvalid };
+    wire [NM-1:0]    xm_arvalid = { m5_arvalid, ext_arvalid, jtag_arvalid, m2_arvalid, m1_arvalid, m0_arvalid };
     wire [NM-1:0]    xm_arready;
 
     wire [NM*4-1:0]  xm_rid;
@@ -402,7 +440,7 @@ module soc_fabric #(
     wire [NM*2-1:0]  xm_rresp;
     wire [NM-1:0]    xm_rlast;
     wire [NM-1:0]    xm_rvalid;
-    wire [NM-1:0]    xm_rready  = { ext_rready, jtag_rready, m2_rready, m1_rready, m0_rready };
+    wire [NM-1:0]    xm_rready  = { m5_rready, ext_rready, jtag_rready, m2_rready, m1_rready, m0_rready };
 
     // ---- Unpack master response vectors back to flat ports ----
     // idx0 = I$ (read-only)
@@ -460,6 +498,18 @@ module soc_fabric #(
     assign ext_rresp   = xm_rresp[4*2 +: 2];
     assign ext_rlast   = xm_rlast[4];
     assign ext_rvalid  = xm_rvalid[4];
+    // idx5 = m5 (dedicated Core 1 master)
+    assign m5_awready = xm_awready[5];
+    assign m5_wready  = xm_wready[5];
+    assign m5_bid     = xm_bid  [5*4 +: 4];
+    assign m5_bresp   = xm_bresp[5*2 +: 2];
+    assign m5_bvalid  = xm_bvalid[5];
+    assign m5_arready = xm_arready[5];
+    assign m5_rid     = xm_rid  [5*4 +: 4];
+    assign m5_rdata   = xm_rdata[5*32 +: 32];
+    assign m5_rresp   = xm_rresp[5*2 +: 2];
+    assign m5_rlast   = xm_rlast[5];
+    assign m5_rvalid  = xm_rvalid[5];
 
     // ---- Pack slave vectors (idx: {bootrom,ddr,flash,apb,sram}) ----
     wire [NS*4-1:0]  xs_awid;    wire [NS*32-1:0] xs_awaddr;  wire [NS*8-1:0] xs_awlen;

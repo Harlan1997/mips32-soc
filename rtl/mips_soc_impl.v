@@ -754,29 +754,17 @@ module mips_soc_impl #(
         end else begin : g_no_dual_core
             assign core1_coh_store_valid = 1'b0;
             assign core1_coh_store_addr = 32'd0;
-            assign fx_awid = ext_awid; assign fx_awaddr = ext_awaddr; assign fx_awlen = ext_awlen;
-            assign fx_awsize = ext_awsize; assign fx_awburst = ext_awburst; assign fx_awlock = ext_awlock;
-            assign fx_awcache = ext_awcache; assign fx_awprot = ext_awprot; assign fx_awvalid = ext_awvalid;
-            assign fx_wdata = ext_wdata; assign fx_wstrb = ext_wstrb; assign fx_wlast = ext_wlast;
-            assign fx_wvalid = ext_wvalid; assign fx_bready = ext_bready;
-            assign fx_arid = ext_arid; assign fx_araddr = ext_araddr; assign fx_arlen = ext_arlen;
-            assign fx_arsize = ext_arsize; assign fx_arburst = ext_arburst; assign fx_arlock = ext_arlock;
-            assign fx_arcache = ext_arcache; assign fx_arprot = ext_arprot; assign fx_arvalid = ext_arvalid;
-            assign fx_rready = ext_rready;
+            assign fx_awid = 4'd0; assign fx_awaddr = 32'd0; assign fx_awlen = 8'd0;
+            assign fx_awsize = 3'd0; assign fx_awburst = 2'd0; assign fx_awlock = 2'd0;
+            assign fx_awcache = 4'd0; assign fx_awprot = 3'd0; assign fx_awvalid = 1'b0;
+            assign fx_wdata = 32'd0; assign fx_wstrb = 4'd0; assign fx_wlast = 1'b0;
+            assign fx_wvalid = 1'b0; assign fx_bready = 1'b0;
+            assign fx_arid = 4'd0; assign fx_araddr = 32'd0; assign fx_arlen = 8'd0;
+            assign fx_arsize = 3'd0; assign fx_arburst = 2'd0; assign fx_arlock = 2'd0;
+            assign fx_arcache = 4'd0; assign fx_arprot = 3'd0; assign fx_arvalid = 1'b0;
+            assign fx_rready = 1'b0;
         end
     endgenerate
-
-    assign ext_awready = ENABLE_DUAL_CORE ? 1'b0 : fx_awready;
-    assign ext_wready  = ENABLE_DUAL_CORE ? 1'b0 : fx_wready;
-    assign ext_bid     = ENABLE_DUAL_CORE ? 4'd0 : fx_bid;
-    assign ext_bresp   = ENABLE_DUAL_CORE ? 2'd0 : fx_bresp;
-    assign ext_bvalid  = ENABLE_DUAL_CORE ? 1'b0 : fx_bvalid;
-    assign ext_arready = ENABLE_DUAL_CORE ? 1'b0 : fx_arready;
-    assign ext_rid     = ENABLE_DUAL_CORE ? 4'd0 : fx_rid;
-    assign ext_rdata   = ENABLE_DUAL_CORE ? 32'd0 : fx_rdata;
-    assign ext_rresp   = ENABLE_DUAL_CORE ? 2'd0 : fx_rresp;
-    assign ext_rlast   = ENABLE_DUAL_CORE ? 1'b0 : fx_rlast;
-    assign ext_rvalid  = ENABLE_DUAL_CORE ? 1'b0 : fx_rvalid;
 
     generate if (!ENABLE_DUAL_CORE) begin : g_single_core_tlb_inv_tieoff
         assign core1_tlb_inv_applied = 1'b0;
@@ -812,7 +800,8 @@ module mips_soc_impl #(
     assign core1_ipi_int = (ipi_invalidate_valid && ipi_invalidate_target) || ipi_core1_core1_invalidate;
 
     soc_fabric #(
-        .ENABLE_EXT_AXI_MASTER (ENABLE_EXT_AXI_MASTER || ENABLE_DUAL_CORE)
+        .ENABLE_EXT_AXI_MASTER   (ENABLE_EXT_AXI_MASTER),
+        .ENABLE_CORE1_AXI_MASTER (ENABLE_DUAL_CORE)
     ) u_soc_fabric (
         .clk          (clk),
         .rst_n        (soc_rst_n),
@@ -937,41 +926,76 @@ module mips_soc_impl #(
         .jtag_rresp   (jtag_rresp),
         .jtag_rlast   (jtag_rlast),
         .jtag_rvalid  (jtag_rvalid),
-        .ext_awid     (fx_awid),
-        .ext_awaddr   (fx_awaddr),
-        .ext_awlen    (fx_awlen),
-        .ext_awsize   (fx_awsize),
-        .ext_awburst  (fx_awburst),
-        .ext_awlock   (fx_awlock),
-        .ext_awcache  (fx_awcache),
-        .ext_awprot   (fx_awprot),
-        .ext_awvalid  (fx_awvalid),
-        .ext_wdata    (fx_wdata),
-        .ext_wstrb    (fx_wstrb),
-        .ext_wlast    (fx_wlast),
-        .ext_wvalid   (fx_wvalid),
-        .ext_bready   (fx_bready),
-        .ext_arid     (fx_arid),
-        .ext_araddr   (fx_araddr),
-        .ext_arlen    (fx_arlen),
-        .ext_arsize   (fx_arsize),
-        .ext_arburst  (fx_arburst),
-        .ext_arlock   (fx_arlock),
-        .ext_arcache  (fx_arcache),
-        .ext_arprot   (fx_arprot),
-        .ext_arvalid  (fx_arvalid),
-        .ext_rready   (fx_rready),
-        .ext_awready  (fx_awready),
-        .ext_wready   (fx_wready),
-        .ext_bid      (fx_bid),
-        .ext_bresp    (fx_bresp),
-        .ext_bvalid   (fx_bvalid),
-        .ext_arready  (fx_arready),
-        .ext_rid      (fx_rid),
-        .ext_rdata    (fx_rdata),
-        .ext_rresp    (fx_rresp),
-        .ext_rlast    (fx_rlast),
-        .ext_rvalid   (fx_rvalid),
+        .ext_awid     (ext_awid),
+        .ext_awaddr   (ext_awaddr),
+        .ext_awlen    (ext_awlen),
+        .ext_awsize   (ext_awsize),
+        .ext_awburst  (ext_awburst),
+        .ext_awlock   (ext_awlock),
+        .ext_awcache  (ext_awcache),
+        .ext_awprot   (ext_awprot),
+        .ext_awvalid  (ext_awvalid),
+        .ext_wdata    (ext_wdata),
+        .ext_wstrb    (ext_wstrb),
+        .ext_wlast    (ext_wlast),
+        .ext_wvalid   (ext_wvalid),
+        .ext_bready   (ext_bready),
+        .ext_arid     (ext_arid),
+        .ext_araddr   (ext_araddr),
+        .ext_arlen    (ext_arlen),
+        .ext_arsize   (ext_arsize),
+        .ext_arburst  (ext_arburst),
+        .ext_arlock   (ext_arlock),
+        .ext_arcache  (ext_arcache),
+        .ext_arprot   (ext_arprot),
+        .ext_arvalid  (ext_arvalid),
+        .ext_rready   (ext_rready),
+        .ext_awready  (ext_awready),
+        .ext_wready   (ext_wready),
+        .ext_bid      (ext_bid),
+        .ext_bresp    (ext_bresp),
+        .ext_bvalid   (ext_bvalid),
+        .ext_arready  (ext_arready),
+        .ext_rid      (ext_rid),
+        .ext_rdata    (ext_rdata),
+        .ext_rresp    (ext_rresp),
+        .ext_rlast    (ext_rlast),
+        .ext_rvalid   (ext_rvalid),
+        .m5_awid      (fx_awid),
+        .m5_awaddr    (fx_awaddr),
+        .m5_awlen     (fx_awlen),
+        .m5_awsize    (fx_awsize),
+        .m5_awburst   (fx_awburst),
+        .m5_awlock    (fx_awlock),
+        .m5_awcache   (fx_awcache),
+        .m5_awprot    (fx_awprot),
+        .m5_awvalid   (fx_awvalid),
+        .m5_wdata     (fx_wdata),
+        .m5_wstrb     (fx_wstrb),
+        .m5_wlast     (fx_wlast),
+        .m5_wvalid    (fx_wvalid),
+        .m5_bready    (fx_bready),
+        .m5_arid      (fx_arid),
+        .m5_araddr    (fx_araddr),
+        .m5_arlen     (fx_arlen),
+        .m5_arsize    (fx_arsize),
+        .m5_arburst   (fx_arburst),
+        .m5_arlock    (fx_arlock),
+        .m5_arcache   (fx_arcache),
+        .m5_arprot    (fx_arprot),
+        .m5_arvalid   (fx_arvalid),
+        .m5_rready    (fx_rready),
+        .m5_awready   (fx_awready),
+        .m5_wready    (fx_wready),
+        .m5_bid       (fx_bid),
+        .m5_bresp     (fx_bresp),
+        .m5_bvalid    (fx_bvalid),
+        .m5_arready   (fx_arready),
+        .m5_rid       (fx_rid),
+        .m5_rdata     (fx_rdata),
+        .m5_rresp     (fx_rresp),
+        .m5_rlast     (fx_rlast),
+        .m5_rvalid    (fx_rvalid),
         .s0_awid      (s0_awid),
         .s0_awaddr    (s0_awaddr),
         .s0_awlen     (s0_awlen),

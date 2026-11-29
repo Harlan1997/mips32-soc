@@ -61,6 +61,7 @@ rtl/cpu/mmu_ipi_shootdown.v
 rtl/cpu/mmu_page_frame_allocator.v
 rtl/cpu/mmu_page_table_allocator.v
 rtl/cpu/mmu_tlb_shootdown_mailbox.v
+rtl/cpu/scu_mesi.v
 
 // AXI interconnect
 rtl/axi/axi2apb_bridge.v
