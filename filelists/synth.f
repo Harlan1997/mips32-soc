@@ -23,6 +23,7 @@ rtl/clock/pulse_sync.v
 rtl/clock/reset_agg.v
 rtl/clock/reset_sync.v
 rtl/clock/soc_clk_rst_ctrl.v
+rtl/clock/qchannel_ctrl.v
 rtl/clock/sync_2ff.v
 
 // CPU & MMU subsystem
@@ -68,6 +69,7 @@ rtl/axi/axi2apb_bridge.v
 rtl/axi/axi_crossbar.v
 rtl/axi/axi_id_tracker.v
 rtl/axi/axi_read_timeout_guard.v
+rtl/axi/axi_timeout_guard.v
 
 // Cache & SRAM macro wrappers
 rtl/cache/sram_sp_wrapper.v

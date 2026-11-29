@@ -1661,6 +1661,9 @@ scu-mesi-formal-gate:
 smp-boot-gate:
 	RUN_DIR=$(BUILD_DIR)/unit_tb/smp_boot tb/unit/smp/run_smp_boot_gate.sh
 
+axi-timeout-gate:
+	RUN_DIR=$(BUILD_DIR)/unit_tb/axi_timeout_guard tb/unit/axi/run_timeout_gate.sh
+
 cache-concurrency-gate:
 	RUN_DIR=$(BUILD_DIR)/unit_tb/cache_concurrency tb/unit/cache/run_concurrency_gate.sh
 
