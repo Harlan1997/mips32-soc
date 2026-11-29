@@ -119,16 +119,17 @@ flowchart LR
 3. 新增 [filelists/synth.f](../filelists/synth.f)（96 个纯可综合 RTL 文件）与 [filelists/sim.f](../filelists/sim.f)（引用 `synth.f` + `tb/models/{dfi_phy_stub,ddr4_dram_behavioral}.sv`）；[run_rtl_synth_hygiene_audit.sh](../tb/unit/run_rtl_synth_hygiene_audit.sh) 已强门禁校验 `synth.f` 严禁包含 `tb/models/`、行为模型或未保护 `$readmemh`，并验证 `soc_chip_top` 在 `+define+SYNTHESIS +define+SOC_USE_DFI_DDR_SUBSYS` 下 `TFIPC=0`。
 4. [spyglass_lint.tcl](../tb/lint/spyglass_lint.tcl)、[spyglass_cdc.tcl](../tb/cdc/spyglass_cdc.tcl) 与 [soc_chip_top.sgdc](../tb/cdc/soc_chip_top.sgdc) 已支持 `SPYGLASS_TOP=soc_chip_top`，`stop` 列表收缩为仅含 5 个工艺宏/PHY 黑盒（`rom_sp_wrapper`、`ddr4_phy_wrapper`、`sram_sp_wrapper`、`sram_sp_be_wrapper`、`sram_async_rd_wrapper`，**0 个行为模型**）。实测 `SPYGLASS_TOP=soc_chip_top` 下 `spyglass-lint-gate`、`spyglass-rdc-gate`、`spyglass-cdc-gate` 全部 **0 FATAL / 0 ERROR**。
 
-### WP6 存储通路验证补强【现在可做】
+### WP6 存储通路验证补强【已完成（前端可控部分）】
 
-| 项 | 内容 | 门禁 |
-|---|---|---|
-| DFI 协议检查 | 命令/写数据/读使能时序关系、`init_start/complete` 握手、`ctrlupd/phyupd` 互斥 | `make ddr-dfi-protocol-gate` |
-| JEDEC 时序 SVA | tRCD / tRP / tRAS / tRC / tRRD_S/L / tFAW / tWTR_S/L / tRTP / tWR / tRFC / tREFI；同 bank 开页合法性；refresh 不饿死 | `make ddr4-jedec-timing-gate` |
-| 初始化序列 | RESET_n → CKE → MRS（MR3→MR6→MR5→MR4→MR2→MR1→MR0）→ ZQCL 顺序与间隔 | 同上 |
-| ECC / RAS | 单/双比特注入、`ecc_correctable/uncorrectable` 上报、AXI `SLVERR` 传播 | `make ddr4-ecc-inject-gate` |
-| 内存压力 | march-C / 地址线/数据线 walking / 随机读写 + refresh 并发 | `make ddr4-memtest-gate` |
-| X-prop | 去掉 `initial` 后 `-xprop` + 随机初值上电回归 | `make xprop-gate`（与缺口 #4 共用） |
+| 项 | 内容 | 门禁 | 实测结果 |
+|---|---|---|---|
+| DFI 协议检查 | 命令/写数据/读使能时序关系、`init_start/complete` 握手、`ctrlupd/phyupd` 互斥 | `make ddr-dfi-protocol-gate` | **PASS**（`act=8 rd=14 wr=14 pre=7 ref=1 vio=0`） |
+| JEDEC 时序 SVA | `tRCD`/`tRP`/`tRAS`/`tRC`/`tRRD_S/L`/`tFAW`/`tWTR_S/L`/`tRTP`/`tWR`/`tRFC`/`tREFI`；同 bank 开页合法性；refresh 不饿死（[ddr4_dfi_jedec_checker.sv](../tb/sva/ddr4_dfi_jedec_checker.sv)） | `make ddr4-jedec-timing-gate` | **PASS**（`act=48 rd=32 wr=32 pre=48 ref=5 vio=0`） |
+| ECC / RAS | 单比特（SBE 6 位）自动纠错 + 双比特（DBE）`ecc_uncorrectable_error` + AXI `SLVERR (2'b10)` 传播 + `ddr_subsys_wrapper` `INJECT_FATAL` 隔离（同步修复 `axi_ddr4_controller.v` DBE 漏报 `SLVERR` 缺陷） | `make ddr4-ecc-inject-gate` | **PASS**（`sbe=6 dbe=1 fatal_ok=1`） |
+| 内存压力 | March-C- + 32b 数据/地址线 walking + 256 次伪随机读写/字节掩码并发 auto-refresh 与 `dfi_phyupd` 握手 | `make ddr4-memtest-gate` | **PASS**（`ops=256 act=599 rd=433 wr=431 pre=598 ref=13 vio=0`） |
+| X-prop | 去掉 `initial` 后 `-xprop=tmerge +vcs+initreg+random` 上电回归 | `make xprop-gate` | **PASS (6/6)** |
+
+> 边界说明：MRS（MR3→MR6→MR5→MR4→MR2→MR1→MR0）→ ZQCL 初始化序列与真实 PHY 训练（write leveling / read DQS gate / Vref）需待 §6 外部 DDR4 PHY/Controller IP 与 Micron 官方模型到位后补齐。
 
 ---
 

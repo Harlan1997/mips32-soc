@@ -1358,6 +1358,21 @@ ddr-dfi-protocol-gate:
 	RUN_ROOT=$(BUILD_DIR)/unit_tb/ddr_dfi_protocol tb/unit/ddr/run_dfi_gate.sh
 .PHONY: ddr-dfi-protocol-gate
 
+ddr4-jedec-timing-gate:
+	chmod +x tb/unit/ddr/run_jedec_timing_gate.sh
+	RUN_ROOT=$(BUILD_DIR)/unit_tb/ddr4_jedec_timing tb/unit/ddr/run_jedec_timing_gate.sh
+.PHONY: ddr4-jedec-timing-gate
+
+ddr4-ecc-inject-gate:
+	chmod +x tb/unit/ddr/run_ecc_inject_gate.sh
+	RUN_ROOT=$(BUILD_DIR)/unit_tb/ddr4_ecc_inject tb/unit/ddr/run_ecc_inject_gate.sh
+.PHONY: ddr4-ecc-inject-gate
+
+ddr4-memtest-gate:
+	chmod +x tb/unit/ddr/run_memtest_gate.sh
+	RUN_ROOT=$(BUILD_DIR)/unit_tb/ddr4_memtest tb/unit/ddr/run_memtest_gate.sh
+.PHONY: ddr4-memtest-gate
+
 vc-formal-gate:
 	chmod +x scripts/run_vc_formal_gate.sh
 	RUN_ROOT=$(BUILD_DIR)/vc_formal scripts/run_vc_formal_gate.sh

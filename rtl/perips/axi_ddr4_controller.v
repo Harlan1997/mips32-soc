@@ -139,6 +139,7 @@ module axi_ddr4_controller #(
         ((ENABLE_ECC && INJECT_ECC_UNCORRECTABLE) ? 39'h3 : 39'd0);
     wire [31:0] ecc_data_current;
     wire ecc_corr_current, ecc_uncorr_current;
+    wire ecc_uncorr_next;
     wire [31:0] ecc_data_next;
     wire [31:0] ecc_old_write_data;
     wire [31:0] ecc_merged_write_data = {
@@ -153,7 +154,7 @@ module axi_ddr4_controller #(
         .correctable_error(ecc_corr_current), .uncorrectable_error(ecc_uncorr_current));
     ecc_secded_32 u_ecc_read_next(.data_in(32'd0),
         .code_in(mem_rd_ecc_next), .code_out(),
-        .data_out(ecc_data_next), .correctable_error(), .uncorrectable_error());
+        .data_out(ecc_data_next), .correctable_error(), .uncorrectable_error(ecc_uncorr_next));
     ecc_secded_32 u_ecc_old(.data_in(32'd0), .code_in(mem_wr_old_ecc),
         .code_out(), .data_out(ecc_old_write_data),
         .correctable_error(), .uncorrectable_error());
@@ -279,6 +280,7 @@ module axi_ddr4_controller #(
                 end else begin
                     read_left <= read_left - 1'b1;
                     read_addr <= read_addr + 32'd4;
+                    s_rresp <= read_bad ? 2'b11 : ((ENABLE_ECC && ecc_uncorr_next) ? 2'b10 : 2'b00);
                     s_rdata <= read_bad ? 32'd0 : (ENABLE_ECC ? ecc_data_next : mem_rd_data_next);
                     s_rlast <= (read_left == 1);
                 end
@@ -381,8 +383,8 @@ module axi_ddr4_controller #(
                             phy_cmd <= CMD_READ;
                             phy_addr <= read_addr;
                             s_rid <= read_id;
-                            s_rresp <= read_bad ? 2'b11 : 2'b00;
-                    s_rdata <= read_bad ? 32'd0 : (ENABLE_ECC ? ecc_data_current : mem_rd_data_cur);
+                            s_rresp <= read_bad ? 2'b11 : ((ENABLE_ECC && ecc_uncorr_current) ? 2'b10 : 2'b00);
+                            s_rdata <= read_bad ? 32'd0 : (ENABLE_ECC ? ecc_data_current : mem_rd_data_cur);
                             s_rlast <= (read_left == 0);
                             s_rvalid <= 1'b1;
                             state <= ST_READ_DATA;
