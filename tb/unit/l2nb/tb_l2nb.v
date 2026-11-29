@@ -11,7 +11,7 @@
 `timescale 1ns/1ps
 
 module tb_l2nb;
-    reg clk=0, rst_n=0;
+    reg clk=0, por_n=0, rst_n=0;
     always #5 clk=~clk;
 
     // upstream (we are master)
@@ -39,7 +39,7 @@ module tb_l2nb;
     wire       snoop_hit;
 
     l2_cache_nb #(.N_MSHR(8), .ORD_DEPTH(8), .WB_DEPTH(4)) dut (
-        .clk(clk), .rst_n(rst_n),
+        .clk(clk), .por_n(por_n), .rst_n(rst_n),
         .s_awid(s_awid),.s_awaddr(s_awaddr),.s_awlen(s_awlen),.s_awsize(s_awsize),
         .s_awburst(s_awburst),.s_awvalid(s_awvalid),.s_awready(s_awready),
         .s_wdata(s_wdata),.s_wstrb(s_wstrb),.s_wlast(s_wlast),.s_wvalid(s_wvalid),.s_wready(s_wready),
@@ -247,7 +247,7 @@ module tb_l2nb;
         s_awid=0; s_awaddr=0; s_awlen=0; s_awsize=0; s_awburst=1;
         s_arid=0; s_araddr=0; s_arlen=0; s_arsize=0; s_arburst=1;
         s_wdata=0; s_wstrb=0;
-        #23 rst_n=1; @(negedge clk); repeat(2) @(negedge clk);
+        #23 por_n=1; rst_n=1; @(negedge clk); repeat(2) @(negedge clk);
 
         // T1 parity: cold miss, then hit (same line), single-beat reads
         issue_read(4'd1, 32'h0000_1000, 8'd0); wait_reads;

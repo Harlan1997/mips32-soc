@@ -5,7 +5,7 @@
 `timescale 1ns/1ps
 
 module tb_l2nb_parallel;
-    reg clk=0, rst_n=0;
+    reg clk=0, por_n=0, rst_n=0;
     always #5 clk=~clk;
 
     reg [3:0] s_awid; reg [31:0] s_awaddr; reg [7:0] s_awlen;
@@ -29,7 +29,7 @@ module tb_l2nb_parallel;
 
     l2_cache_nb #(.N_MSHR(8), .ORD_DEPTH(8), .WB_DEPTH(4),
                   .DOWNSTREAM_SLOTS(2)) dut (
-        .clk(clk), .rst_n(rst_n),
+        .clk(clk), .por_n(por_n), .rst_n(rst_n),
         .s_awid(s_awid), .s_awaddr(s_awaddr), .s_awlen(s_awlen),
         .s_awsize(s_awsize), .s_awburst(s_awburst), .s_awvalid(s_awvalid),
         .s_awready(s_awready), .s_wdata(s_wdata), .s_wstrb(s_wstrb),
@@ -233,7 +233,7 @@ module tb_l2nb_parallel;
             exp_valid[i]=0; exp_error[i]=0; exp_addr[i]=0; exp_beat[i]=0;
         end
         inject_r_error=0;
-        #23 rst_n=1;
+        #23 por_n=1; rst_n=1;
         // Fill and dirty one line, then force a dirty replacement while a
         // second clean miss is launched in parallel.
         begin : DIRTY_OVERLAP integer j;

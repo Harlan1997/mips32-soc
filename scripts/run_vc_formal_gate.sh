@@ -34,7 +34,7 @@ MODULES=(
     "axi_crossbar|create_clock clk -period 10|create_reset rst_n -sense low||${ROOT_DIR}/rtl/axi/axi_crossbar.v"
     "icache|create_clock clk -period 10|create_reset rst_n -sense low||${ROOT_DIR}/rtl/cache/sram_sp_wrapper.v ${ROOT_DIR}/rtl/cache/icache.v"
     "dcache|create_clock clk -period 10|create_reset rst_n -sense low||${ROOT_DIR}/rtl/cache/sram_sp_wrapper.v ${ROOT_DIR}/rtl/cache/dcache.v"
-    "l2_cache_nb|create_clock clk -period 10|create_reset rst_n -sense low|-pvalue+l2_cache_nb.NUM_WAYS=2 -pvalue+l2_cache_nb.NUM_SETS=4|${ROOT_DIR}/rtl/cache/l2_cache_nb.v"
+    "l2_cache_nb|create_clock clk -period 10|create_reset por_n -sense low; create_reset rst_n -sense low|-pvalue+l2_cache_nb.NUM_WAYS=2 -pvalue+l2_cache_nb.NUM_SETS=4|${ROOT_DIR}/rtl/cache/l2_cache_nb.v"
 )
 
 REPORT="${RUN_ROOT}/vc_formal_report.md"

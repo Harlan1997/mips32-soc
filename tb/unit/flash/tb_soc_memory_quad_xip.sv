@@ -67,6 +67,7 @@ module tb_soc_memory_quad_xip;
         .ENABLE_QSPI_QUAD        (1'b1)
     ) dut (
         .clk          (clk),
+        .por_n        (rst_n),
         .rst_n        (rst_n),
         .spi_sclk     (spi_sclk),
         .spi_cs_n     (spi_cs_n),

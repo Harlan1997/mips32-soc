@@ -132,11 +132,6 @@ module l2_cache_wt #(
     assign snoop_hit = snoop_valid && snoop_line_hit;
 
     integer i;
-    initial begin
-        for (i = 0; i < NUM_SETS; i = i + 1) begin
-            valid_ram[i] = 1'b0;
-        end
-    end
 
     // -------- FSM --------
     localparam ST_IDLE       = 4'd0;
@@ -511,7 +506,7 @@ module l2_cache_wt #(
         .WIDTH      (TAG_BITS),
         .ADDR_W     (INDEX_BITS),
         .RESET_ZERO (0),
-        .INIT_ZERO  (1),
+        .INIT_ZERO  (0),
         .BYTE_EN    (0),
         .STRB_W     (1)
     ) u_tag_ram (
@@ -544,7 +539,7 @@ module l2_cache_wt #(
         .WIDTH      (DATA_WIDTH),
         .ADDR_W     (INDEX_BITS + WORD_BITS),
         .RESET_ZERO (0),
-        .INIT_ZERO  (1),
+        .INIT_ZERO  (0),
         .BYTE_EN    (1),
         .STRB_W     (4)
     ) u_data_ram (

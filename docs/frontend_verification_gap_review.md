@@ -33,7 +33,7 @@
 | 1 | 静态验证（Lint/CDC/RDC/Formal） | 🟡 部分（Lint/CDC/RDC 已闭合，Formal 仅做到有界无反例） | SpyGlass `lint/lint_rtl`（**0 ERROR / 0 FATAL**，`CombLoop=0`、`InferLatch=0`、`ErrorAnalyzeBBox=0`、`UndrivenInTerm-ML=0`）、`cdc/cdc_verify_struct` + `cdc/cdc_verify`（均 **0 ERROR / 0 FATAL**）、`rdc/rdc_verify_struct`（**0 ERROR / 0 FATAL / 0 WARNING**）与 `jtag-cdc-sweep-gate`（15/15 PASS）均已闭合；VC Formal（12/12，`falsified=0`、`proven=133`）受 3 GiB / 1 worker / `45S` 限制未跑多引擎长时窗证明，仍有 `undetermined`（如 `axi_crossbar` 37 条），尚未达到全量 `proven`（见 §1） |
 | 2 | 覆盖率 | 🟢 已在最新 RTL 复跑闭合 | 见 §0.2、§2（41/41 功能组 `100.00%`，77 个纯 RTL 模块 Tier-A 达标） |
 | 3 | 产品配置冻结 | 🟡 仅分类 | 已梳理 [product_config_matrix.md](product_config_matrix.md)；未冻结、未建矩阵回归 |
-| 4 | `initial` / X-prop | 🔴 未开始 | 见 §4 |
+| 4 | `initial` / X-prop | 🟢 已完成 | 可综合 RTL 0 `initial` 块（`rtl-lint-hygiene-gate` 强制门禁，原 `axi_boot_rom`/`axi_ddr4_controller` 豁免已关闭）；L2 WB/NB 已落地 `por_n` 冷启动硬件失效 FSM 与 `rst_n` 热复位保留；新增 `make xprop-gate`（6/6 套件含全芯片 `soc_smoke_xprop` 在 VCS `-xprop=tmerge +vcs+initreg+random` 多初始化模式通过）及冷/热/在途/初始化中复位全组合测试（见 §4） |
 | 5 | 存储通路行为模型 | 🔴 未开始（方案已定） | RTL 边界整改见 [memory_path_productization_plan.md](memory_path_productization_plan.md)；PHY/器件签核外部输入阻塞 |
 | 6 | ISA 合规 / 长程 cosim | 🔴 未开始 | |
 | 7 | 多核一致性 | 🔴 未开始 | 依赖产品拍板 |
@@ -46,7 +46,7 @@
 | 14 | 外设范围 | 🔴 待产品拍板 | |
 | 15 | 回归基础设施 | 🟡 部分 | 有统一入口；无 CI、无多种子管理 |
 | 16 | 文档口径 | 🟢 基本完成 | 临时/过程文档已归档；仍缺 SHA 冻结的 release 包 |
-| 17 | 产品 RTL 卫生 | 🟡 部分 | 调试/注错宏已受门禁；仍有遗留项（见 §1.4、§4） |
+| 17 | 产品 RTL 卫生 | 🟡 部分 | 调试/注错宏及零 `initial` 已受门禁（原 `axi_boot_rom`/`axi_ddr4_controller` 豁免已关闭）；仍遗留 `TB_LINUX_DIFF_UART_TIMING` 宏（见 §1.4） |
 
 ---
 
@@ -112,19 +112,22 @@
 - **进展**：已将全部宏分类为固定常量/合法特性/非产品开关，见 [product_config_matrix.md](product_config_matrix.md)。
 - **未完成**：没有拍板"唯一产品配置"；没有对合法配置建立 smoke + ISG + coverage 的矩阵回归；`*_HAZARD_*`、`*_ROLLBACK_*` 这类针对 Linux 的定点补丁开关仍缺根因级验证（formal 或定向随机）。
 
-### 4. 仿真专用初始化语义混在可综合 RTL 里
+### 4. 仿真专用初始化语义混在可综合 RTL 里（🟢 已完成）
 
-本轮复核实测，`rtl` 中（排除 `*_behavioral.v` 与 `*_model.v`）共有 7 个文件含 `initial`：
+已按业界标准完成可综合 RTL 的 `initial` 块清理、冷/热复位分离与硬件初始化 FSM 落地，并新增 VCS `-xprop` + 随机初始化门禁：
 
-| 文件 | `initial` 的作用 | 风险 |
+| 文件 | 整改内容 | 状态 |
 |---|---|---|
-| [l2_cache_caching.v](../rtl/cache/l2_cache_caching.v#L159)、[l2_cache_nb.v](../rtl/cache/l2_cache_nb.v#L146) | 清零 `valid_ram`/`dirty_ram`/`plru_ram`，用于"warm reset 保留内容" | **高**：综合忽略 `initial`，上电后 valid 位为 X |
-| [l2_cache_wt.v](../rtl/cache/l2_cache_wt.v#L134) | 清零 `valid_ram`/`tag_ram`/`data_ram` | 中：该文件同时在异步复位中清 `valid_ram`，但 flop 数量需与后端确认 |
-| [axi_sram.v](../rtl/perips/axi_sram.v#L58)、[axi_boot_rom.v](../rtl/perips/axi_boot_rom.v#L69)（`axi_ddr4_controller` 的 `initial` 已剥离至 `ddr4_backing_mem_behavioral.v`） | 存储阵列清零/镜像预加载 | 中：存储宏本身不需要清零，但清零会掩盖"读未初始化"类缺陷 |
-| [dcache.v](../rtl/cache/dcache.v#L255) | trace 变量初始化，位于 `DCACHE_ARRAY_TRACE` 保护内 | 低（已被卫生门禁覆盖） |
+| [l2_cache_caching.v](../rtl/cache/l2_cache_caching.v)、[l2_cache_nb.v](../rtl/cache/l2_cache_nb.v) | 移除 `initial` 块；新增 `por_n` 冷复位驱动的硬件自动失效 FSM（1 set/cycle 清零 `valid_ram`/`dirty_ram`/`plru_ram`，初始化期间反压 AXI 请求并门控 `snoop_hit`），保留 `rst_n` 热复位对脏行的保持语义；SoC 顶层 [mips_soc_impl.v](../rtl/mips_soc_impl.v) 新增独立 3 级 `u_soc_por_sync` 接入 [soc_memory_subsystem.v](../rtl/soc_memory_subsystem.v) 与 [l2_cache.v](../rtl/cache/l2_cache.v) | ✅ 已闭环 |
+| [l2_cache_wt.v](../rtl/cache/l2_cache_wt.v)、[sram_async_rd_wrapper.v](../rtl/cache/sram_async_rd_wrapper.v) | 移除冗余 `initial` 清零块，关闭 `INIT_ZERO` | ✅ 已闭环 |
+| [axi_sram.v](../rtl/perips/axi_sram.v) | 移除 `initial` 阵列清零块（真实 SRAM 上电未知，写后读经 X-prop 验证） | ✅ 已闭环 |
+| [axi_boot_rom.v](../rtl/perips/axi_boot_rom.v)、[rom_sp_wrapper.v](../rtl/perips/rom_sp_wrapper.v) | 将 mask-ROM 存储阵列与 `$readmemh`/`+BOOT_ROM_HEX` 剥离至独立可替换包装模块（`ifndef SYNTHESIS`）；SpyGlass Lint/CDC/RDC 现已 100% 覆盖 `axi_boot_rom` 控制器逻辑 | ✅ 已闭环 |
+| [dcache.v](../rtl/cache/dcache.v#L255) | trace 变量初始化位于 `DCACHE_ARRAY_TRACE` 保护内，已被卫生门禁与 `-DSYNTHESIS` 剥离校验覆盖 | ✅ 已闭环 |
 
-- 要补的验证：VCS `-xprop` 与"去掉 `initial`、随机初始化"的回归；硬件 cache 初始化/失效 FSM 及测试；明确 warm/cold reset 规格并做复位场景全组合测试（checklist F.8）。
-- 当前**没有**对应的 `-xprop` 门禁。
+- **已落地门禁与实测证据**：
+  - `make rtl-lint-hygiene-gate`：已关闭 `axi_boot_rom`/`axi_ddr4_controller` 豁免，新增可综合 RTL **0 `initial` 块**静态扫描门禁（PASS，0 TFIPC warning）。
+  - `make xprop-gate`（[run_xprop_gate.sh](../scripts/run_xprop_gate.sh)，已接入 `frontend-baseline-gate`）：在 VCS `-xprop=tmerge +vcs+initreg+random` 及多运行时初始化模式（`0`、`1`、随机种子 `12345`/`67890`）下，6/6 套件全部通过——含冷/热/在途/初始化中复位全组合测试（[tb_reset_combinations.sv](../tb/unit/reset/tb_reset_combinations.sv)）、`l2_wt_xprop`、`icache_xprop`、`dcache_xprop`、`boot_rom_xprop` 及全芯片 `soc_smoke_xprop`。
+  - 全量静态/单元复核：`make rtl-frontend-compile`（8/8）、`make verilator-lint-gate`（3/3）、`make spyglass-lint-gate`、`make spyglass-cdc-gate`（0 CDC ERROR）、`make dut-block-unit-gate`（10/10）均通过。
 
 ### 5. 存储通路仍是行为模型
 
@@ -152,7 +155,7 @@
 14. **外设范围**：I2C、SPI master、SD/eMMC、Ethernet、USB、PWM、RTC、eFuse/OTP、secure boot、GPIO 边沿中断目前都没有 RTL，需产品定义后再进入 vPlan。
 15. **回归基础设施（部分）**：`make frontend-baseline-gate` 已作为统一入口（含 `perf-benchmark-baseline-gate`）；仓库中**没有任何 CI 配置**，没有夜间回归、多种子管理、回归看板，也没有 test ↔ vPlan 的自动追溯。
 16. **文档口径（基本完成）**：[RELEASE_BASELINE.md](RELEASE_BASELINE.md)、[coverage_plan.md](coverage_plan.md)、[signoff_criteria.md](signoff_criteria.md)、[frontend_signoff_checklist.md](frontend_signoff_checklist.md)、[vplan.md](vplan.md)（v0.2）已对齐；临时/过程文档已归档至 `docs/tmp/` 与 `docs/archive/`。仍缺**绑定到具体 commit SHA** 的 release 包（命令、报告、未决风险）。
-17. **产品 RTL 卫生（部分）**：`DCACHE_ARRAY_TRACE`、`L1_NB_DEBUG`、`ROB_FIFO_DEBUG`、`DEBUG_DIRECT_JAL`、`DEBUG_BRANCH_LIKELY` 已受 `ifdef` 隔离，`SOC_AXI_RESP_ERROR_INJECT_*` 默认值为 `0`，并由 [run_rtl_synth_hygiene_audit.sh](../tb/unit/run_rtl_synth_hygiene_audit.sh)（`make rtl-lint-hygiene-gate`）做静态与 `-DSYNTHESIS` 预处理校验。遗留项见 §1.4 与 §4。注意：门禁中对 `axi_boot_rom`、`axi_ddr4_controller` 的预加载 `initial` 块做了**豁免**，该豁免随 §4 一并关闭。
+17. **产品 RTL 卫生（部分）**：`DCACHE_ARRAY_TRACE`、`L1_NB_DEBUG`、`ROB_FIFO_DEBUG`、`DEBUG_DIRECT_JAL`、`DEBUG_BRANCH_LIKELY` 已受 `ifdef` 隔离，`SOC_AXI_RESP_ERROR_INJECT_*` 默认值为 `0`，并由 [run_rtl_synth_hygiene_audit.sh](../tb/unit/run_rtl_synth_hygiene_audit.sh)（`make rtl-lint-hygiene-gate`）做静态与 `-DSYNTHESIS` 预处理校验。原对 `axi_boot_rom`、`axi_ddr4_controller` 预加载 `initial` 块的豁免已随 §4 关闭，现强制 0 非豁免可综合 `initial` 块；仅余 §1.4 中 `TB_LINUX_DIFF_UART_TIMING` 宏遗留。
 
 ---
 

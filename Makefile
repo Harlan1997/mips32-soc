@@ -1358,7 +1358,12 @@ vc-formal-gate:
 	RUN_ROOT=$(BUILD_DIR)/vc_formal scripts/run_vc_formal_gate.sh
 .PHONY: vc-formal-gate
 
-frontend-baseline-gate: rtl-frontend-compile rtl-lint-hygiene-gate verilator-lint-gate spyglass-lint-gate verification-foundation-gate ddr-contract-entry-audit vc-formal-gate dut-block-unit-gate perf-benchmark-baseline-gate coverage-strict-clean-gate
+xprop-gate:
+	chmod +x scripts/run_xprop_gate.sh
+	RUN_ROOT=$(BUILD_DIR)/xprop_gate scripts/run_xprop_gate.sh
+.PHONY: xprop-gate
+
+frontend-baseline-gate: rtl-frontend-compile rtl-lint-hygiene-gate verilator-lint-gate spyglass-lint-gate xprop-gate verification-foundation-gate ddr-contract-entry-audit vc-formal-gate dut-block-unit-gate perf-benchmark-baseline-gate coverage-strict-clean-gate
 	@if [ -d "$(BUILD_DIR)/verify_commercial_cov/report_commercial" ]; then \
 		python3 scripts/check_commercial_coverage.py "$(BUILD_DIR)/verify_commercial_cov/report_commercial" --require-100-groups; \
 	else \

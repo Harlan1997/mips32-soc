@@ -67,6 +67,7 @@ def vcs_file_list():
         "rtl/clock/reset_sync.v",
         "rtl/clock/sync_2ff.v",
         "rtl/perips/ddr4_backing_mem_behavioral.v",
+        "rtl/perips/rom_sp_wrapper.v",
         "rtl/perips/jtag_debug_top.v",
         "rtl/cache/sram_sp_wrapper.v",
         "rtl/cache/sram_async_rd_wrapper.v",

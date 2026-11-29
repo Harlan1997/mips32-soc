@@ -27,6 +27,7 @@ rtl_root = sys.argv[1]
 behav_suffixes = ("_behavioral.v", "axi_ddr_model.v", "axi_flash_image_model.v")
 unguarded_fatal = []
 unguarded_debug = []
+unguarded_initial = []
 allowed_ifdef_macros = (
     "SIMULATION", "DCACHE_ARRAY_TRACE", "L1_NB_DEBUG", "ROB_FIFO_DEBUG",
     "DEBUG_DIRECT_JAL", "DEBUG_BRANCH_LIKELY", "FORMAL",
@@ -61,6 +62,8 @@ for dp, _, fns in os.walk(rtl_root):
                     unguarded_fatal.append(f"{rel}:{ln}: {line.strip()}")
                 elif not is_guarded_debug and re.search(r"\$(display|write|value\$plusargs|test\$plusargs)\b", code_only):
                     unguarded_debug.append(f"{rel}:{ln}: {line.strip()}")
+                if not is_guarded_debug and re.search(r"\binitial\b", code_only):
+                    unguarded_initial.append(f"{rel}:{ln}: {line.strip()}")
 
 if unguarded_fatal:
     print("ERROR: unguarded $finish/$stop in synthesizable RTL:", file=sys.stderr)
@@ -70,6 +73,11 @@ if unguarded_fatal:
 if unguarded_debug:
     print("ERROR: unguarded $display/$write/$*plusargs in synthesizable RTL:", file=sys.stderr)
     for item in unguarded_debug:
+        print("  " + item, file=sys.stderr)
+    sys.exit(1)
+if unguarded_initial:
+    print("ERROR: unguarded initial block in synthesizable RTL:", file=sys.stderr)
+    for item in unguarded_initial:
         print("  " + item, file=sys.stderr)
     sys.exit(1)
 
@@ -85,7 +93,7 @@ for dbg_macro in ("DCACHE_ARRAY_TRACE", "L1_NB_DEBUG", "ROB_FIFO_DEBUG", "DEBUG_
         print(f"ERROR: debug macro {dbg_macro} must not be defined in soc_config.vh", file=sys.stderr)
         sys.exit(1)
 
-print("RTL hygiene check: 0 unguarded $finish/$stop, 0 unguarded debug tasks, inject/debug defaults clean.")
+print("RTL hygiene check: 0 unguarded $finish/$stop, 0 unguarded debug tasks, 0 synthesizable initial blocks, inject/debug defaults clean.")
 PY
 
 # 2. Preprocessor strip check under default product config + -DSYNTHESIS
