@@ -32,9 +32,13 @@ jobs:
           make verilator-lint-gate
           make vplan-traceability-gate
 
-      - name: AXI checker self-test & X-prop random-init gate
+      - name: AXI checker self-test, DDR4 DFI/JEDEC/ECC/Memtest & X-prop gate
         run: |
           make axi-checker-selftest-gate
+          make ddr-dfi-protocol-gate
+          make ddr4-jedec-timing-gate
+          make ddr4-ecc-inject-gate
+          make ddr4-memtest-gate
           make xprop-gate
 
       - name: UVM RAL + peripheral agent gate

@@ -30,10 +30,16 @@ module sram_sp_be_wrapper #(
 
 `ifndef SYNTHESIS
     integer init_idx;
+    reg [4095:0] fw_hex_file;
     initial begin
         rdata = {DATA_W{1'b0}};
         for (init_idx = 0; init_idx < DEPTH; init_idx = init_idx + 1) begin
             ram[init_idx] = {DATA_W{1'b0}};
+        end
+        fw_hex_file = "";
+        if ($value$plusargs("FW_HEX=%s", fw_hex_file)) begin
+            $display("sram_sp_be_wrapper: loading firmware from %0s", fw_hex_file);
+            $readmemh(fw_hex_file, ram);
         end
     end
 

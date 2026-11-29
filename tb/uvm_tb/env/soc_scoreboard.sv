@@ -77,8 +77,10 @@ class soc_scoreboard extends uvm_scoreboard;
     endfunction
 
     function bit is_sram_window(logic [31:0] addr);
-        return (((addr & `SOC_64KB_REGION_MASK) == `SOC_BOOT_BASE) ||
-                ((addr & `SOC_64KB_REGION_MASK) == `SOC_SRAM_ALIAS_BASE));
+        // Unified 128 KB on-chip Boot SRAM window (WP1): 0x0000_0000..0x0001_FFFF
+        // and kseg0/kseg1 aliases (0x8000_0000..0x8001_FFFF, 0xA000_0000..0xA001_FFFF).
+        return (((addr & 32'hFFFE_0000) == `SOC_BOOT_BASE) ||
+                ((addr & 32'hFFFE_0000) == `SOC_SRAM_ALIAS_BASE));
     endfunction
 
     function bit is_apb_window(logic [31:0] addr);
