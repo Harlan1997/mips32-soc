@@ -94,6 +94,69 @@ for dbg_macro in ("DCACHE_ARRAY_TRACE", "L1_NB_DEBUG", "ROB_FIFO_DEBUG", "DEBUG_
         sys.exit(1)
 
 print("RTL hygiene check: 0 unguarded $finish/$stop, 0 unguarded debug tasks, 0 synthesizable initial blocks, inject/debug defaults clean.")
+
+# 1b. Audit filelists/synth.f for behavioral models, tb/models/, or unguarded $readmemh
+synth_f = os.path.join(os.path.dirname(rtl_root), "filelists", "synth.f")
+if not os.path.isfile(synth_f):
+    print(f"ERROR: missing {synth_f}", file=sys.stderr)
+    sys.exit(1)
+
+forbidden_patterns = (
+    "tb/models/",
+    "axi_ddr_model.v",
+    "axi_ddr_behavioral.v",
+    "axi_ddr4_controller.v",
+    "ddr4_backing_mem_behavioral.v",
+    "ddr4_phy_behavioral.v",
+    "axi_flash_image_model.v",
+    "spi_flash_behavioral.v",
+    "qspi_flash_quad_behavioral.v",
+)
+synth_files = []
+with open(synth_f, "r") as fh:
+    for raw in fh:
+        line = raw.strip()
+        if not line or line.startswith("//") or line.startswith("+") or line.startswith("-"):
+            continue
+        for pat in forbidden_patterns:
+            if pat in line:
+                print(f"ERROR: forbidden simulation/behavioral file in filelists/synth.f: {line}", file=sys.stderr)
+                sys.exit(1)
+        full = os.path.join(os.path.dirname(rtl_root), line)
+        if not os.path.isfile(full):
+            print(f"ERROR: missing file listed in filelists/synth.f: {line}", file=sys.stderr)
+            sys.exit(1)
+        synth_files.append((line, full))
+
+unguarded_readmem = []
+for rel, full in synth_files:
+    in_translate_off = False
+    ifdef_stack = []
+    with open(full, "r", errors="ignore") as fh:
+        for ln, line in enumerate(fh, 1):
+            if re.search(r"//\s*(synopsys|synthesis)\s+translate_off", line):
+                in_translate_off = True
+            elif re.search(r"//\s*(synopsys|synthesis)\s+translate_on", line):
+                in_translate_off = False
+            m_if = re.match(r"^\s*`(ifdef|ifndef)\s+(\w+)", line)
+            if m_if:
+                ifdef_stack.append((m_if.group(1), m_if.group(2)))
+            elif re.match(r"^\s*`endif\b", line) and ifdef_stack:
+                ifdef_stack.pop()
+            is_guarded = in_translate_off or any(
+                (k == "ifndef" and v == "SYNTHESIS") for k, v in ifdef_stack
+            )
+            code_only = re.sub(r"//.*", "", line)
+            if not is_guarded and re.search(r"\$readmem[hb]\b", code_only):
+                unguarded_readmem.append(f"{rel}:{ln}: {line.strip()}")
+
+if unguarded_readmem:
+    print("ERROR: unguarded $readmemh/$readmemb in filelists/synth.f:", file=sys.stderr)
+    for item in unguarded_readmem:
+        print("  " + item, file=sys.stderr)
+    sys.exit(1)
+
+print(f"filelists/synth.f audit: PASS ({len(synth_files)} pure-synth RTL files, 0 behavioral models, 0 unguarded $readmemh).")
 PY
 
 # 2. Preprocessor strip check under default product config + -DSYNTHESIS
@@ -146,4 +209,23 @@ vcs -full64 -sverilog +lint=TFIPC-L -timescale=1ns/1ps \
     -top soc_top -l lint_compile.log
 
 tfipc_count=$(grep -c 'Warning-\[TFIPC\]' lint_compile.log || true)
-echo "RTL lint hygiene audit: PASS (soc_top compiled cleanly, TFIPC warnings=${tfipc_count})"
+echo "RTL lint hygiene audit (soc_top): PASS (soc_top compiled cleanly, TFIPC warnings=${tfipc_count})"
+
+# 3. VCS lint compile check on pure-synthesizable soc_chip_top via filelists/synth.f
+mkdir -p "${RUN_DIR}/chip_top"
+(
+    cd "${ROOT_DIR}"
+    vcs -full64 -sverilog +lint=TFIPC-L -timescale=1ns/1ps \
+        +define+SYNTHESIS +define+SOC_USE_DFI_DDR_SUBSYS \
+        -f filelists/synth.f \
+        -top soc_chip_top \
+        -Mdir="${RUN_DIR}/chip_top/csrc" \
+        -o "${RUN_DIR}/chip_top/simv" \
+        -l "${RUN_DIR}/chip_top/lint_compile.log"
+)
+chip_tfipc=$(grep -c 'Warning-\[TFIPC\]' "${RUN_DIR}/chip_top/lint_compile.log" || true)
+if [ "${chip_tfipc}" -ne 0 ]; then
+    echo "ERROR: soc_chip_top has ${chip_tfipc} TFIPC warnings" >&2
+    exit 1
+fi
+echo "RTL lint hygiene audit (soc_chip_top + synth.f): PASS (TFIPC warnings=0)"

@@ -47,6 +47,24 @@ module mips_soc_impl #(
     input  wire        tdi,
     output wire        tdo,
 
+`ifdef SOC_USE_DFI_DDR_SUBSYS
+    // External DDR4 x16 Chip Pins (product DFI subsystem path)
+    output wire        ddr_ck_t,
+    output wire        ddr_ck_c,
+    output wire        ddr_cke,
+    output wire        ddr_cs_n,
+    output wire        ddr_act_n,
+    output wire [16:0] ddr_addr,
+    output wire [1:0]  ddr_ba,
+    output wire        ddr_bg,
+    output wire        ddr_odt,
+    output wire        ddr_reset_n,
+    inout  wire [15:0] ddr_dq,
+    inout  wire [1:0]  ddr_dqs_t,
+    inout  wire [1:0]  ddr_dqs_c,
+    output wire [1:0]  ddr_dm_n,
+`endif
+
     // External UVM AXI Master for Stress Testing
     input  wire [3:0]  ext_awid,
     input  wire [31:0] ext_awaddr,
@@ -1166,6 +1184,22 @@ module mips_soc_impl #(
         .ddr4_ecc_correctable_error(ddr4_ecc_correctable_error),
         .ddr4_ecc_uncorrectable_error(ddr4_ecc_uncorrectable_error),
         .ddr4_error_code         (ddr4_error_code),
+`ifdef SOC_USE_DFI_DDR_SUBSYS
+        .ddr_ck_t                (ddr_ck_t),
+        .ddr_ck_c                (ddr_ck_c),
+        .ddr_cke                 (ddr_cke),
+        .ddr_cs_n                (ddr_cs_n),
+        .ddr_act_n               (ddr_act_n),
+        .ddr_addr                (ddr_addr),
+        .ddr_ba                  (ddr_ba),
+        .ddr_bg                  (ddr_bg),
+        .ddr_odt                 (ddr_odt),
+        .ddr_reset_n             (ddr_reset_n),
+        .ddr_dq                  (ddr_dq),
+        .ddr_dqs_t               (ddr_dqs_t),
+        .ddr_dqs_c               (ddr_dqs_c),
+        .ddr_dm_n                (ddr_dm_n),
+`endif
         .coh_snoop_addr          (core0_coh_store_valid ? core0_coh_store_addr : core1_coh_store_addr),
         .coh_snoop_valid         (core0_coh_store_valid | core1_coh_store_valid),
 
@@ -1313,6 +1347,7 @@ module mips_soc_impl #(
         .s4_rready    (s4_rready)
     );
 
+`ifndef SYNTHESIS
     // synopsys translate_off
     task preload_sram_hex;
         input [4095:0] hex_path;
@@ -1321,6 +1356,7 @@ module mips_soc_impl #(
         end
     endtask
     // synopsys translate_on
+`endif
 
     wire uart_tx_int, uart_rts_n_int, uart_dtr_n_int;
     wire uart_rx_int, uart_cts_n_int, uart_dsr_n_int, uart_dcd_n_int, uart_ri_n_int;

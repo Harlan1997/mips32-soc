@@ -41,6 +41,22 @@ module soc_memory_subsystem #(
     output wire        ddr4_ecc_correctable_error,
     output wire        ddr4_ecc_uncorrectable_error,
     output wire [15:0] ddr4_error_code,
+`ifdef SOC_USE_DFI_DDR_SUBSYS
+    output wire        ddr_ck_t,
+    output wire        ddr_ck_c,
+    output wire        ddr_cke,
+    output wire        ddr_cs_n,
+    output wire        ddr_act_n,
+    output wire [16:0] ddr_addr,
+    output wire [1:0]  ddr_ba,
+    output wire        ddr_bg,
+    output wire        ddr_odt,
+    output wire        ddr_reset_n,
+    inout  wire [15:0] ddr_dq,
+    inout  wire [1:0]  ddr_dqs_t,
+    inout  wire [1:0]  ddr_dqs_c,
+    output wire [1:0]  ddr_dm_n,
+`endif
 
     input  wire [3:0]  s0_awid,
     input  wire [31:0] s0_awaddr,
@@ -320,6 +336,7 @@ module soc_memory_subsystem #(
     );
 `endif
 
+`ifndef SYNTHESIS
     // synopsys translate_off
     task preload_sram_hex;
         input [4095:0] hex_path;
@@ -328,19 +345,85 @@ module soc_memory_subsystem #(
         end
     endtask
     // synopsys translate_on
+`endif
 
-    // ---- DDR4 window: protocol-level controller.
-    // The controller owns AXI acceptance, DDR command sequencing, refresh,
-    // address/error checks and the vendor-neutral simulation backing store.
+    // ---- DDR4 window:
+    // Product/chip-top path (`SOC_USE_DFI_DDR_SUBSYS): pure synthesizable
+    // ddr_subsys_wrapper (axi_ddr4_dfi_controller + ddr4_phy_wrapper blackbox)
+    // exporting external DDR4 x16 pins.
+    // Legacy simulation path (default): axi_ddr4_controller with backing store.
     wire ddr4_ctrl_present_i, ddr4_init_done_i, ddr4_training_done_i;
     wire ddr4_refresh_busy_i, ddr4_fatal_error_i;
     wire ddr4_ecc_correctable_error_i, ddr4_ecc_uncorrectable_error_i;
     wire [15:0] ddr4_error_code_i;
+    wire ddr4_last_row_hit_i, ddr4_last_row_miss_i;
+`ifdef SOC_USE_DFI_DDR_SUBSYS
+    ddr_subsys_wrapper #(
+        .INJECT_FATAL (ENABLE_DDR4_STATUS_FATAL),
+        .FAST_MODE    (DDR_FAST_MODE)
+    ) u_ddr_subsys (
+        .clk                     (clk),
+        .rst_n                   (rst_n),
+        .s_awid                  (s3_awid),
+        .s_awaddr                (s3_awaddr),
+        .s_awlen                 (s3_awlen),
+        .s_awsize                (s3_awsize),
+        .s_awburst               (s3_awburst),
+        .s_awvalid               (s3_awvalid),
+        .s_awready               (s3_awready),
+        .s_wdata                 (s3_wdata),
+        .s_wstrb                 (s3_wstrb),
+        .s_wlast                 (s3_wlast),
+        .s_wvalid                (s3_wvalid),
+        .s_wready                (s3_wready),
+        .s_bid                   (s3_bid),
+        .s_bresp                 (s3_bresp),
+        .s_bvalid                (s3_bvalid),
+        .s_bready                (s3_bready),
+        .s_arid                  (s3_arid),
+        .s_araddr                (s3_araddr),
+        .s_arlen                 (s3_arlen),
+        .s_arsize                (s3_arsize),
+        .s_arburst               (s3_arburst),
+        .s_arvalid               (s3_arvalid),
+        .s_arready               (s3_arready),
+        .s_rid                   (s3_rid),
+        .s_rdata                 (s3_rdata),
+        .s_rresp                 (s3_rresp),
+        .s_rlast                 (s3_rlast),
+        .s_rvalid                (s3_rvalid),
+        .s_rready                (s3_rready),
+        .refresh_req             (1'b0),
+        .controller_present      (ddr4_ctrl_present_i),
+        .init_done               (ddr4_init_done_i),
+        .training_done           (ddr4_training_done_i),
+        .refresh_busy            (ddr4_refresh_busy_i),
+        .fatal_error             (ddr4_fatal_error_i),
+        .error_code              (ddr4_error_code_i),
+        .last_row_hit            (ddr4_last_row_hit_i),
+        .last_row_miss           (ddr4_last_row_miss_i),
+        .ecc_correctable_error   (ddr4_ecc_correctable_error_i),
+        .ecc_uncorrectable_error (ddr4_ecc_uncorrectable_error_i),
+        .ddr_ck_t                (ddr_ck_t),
+        .ddr_ck_c                (ddr_ck_c),
+        .ddr_cke                 (ddr_cke),
+        .ddr_cs_n                (ddr_cs_n),
+        .ddr_act_n               (ddr_act_n),
+        .ddr_addr                (ddr_addr),
+        .ddr_ba                  (ddr_ba),
+        .ddr_bg                  (ddr_bg),
+        .ddr_odt                 (ddr_odt),
+        .ddr_reset_n             (ddr_reset_n),
+        .ddr_dq                  (ddr_dq),
+        .ddr_dqs_t               (ddr_dqs_t),
+        .ddr_dqs_c               (ddr_dqs_c),
+        .ddr_dm_n                (ddr_dm_n)
+    );
+`else
     wire ddr4_phy_cmd_valid_i;
     wire [3:0] ddr4_phy_cmd_i;
     wire [31:0] ddr4_phy_addr_i, ddr4_phy_wdata_i;
     wire [3:0] ddr4_phy_wstrb_i;
-    wire ddr4_last_row_hit_i, ddr4_last_row_miss_i;
     axi_ddr4_controller #(
         .MEM_DEPTH_WORDS(DDR_DEPTH_WORDS),
         .INJECT_FATAL(ENABLE_DDR4_STATUS_FATAL),
@@ -395,6 +478,7 @@ module soc_memory_subsystem #(
         .last_row_hit    (ddr4_last_row_hit_i),
         .last_row_miss   (ddr4_last_row_miss_i)
     );
+`endif
 
     generate
         if (ENABLE_DDR4_STATUS) begin : g_ddr4_status_phy
@@ -416,6 +500,7 @@ module soc_memory_subsystem #(
         end
     endgenerate
 
+`ifndef SOC_USE_DFI_DDR_SUBSYS
     // synopsys translate_off
     task preload_ddr_hex;
         input [4095:0] hex_path;
@@ -424,6 +509,7 @@ module soc_memory_subsystem #(
         end
     endtask
     // synopsys translate_on
+`endif
 
     // Keep the shared-pin ownership request asserted from AXI acceptance
     // through completion. The controller's CS can remain inactive for one
@@ -432,6 +518,7 @@ module soc_memory_subsystem #(
     wire spi_transaction_active;
 
     generate
+`ifndef SYNTHESIS
     if (ENABLE_FLASH_IMAGE_MODEL) begin : g_flash_image_model
         wire flash_model_arready;
         assign qspi_timeout_sticky     = 1'b0;
@@ -486,7 +573,9 @@ module soc_memory_subsystem #(
             .spi_mosi        (spi_mosi),
             .spi_miso        (spi_miso)
         );
-    end else if (ENABLE_QSPI_QUAD) begin : g_quad_xip_controller
+    end else
+`endif
+    if (ENABLE_QSPI_QUAD) begin : g_quad_xip_controller
         wire [3:0]  flash_arid;
         wire [31:0] flash_araddr;
         wire [7:0]  flash_arlen;

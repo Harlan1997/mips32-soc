@@ -131,6 +131,7 @@ module mips_soc #(
         .ext_rready   (1'b1)
     );
 
+`ifndef SYNTHESIS
     // synopsys translate_off
     task preload_sram_hex;
         input [4095:0] hex_path;
@@ -139,5 +140,6 @@ module mips_soc #(
         end
     endtask
     // synopsys translate_on
+`endif
 
 endmodule

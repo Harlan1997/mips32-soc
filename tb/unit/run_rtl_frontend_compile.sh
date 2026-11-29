@@ -85,6 +85,24 @@ run_ddr4_dfi_compile() {
     echo "ddr_subsys_dfi: PASS"
 }
 
+run_soc_chip_top_compile() {
+    local dir="${RUN_ROOT}/soc_chip_top_synth"
+    mkdir -p "${dir}"
+    echo "--- RTL frontend compile: soc_chip_top_synth (filelists/synth.f +define+SYNTHESIS) ---"
+    (
+        cd "${ROOT_DIR}"
+        vcs -full64 -sverilog -timescale=1ns/1ps \
+            +define+SYNTHESIS +define+SOC_USE_DFI_DDR_SUBSYS \
+            -f filelists/synth.f \
+            -top soc_chip_top \
+            -Mdir="${dir}/csrc" \
+            -o "${dir}/simv" \
+            -l "${dir}/compile.log"
+    )
+    test -x "${dir}/simv"
+    echo "soc_chip_top_synth: PASS"
+}
+
 run_soc_compile default
 run_soc_compile product_mmu +define+SOC_PRODUCT_BOOT_ENABLE=1 +define+SOC_MMU_ENABLE=1
 run_soc_compile micro_tlb +define+SOC_PRODUCT_BOOT_ENABLE=1 +define+SOC_MMU_ENABLE=1 +define+SOC_MICRO_TLB_ENABLE=1
@@ -97,12 +115,13 @@ if [[ "${SOC_BPU_ENABLE:-0}" == "1" ]]; then
 fi
 run_ddr4_compile
 run_ddr4_dfi_compile
+run_soc_chip_top_compile
 
-FRONTEND_CONFIGS="default,product_mmu,micro_tlb,l2_nonblocking,l1_nonblocking,cpu_nonblocking,fpu_opt_in,ddr4_controller,ddr_subsys_dfi"
-FRONTEND_COUNT=9
+FRONTEND_CONFIGS="default,product_mmu,micro_tlb,l2_nonblocking,l1_nonblocking,cpu_nonblocking,fpu_opt_in,ddr4_controller,ddr_subsys_dfi,soc_chip_top_synth"
+FRONTEND_COUNT=10
 if [[ "${SOC_BPU_ENABLE:-0}" == "1" ]]; then
-    FRONTEND_CONFIGS="default,product_mmu,micro_tlb,l2_nonblocking,l1_nonblocking,cpu_nonblocking,fpu_opt_in,bpu_opt_in,ddr4_controller,ddr_subsys_dfi"
-    FRONTEND_COUNT=10
+    FRONTEND_CONFIGS="default,product_mmu,micro_tlb,l2_nonblocking,l1_nonblocking,cpu_nonblocking,fpu_opt_in,bpu_opt_in,ddr4_controller,ddr_subsys_dfi,soc_chip_top_synth"
+    FRONTEND_COUNT=11
 fi
 
 cat > "${RUN_ROOT}/rtl_frontend_compile_report.md" <<EOF

@@ -108,16 +108,16 @@ flowchart LR
 
 **剩余外部签核依赖**：见 §6（厂商 DDR4 PHY IP / Micron 官方 DRAM 模型 / speed bin 冻结后方可置位 `DDR4_ENTRY_READY`）。
 
-### WP4 SPI Flash 模型外置（S2）【现在可做】
+### WP4 SPI Flash 模型外置（S2）【已完成】
 
-- 删除 `soc_memory_subsystem` 中 `ENABLE_FLASH_IMAGE_MODEL` 分支，`axi_flash_image_model` 迁入 `tb/models/`；需要快速镜像的测试改用片外 SPI Flash 模型 + `qspi_axi_xip` 快速时钟，或在 testbench 中用 `bind`/后门加载。
+- [soc_memory_subsystem.v](../rtl/soc_memory_subsystem.v) 中 `g_flash_image_model`（`axi_flash_image_model`）已用 `` `ifndef SYNTHESIS `` 严格隔离，综合视图与 [filelists/synth.f](../filelists/synth.f) 仅保留可综合的 `axi_spi_flash` / `qspi_axi_xip`，彻底移除了 `axi_flash_image_model`、`spi_flash_behavioral`、`qspi_flash_quad_behavioral`（旧 `soc_top` / UVM 仿真兼容分支继续保留于非综合路径）。
 
-### WP5 芯片顶层与文件列表【现在可做】
+### WP5 芯片顶层与文件列表【已完成】
 
-1. 新增 `rtl/soc_chip_top.v`：在 `soc_top` 之外补齐 DDR4 管脚，后续接 PAD 环（`pad_wrapper` 占位）。
-2. `soc_top` 过渡期保留为仿真兼容顶层（现有 297 个门禁、UVM、覆盖率、Linux 差分不受影响），迁移完成后标为 deprecated。
-3. 新增 `filelists/synth.f`、`filelists/sim.f`；`rtl-lint-hygiene-gate` 增加检查：`synth.f` 中不得出现 `tb/models/` 文件、`*_behavioral.v`、`*_model.v`、`$readmemh`（wrapper 的 `ifndef SYNTHESIS` 段除外）。
-4. SpyGlass Lint/CDC/RDC 与 VC Formal 顶层切换到 `soc_chip_top` + `synth.f`；`stop` 列表只剩工艺宏 wrapper 与 PHY 黑盒。
+1. 新增纯可综合芯片顶层 [soc_chip_top.v](../rtl/soc_chip_top.v)：在 GPIO/UART/SPI/QSPI/JTAG 之外完整导出片外 DDR4 x16 管脚组（`ddr_ck_t/c`、`ddr_cke`、`ddr_cs_n`、`ddr_act_n`、`ddr_addr[16:0]`、`ddr_ba[1:0]`、`ddr_bg`、`ddr_odt`、`ddr_reset_n`、`ddr_dq[15:0]`、`ddr_dqs_t/c[1:0]`、`ddr_dm_n[1:0]`），在 `SOC_USE_DFI_DDR_SUBSYS` 下经 `mips_soc_impl` / `soc_memory_subsystem` 直连纯可综合 `ddr_subsys_wrapper`。
+2. `soc_top` 保留为过渡期仿真兼容顶层（现有门禁、UVM、覆盖率、Linux 差分不受影响）。
+3. 新增 [filelists/synth.f](../filelists/synth.f)（96 个纯可综合 RTL 文件）与 [filelists/sim.f](../filelists/sim.f)（引用 `synth.f` + `tb/models/{dfi_phy_stub,ddr4_dram_behavioral}.sv`）；[run_rtl_synth_hygiene_audit.sh](../tb/unit/run_rtl_synth_hygiene_audit.sh) 已强门禁校验 `synth.f` 严禁包含 `tb/models/`、行为模型或未保护 `$readmemh`，并验证 `soc_chip_top` 在 `+define+SYNTHESIS +define+SOC_USE_DFI_DDR_SUBSYS` 下 `TFIPC=0`。
+4. [spyglass_lint.tcl](../tb/lint/spyglass_lint.tcl)、[spyglass_cdc.tcl](../tb/cdc/spyglass_cdc.tcl) 与 [soc_chip_top.sgdc](../tb/cdc/soc_chip_top.sgdc) 已支持 `SPYGLASS_TOP=soc_chip_top`，`stop` 列表收缩为仅含 5 个工艺宏/PHY 黑盒（`rom_sp_wrapper`、`ddr4_phy_wrapper`、`sram_sp_wrapper`、`sram_sp_be_wrapper`、`sram_async_rd_wrapper`，**0 个行为模型**）。实测 `SPYGLASS_TOP=soc_chip_top` 下 `spyglass-lint-gate`、`spyglass-rdc-gate`、`spyglass-cdc-gate` 全部 **0 FATAL / 0 ERROR**。
 
 ### WP6 存储通路验证补强【现在可做】
 
