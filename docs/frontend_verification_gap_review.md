@@ -39,7 +39,7 @@
 | 7 | 多核一致性 | 🔴 未开始 | 依赖产品拍板 |
 | 8 | UVM 外设 agent / RAL | 🟢 基本完成 | 已落地 UVM RAL（[soc_ral_block.sv](../tb/uvm_tb/ral/soc_ral_block.sv) + [axi_ral_adapter.sv](../tb/uvm_tb/ral/axi_ral_adapter.sv)，覆盖 Timer/GPIO/DMA/VIC/QSPI/WDT/Boot Status）、4 类外设 Agent（APB/GPIO/JTAG/QSPI）与 [soc_peripheral_scoreboard.sv](../tb/uvm_tb/env/soc_peripheral_scoreboard.sv)；`make uvm-ral-periph-gate`（`uvm_reg_hw_reset_seq`、`uvm_reg_bit_bash_seq`、RO/WO/W1C 策略及 GPIO 主动回环）实测 0 error/0 warning（UART/DDR 物理级 Agent 待对应接口产品化后补齐） |
 | 9 | EJTAG / 调试架构 | 🔴 未开始 | `mips_cp0.v:351` 中 `EP=0` |
-| 10 | RAS / 故障注入 | 🔴 未开始 | |
+| 10 | RAS / 故障注入 | 🟢 已完成（9/9 RAS 矩阵门禁） | 新增统一门禁 `make ras-fault-injection-gate`（[run_ras_fault_injection_gate.sh](../scripts/run_ras_fault_injection_gate.sh)），9/9 全片 RAS 支柱实测通过：DDR4 SBE/DBE ECC + AXI `SLVERR` + Fatal 隔离、`ecc_secded_32` 编解码、L1 D$ parity 注入、CPU `CacheErr`/I$ 错误恢复、DMA/S0 AXI `SLVERR` 传播、QSPI 错误分类与超时守卫、WDT 在途 DMA 复位及产品启动失败 WDT 恢复 |
 | 11 | 多时钟/低功耗 | 🔴 未开始 | 见 §1 时钟库使用情况 |
 | 12 | AXI 合规 | 🟢 自研检查器与负例自检闭合 | [axi_protocol_checker.sv](../tb/uvm_tb/checkers/axi_protocol_checker.sv) 已补齐多 outstanding 上限与 EXOKAY 排他性规则，并新增 13/13 正负例自检门禁 `make axi-checker-selftest-gate`（PASS）；商用 VIP 仍为可选 |
 | 13 | 性能 | 🟢 基线已建档 | Dhrystone/CoreMark 与新增 STREAM（Copy/Scale/Add/Triad）+ `memcpy` 门禁 `make perf-stream-memcpy-gate`（5/5 核 PASS，含 I$/D$/BPU 计数器与 100 MHz 带宽基线）均已建档 |
@@ -144,7 +144,7 @@
 | 7 | 多核一致性 | 有 `dual_core_axi_subsystem`、IPI、TLB shootdown 切片；MESI/directory 标为 deferred | 若双核进产品：一致性随机测试、litmus（MP/SB/LB）、LL/SC 跨核竞争、snoop × eviction |
 | 8 | UVM 外设 Agent 与 RAL（🟢 基本完成） | 已在 `tb/uvm_tb/ral/` 落地 `uvm_reg` RAL（7 大 APB 外设、`axi_ral_adapter`），在 `tb/uvm_tb/agents/` 新增 APB/GPIO/JTAG/QSPI Agent 及 `soc_peripheral_scoreboard`；`make uvm-ral-periph-gate` 实测通过（`uvm_reg_hw_reset_seq` 34 寄存器、`uvm_reg_bit_bash_seq` 33 寄存器、RO/WO/W1C 策略、GPIO 主动回环，`apb_wr=1670`/`apb_rd=1669`/`gpio_out_checks=80`，0 error） | 后续随 UART 物理管脚与 DDR4 DFI 产品化补齐 UART/DDR Agent |
 | 9 | 调试架构 | 没有 EJTAG（`mips_cp0.v:351` 的 EP=0），没有 SDBBP/DERET/DEPC、硬件断点、trace；JTAG 只是自定义 AXI master | EJTAG 或等价 debug spec，才能接 OpenOCD/GDB；验证 debug mode 进出、单步、断点 × 异常交互 |
-| 10 | RAS / 故障注入 | 有 `ecc_secded_32`（仅被 `axi_ddr4_controller` 使用）与 cache parity gate，F.8 全部未勾 | SRAM/DDR ECC 单/双比特注入、AXI SLVERR/DECERR 传播矩阵、WDT 复位 × 在途事务、复位场景全组合 |
+| 10 | RAS / 故障注入（🟢 已完成） | 新增 `make ras-fault-injection-gate`（9/9 支柱实测 PASS）：覆盖 DDR4 SECDED SBE/DBE + AXI `SLVERR` + Fatal 隔离、L1 D$/I$ parity 与 `CacheErr` 恢复、DMA/S0 AXI `SLVERR` 传播、QSPI 错误分类/超时守卫、WDT 在途 DMA 复位与产品启动失败 WDT 恢复，并叠加 `make xprop-gate` 复位全组合验证 | 后续若产品在片上 SRAM（S0/L2）增加独立硬件 ECC，按同模板追加注入用例 |
 | 11 | 时钟/复位/低功耗 | 单时钟、单复位输入；ICG/PLL 未接（见 §1.2 第 4 点）；E.2 未勾 | 多时钟域集成与 CDC、clock-gating 下的功能仿真；若有电源域则 UPF power-aware 仿真 |
 | 12 | AXI 合规（🟢 自检闭合） | [axi_protocol_checker.sv](../tb/uvm_tb/checkers/axi_protocol_checker.sv) 已扩展保留 burst、位宽越界、WRAP 长度/对齐、INCR 跨 4KB、多 outstanding 上限与 EXOKAY 排他性规则；新增 [tb_axi_protocol_checker_neg.sv](../tb/unit/axi_checker/tb_axi_protocol_checker_neg.sv) 与 `make axi-checker-selftest-gate`（13/13 正负例 PASS） | 若流片要求第三方认证可再接入商用 VIP |
 

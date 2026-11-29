@@ -40,6 +40,7 @@ jobs:
           make ddr4-jedec-timing-gate
           make ddr4-ecc-inject-gate
           make ddr4-memtest-gate
+          make ras-fault-injection-gate
           make xprop-gate
 
       - name: UVM RAL + peripheral agent gate
