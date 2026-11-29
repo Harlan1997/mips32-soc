@@ -67,7 +67,7 @@ UVM_RTL_FILES=(
     "${ROOT}/rtl/perips/apb_qspi_status.v" "${ROOT}/rtl/perips/apb_timer.v" "${ROOT}/rtl/perips/apb_uart_16550.v"
     "${ROOT}/rtl/perips/apb_vic.v" "${ROOT}/rtl/perips/apb_wdt.v" "${ROOT}/rtl/perips/rom_sp_wrapper.v" "${ROOT}/rtl/perips/axi_boot_rom.v"
     "${ROOT}/rtl/perips/ddr4_backing_mem_behavioral.v" "${ROOT}/rtl/perips/axi_ddr4_controller.v" "${ROOT}/rtl/perips/axi_ddr_model.v" "${ROOT}/rtl/perips/axi_flash_image_model.v"
-    "${ROOT}/rtl/perips/axi_spi_flash.v" "${ROOT}/rtl/perips/axi_sram.v" "${ROOT}/rtl/perips/ecc_secded_32.v"
+    "${ROOT}/rtl/perips/axi_spi_flash.v" "${ROOT}/rtl/cache/sram_sp_be_wrapper.v" "${ROOT}/rtl/perips/axi_sram.v" "${ROOT}/rtl/perips/ecc_secded_32.v"
     "${ROOT}/rtl/clock/reset_sync.v" "${ROOT}/rtl/clock/sync_2ff.v"
     "${ROOT}/rtl/perips/jtag_debug_top.v" "${ROOT}/rtl/perips/qspi_apb_integration.v" "${ROOT}/rtl/perips/qspi_cmd_behavioral.v"
     "${ROOT}/rtl/perips/qspi_shared_pin_arbiter.v" "${ROOT}/rtl/perips/qspi_soc_pad_mux.v"

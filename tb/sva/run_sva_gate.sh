@@ -47,6 +47,7 @@ echo "--- SVA AXI SRAM gate ---"
     cd "${AXI_RUN_DIR}"
     "${EDA_RUNNER}" vcs -j"${VCS_JOBS}" -full64 -sverilog -timescale=1ns/1ps -cm assert \
         +define+SVA_ENABLE \
+        "${ROOT_DIR}/rtl/cache/sram_sp_be_wrapper.v" \
         "${ROOT_DIR}/rtl/perips/axi_sram.v" \
         "${ROOT_DIR}/tb/sva/axi4_protocol_props.sv" \
         "${ROOT_DIR}/tb/sva/axi_sram_bind.sv" \

@@ -16,6 +16,8 @@ vcs -full64 -sverilog -timescale=1ns/1ps \
     "${ROOT_DIR}/rtl/axi/axi_read_timeout_guard.v" \
     "${ROOT_DIR}/rtl/perips/ecc_secded_32.v" \
     "${ROOT_DIR}/rtl/perips/ddr4_backing_mem_behavioral.v" "${ROOT_DIR}/rtl/perips/axi_ddr4_controller.v" \
+    "${ROOT_DIR}/rtl/cache/sram_sp_be_wrapper.v" \
+    "${ROOT_DIR}/rtl/perips/axi_sram.v" \
     "${ROOT_DIR}/rtl/perips/axi_ddr_model.v" \
     "${ROOT_DIR}/rtl/perips/axi_flash_image_model.v" \
     "${ROOT_DIR}/rtl/perips/axi_spi_flash.v" \

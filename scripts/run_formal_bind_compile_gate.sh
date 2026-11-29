@@ -50,6 +50,7 @@ compile_target reset_sync reset_sync FORMAL_BIND_RESET_SYNC \
     "${ROOT_DIR}/tb/formal/reset_sync_invariants.sva" \
     "${ROOT_DIR}/tb/formal/formal_bind.sv"
 compile_target axi_sram axi_sram FORMAL_BIND_AXI_SRAM \
+    "${ROOT_DIR}/rtl/cache/sram_sp_be_wrapper.v" \
     "${ROOT_DIR}/rtl/perips/axi_sram.v" \
     "${ROOT_DIR}/tb/formal/axi_sram_invariants.sva" \
     "${ROOT_DIR}/tb/formal/formal_bind.sv"

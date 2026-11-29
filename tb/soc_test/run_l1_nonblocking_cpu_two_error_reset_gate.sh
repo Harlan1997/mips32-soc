@@ -18,7 +18,7 @@ grep -q 'L1_AXI_TWO_ERROR_RESET: two refills in flight' "${RUN_DIR}/sim.log"
 grep -q 'L1_AXI_TWO_ERROR_RESET: reset released' "${RUN_DIR}/sim.log"
 reset_release_line=$(grep -n 'L1_AXI_TWO_ERROR_RESET: reset released' "${RUN_DIR}/sim.log" | head -1 | cut -d: -f1)
 test -n "${reset_release_line}"
-post_reset_injections=$(awk -v start="${reset_release_line}" 'NR > start && /axi_ddr_model: injected SLVERR addr=00008000|axi_ddr_model: injected SLVERR addr=00009000/ { count++ } END { print count + 0 }' "${RUN_DIR}/sim.log")
+post_reset_injections=$(awk -v start="${reset_release_line}" 'NR > start && /(axi_sram|axi_ddr_model): injected SLVERR addr=00008000|(axi_sram|axi_ddr_model): injected SLVERR addr=00009000/ { count++ } END { print count + 0 }' "${RUN_DIR}/sim.log")
 test "${post_reset_injections}" -ge 2
 test "$(grep -c 'L1ERR_EXC .*code=30' "${RUN_DIR}/sim.log")" -ge 1
 grep -q 'L1_AXI_TWO_PRECISE_REPLAY_PASS' "${RUN_DIR}/sim.log"

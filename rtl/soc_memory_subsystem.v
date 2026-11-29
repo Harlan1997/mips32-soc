@@ -240,11 +240,8 @@ module soc_memory_subsystem #(
         .snoop_ack(), .snoop_hit()
     );
 
-    axi_ddr_model #(
-        .MEM_DEPTH_WORDS (DDR_DEPTH_WORDS),
-        .ADDRESS_BASED_INDEX (DDR_ADDRESS_BASED_INDEX),
-        .BASE_ADDR (DDR_BASE_ADDR),
-        .FAST_MODE (DDR_FAST_MODE),
+    axi_sram #(
+        .MEM_DEPTH_WORDS (SRAM_DEPTH_WORDS),
         .INJECT_RESP_ERROR (`SOC_AXI_RESP_ERROR_INJECT_ENABLE != 0),
         .INJECT_RESP_ERROR_TWO (`SOC_AXI_RESP_ERROR_INJECT_TWO_ENABLE != 0),
         .INJECT_WRITE_RESP_ERROR (`SOC_HARDWARE_WALKER_AD_WRITE_ERROR_ENABLE != 0)
@@ -282,11 +279,8 @@ module soc_memory_subsystem #(
         .s_rready        (l2m_rready)
     );
 `else
-    axi_ddr_model #(
-        .MEM_DEPTH_WORDS (DDR_DEPTH_WORDS),
-        .ADDRESS_BASED_INDEX (DDR_ADDRESS_BASED_INDEX),
-        .BASE_ADDR (DDR_BASE_ADDR),
-        .FAST_MODE (DDR_FAST_MODE),
+    axi_sram #(
+        .MEM_DEPTH_WORDS (SRAM_DEPTH_WORDS),
         .INJECT_RESP_ERROR (`SOC_AXI_RESP_ERROR_INJECT_ENABLE != 0),
         .INJECT_RESP_ERROR_TWO (`SOC_AXI_RESP_ERROR_INJECT_TWO_ENABLE != 0),
         .INJECT_WRITE_RESP_ERROR (`SOC_HARDWARE_WALKER_AD_WRITE_ERROR_ENABLE != 0)

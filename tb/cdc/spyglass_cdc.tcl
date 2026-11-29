@@ -31,7 +31,7 @@ set_option y [list \
 set_option libext [list .v .sv]
 set_option mthresh 16384
 set_option sgsyn_loop_limit 4096
-set_option stop {axi_ddr_model axi_ddr_behavioral axi_flash_image_model rom_sp_wrapper ddr4_backing_mem_behavioral sram_sp_wrapper sram_async_rd_wrapper}
+set_option stop {axi_ddr_model axi_ddr_behavioral axi_flash_image_model rom_sp_wrapper ddr4_backing_mem_behavioral sram_sp_wrapper sram_sp_be_wrapper sram_async_rd_wrapper}
 
 read_file -type verilog "${root_dir}/rtl/soc_top.v"
 read_file -type sgdc "${root_dir}/tb/cdc/soc_top.sgdc"

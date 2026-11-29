@@ -468,11 +468,11 @@ module tb_product_manifest_handoff #(
 `ifdef TB_PRODUCT_KERNEL_DUAL_CORE
                 if ($test$plusargs("EXPECT_PRODUCT_KERNEL")) begin
                     product_kernel_core0_seen = product_kernel_core0_seen ||
-                        (u_soc.u_impl.u_memory_subsystem.u_axi_sram.ram[16'h3FC0] == 32'hC0DE_0000);
+                        (u_soc.u_impl.u_memory_subsystem.u_axi_sram.u_sram_macro.ram[16'h3FC0] == 32'hC0DE_0000);
                     product_kernel_core1_seen = product_kernel_core1_seen ||
-                        (u_soc.u_impl.u_memory_subsystem.u_axi_sram.ram[16'h3FC1] == 32'hC0DE_0001);
+                        (u_soc.u_impl.u_memory_subsystem.u_axi_sram.u_sram_macro.ram[16'h3FC1] == 32'hC0DE_0001);
                     product_kernel_ipi_seen = product_kernel_ipi_seen ||
-                        (u_soc.u_impl.u_memory_subsystem.u_axi_sram.ram[16'h0C00] == 32'hCAFE_0000);
+                        (u_soc.u_impl.u_memory_subsystem.u_axi_sram.u_sram_macro.ram[16'h0C00] == 32'hCAFE_0000);
                 end
 `endif
                 if (!reset_seen)
@@ -585,15 +585,15 @@ module tb_product_manifest_handoff #(
                          u_soc.u_impl.u_core_subsystem.u_core.u_cpu.data_we,
                          u_soc.u_impl.u_core_subsystem.u_core.u_cpu.mem_vaddr,
                          u_soc.u_impl.u_core_subsystem.u_core.u_cpu.u_mips_cp0.cp0_status,
-                         u_soc.u_impl.u_memory_subsystem.u_axi_sram.ram[1024],
-                         u_soc.u_impl.u_memory_subsystem.u_axi_sram.ram[1025]);
+                         u_soc.u_impl.u_memory_subsystem.u_axi_sram.u_sram_macro.ram[1024],
+                         u_soc.u_impl.u_memory_subsystem.u_axi_sram.u_sram_macro.ram[1025]);
 `ifdef TB_PRODUCT_KERNEL_DUAL_CORE
                 $display("DEBUG: kernel dual cp0 core0=%0d pc0=%h core1=%0d pc1=%h release=%h ipi=%b",
                          u_soc.u_impl.u_core_subsystem.u_core.u_cpu.u_mips_cp0.CPUNUM,
                          u_soc.u_impl.u_core_subsystem.u_core.u_cpu.u_mips_if_stage.pc,
                          u_soc.u_impl.g_dual_core.u_core1.u_core1.u_cpu.u_mips_cp0.CPUNUM,
                          u_soc.u_impl.g_dual_core.u_core1.u_core1.u_cpu.u_mips_if_stage.pc,
-                         u_soc.u_impl.u_memory_subsystem.u_axi_sram.ram[1023],
+                         u_soc.u_impl.u_memory_subsystem.u_axi_sram.u_sram_macro.ram[1023],
                          u_soc.u_impl.core1_ipi_int);
 `endif
                 fail("product manifest boot did not reach a terminal mailbox");

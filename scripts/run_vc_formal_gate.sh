@@ -25,7 +25,7 @@ mkdir -p "${RUN_ROOT}"
 MODULES=(
     "reset_sync|create_clock clk -period 10|create_reset rst_pre_n -sense low|+define+SVA_ENABLE|${ROOT_DIR}/rtl/clock/reset_sync.v ${ROOT_DIR}/tb/sva/reset_sync_props.sv ${ROOT_DIR}/tb/sva/reset_sync_bind.sv"
     "async_fifo|create_clock wr_clk -period 10; create_clock rd_clk -period 14|create_reset wr_rst_n -sense low; create_reset rd_rst_n -sense low||${ROOT_DIR}/rtl/clock/gray_counter.v ${ROOT_DIR}/rtl/clock/sync_2ff.v ${ROOT_DIR}/rtl/clock/async_fifo.v"
-    "axi_sram|create_clock clk -period 10|create_reset rst_n -sense low|-pvalue+axi_sram.MEM_DEPTH_WORDS=64|${ROOT_DIR}/rtl/perips/axi_sram.v"
+    "axi_sram|create_clock clk -period 10|create_reset rst_n -sense low|-pvalue+axi_sram.MEM_DEPTH_WORDS=64|${ROOT_DIR}/rtl/cache/sram_sp_be_wrapper.v ${ROOT_DIR}/rtl/perips/axi_sram.v"
     "apb_vic|create_clock clk -period 10|create_reset rst_n -sense low||${ROOT_DIR}/rtl/perips/apb_vic.v"
     "axi_id_tracker|create_clock clk -period 10|create_reset rst_n -sense low||${ROOT_DIR}/rtl/axi/axi_id_tracker.v"
     "mips_bpu|create_clock clk -period 10|create_reset rst_n -sense low||${ROOT_DIR}/rtl/cpu/mips_bpu.v"

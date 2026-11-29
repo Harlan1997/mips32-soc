@@ -1173,7 +1173,7 @@ run_soc_group "soc_l2_e2e" "+define+SOC_L2_E2E +define+TB_SKIP_JTAG_RESET_STRESS
 run_u soc_memory_quad_xip "+tree tb_soc_memory_quad_xip.dut\n-module axi_sram\n-module axi_ddr_model\n-module axi_flash_image_model" "
     ${EDA} vcs -j1 -full64 -sverilog -timescale=1ns/1ps +incdir+'${ROOT}/rtl/include' ${CM_COMP} -cm_dir \"\${VDB_DIR}\" -cm_hier \"\${HIER_CFG}\" \
         '${ROOT}/rtl/axi/axi_read_timeout_guard.v' '${ROOT}/rtl/perips/ecc_secded_32.v' '${ROOT}/rtl/perips/ddr4_backing_mem_behavioral.v' '${ROOT}/rtl/perips/axi_ddr4_controller.v' \
-        '${ROOT}/rtl/perips/axi_ddr_model.v' '${ROOT}/rtl/perips/axi_flash_image_model.v' '${ROOT}/rtl/perips/axi_spi_flash.v' \
+        '${ROOT}/rtl/cache/sram_sp_be_wrapper.v' '${ROOT}/rtl/perips/axi_sram.v' '${ROOT}/rtl/perips/axi_ddr_model.v' '${ROOT}/rtl/perips/axi_flash_image_model.v' '${ROOT}/rtl/perips/axi_spi_flash.v' \
         '${ROOT}/rtl/perips/rom_sp_wrapper.v' '${ROOT}/rtl/perips/axi_boot_rom.v' '${ROOT}/rtl/perips/qspi_cmd_behavioral.v' '${ROOT}/rtl/perips/qspi_axi_xip.v' \
         '${ROOT}/rtl/perips/qspi_retry_policy.v' '${ROOT}/rtl/perips/qspi_flash_quad_behavioral.v' \
         '${ROOT}/rtl/cache/l2_cache.v' '${ROOT}/rtl/cache/sram_async_rd_wrapper.v' '${ROOT}/rtl/cache/l2_cache_wt.v' '${ROOT}/rtl/soc_memory_subsystem.v' \

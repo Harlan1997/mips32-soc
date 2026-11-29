@@ -217,9 +217,9 @@ module axi_crossbar #(
                 decode_slave = 4'd3;                 // low-RAM alias to DDR
             else
 `endif
-            if (((a & `SOC_64KB_REGION_MASK) == `SOC_BOOT_BASE) ||
-                ((a & `SOC_64KB_REGION_MASK) == `SOC_SRAM_ALIAS_BASE))
-                decode_slave = 4'd0;                 // S0 SRAM
+            if (((a & 32'hFFFE_0000) == `SOC_BOOT_BASE) ||
+                ((a & 32'hFFFE_0000) == `SOC_SRAM_ALIAS_BASE))
+                decode_slave = 4'd0;                 // S0 SRAM (unified 128 KB)
             else if ((a & `SOC_64KB_REGION_MASK) == `SOC_APB_BASE)
                 decode_slave = 4'd1;                 // S1 APB
             // Boot ROM is embedded in the broad legacy FLASH mask window;

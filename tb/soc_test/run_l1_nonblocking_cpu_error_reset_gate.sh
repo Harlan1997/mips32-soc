@@ -17,7 +17,7 @@ VCS_EXTRA_ARGS='+define+SOC_L1_NONBLOCKING_ENABLE=1 +define+SOC_ROB_FIFO_ENABLE=
 grep -q 'L1_AXI_ERROR_RESET: refill in flight' "${RUN_DIR}/sim.log"
 grep -q 'L1_AXI_ERROR_RESET: reset released' "${RUN_DIR}/sim.log"
 reset_release_line=$(grep -n 'L1_AXI_ERROR_RESET: reset released' "${RUN_DIR}/sim.log" | head -1 | cut -d: -f1)
-inject_line=$(grep -n 'axi_ddr_model: injected SLVERR addr=00008000' "${RUN_DIR}/sim.log" | head -1 | cut -d: -f1)
+inject_line=$(grep -En '(axi_sram|axi_ddr_model): injected SLVERR addr=00008000' "${RUN_DIR}/sim.log" | head -1 | cut -d: -f1)
 test -n "${reset_release_line}"
 test -n "${inject_line}"
 test "${inject_line}" -gt "${reset_release_line}"

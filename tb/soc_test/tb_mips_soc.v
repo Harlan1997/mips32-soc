@@ -2223,7 +2223,7 @@ module tb_mips_soc;
                  (u_soc.u_impl.u_memory_subsystem.u_l2_cache.u_impl.s_awaddr[31:5] == linux_target_trace_line) ||
                  (u_soc.u_impl.u_memory_subsystem.u_l2_cache.u_impl.m_awaddr[31:5] == linux_target_trace_line) ||
                  (u_soc.u_impl.u_memory_subsystem.u_axi_sram.s_araddr[31:5] == linux_target_trace_line) ||
-                 (u_soc.u_impl.u_memory_subsystem.u_axi_sram.rd_addr[0][31:5] == linux_target_trace_line) ||
+                 (u_soc.u_impl.u_memory_subsystem.u_axi_sram.r_addr[31:5] == linux_target_trace_line) ||
                  (u_soc.u_impl.u_memory_subsystem.u_axi_sram.s_awaddr[31:5] == linux_target_trace_line) ||
                  (u_soc.u_impl.u_memory_subsystem.u_axi_sram.w_addr[31:5] == linux_target_trace_line) ||
                  (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.data_addr[31:5] == linux_target_trace_line) ||
@@ -2605,7 +2605,7 @@ module tb_mips_soc;
                     u_soc.u_impl.u_memory_subsystem.u_l2_cache.u_impl.m_rdata,
                     u_soc.u_impl.u_memory_subsystem.u_l2_cache.u_impl.m_rid,
                     u_soc.u_impl.u_memory_subsystem.u_l2_cache.u_impl.m_rlast,
-                    u_soc.u_impl.u_memory_subsystem.u_axi_sram.rd_state[0],
+                    u_soc.u_impl.u_memory_subsystem.u_axi_sram.r_state,
                     u_soc.u_impl.u_memory_subsystem.u_axi_sram.s_arvalid,
                     u_soc.u_impl.u_memory_subsystem.u_axi_sram.s_arready,
                     u_soc.u_impl.u_memory_subsystem.u_axi_sram.s_araddr,
@@ -3418,15 +3418,15 @@ module tb_mips_soc;
     initial smoke_failure_diag_prev = 32'd0;
     always @(posedge clk) begin
         if (rst_n &&
-            u_soc.u_impl.u_memory_subsystem.u_axi_sram.ram[32'h22d4/4] !==
+            u_soc.u_impl.u_memory_subsystem.u_axi_sram.u_sram_macro.ram[32'h22d4/4] !==
             smoke_failure_diag_prev) begin
             $display("L1_SMOKE_FAILURE_TRACE count=%08h if_pc=%08h mem_pc=%08h wb_pc=%08h",
-                     u_soc.u_impl.u_memory_subsystem.u_axi_sram.ram[32'h22d4/4],
+                     u_soc.u_impl.u_memory_subsystem.u_axi_sram.u_sram_macro.ram[32'h22d4/4],
                      u_soc.u_impl.u_core_subsystem.u_core.u_cpu.u_mips_if_stage.pc,
                      u_soc.u_impl.u_core_subsystem.u_core.u_cpu.mem_pc,
                      u_soc.u_impl.u_core_subsystem.u_core.u_cpu.wb_pc);
             smoke_failure_diag_prev <=
-                u_soc.u_impl.u_memory_subsystem.u_axi_sram.ram[32'h22d4/4];
+                u_soc.u_impl.u_memory_subsystem.u_axi_sram.u_sram_macro.ram[32'h22d4/4];
         end
     end
 
@@ -3746,10 +3746,10 @@ module tb_mips_soc;
     // core 0's SC failed, and no firmware failure code was reported.
     always @(posedge clk) begin
         if (rst_n === 1'b1 && !coh_llsc_peer_pass_seen &&
-            u_soc.u_impl.u_memory_subsystem.u_axi_sram.ram[32'h2134/4] == 32'h1 &&
-            u_soc.u_impl.u_memory_subsystem.u_axi_sram.ram[32'h2138/4] == 32'h1 &&
-            u_soc.u_impl.u_memory_subsystem.u_axi_sram.ram[32'h2118/4] == 32'h0 &&
-            u_soc.u_impl.u_memory_subsystem.u_axi_sram.ram[32'h2000/4] == 32'h87654321) begin
+            u_soc.u_impl.u_memory_subsystem.u_axi_sram.u_sram_macro.ram[32'h2134/4] == 32'h1 &&
+            u_soc.u_impl.u_memory_subsystem.u_axi_sram.u_sram_macro.ram[32'h2138/4] == 32'h1 &&
+            u_soc.u_impl.u_memory_subsystem.u_axi_sram.u_sram_macro.ram[32'h2118/4] == 32'h0 &&
+            u_soc.u_impl.u_memory_subsystem.u_axi_sram.u_sram_macro.ram[32'h2000/4] == 32'h87654321) begin
             coh_llsc_peer_pass_seen = 1'b1;
             $display("COH_STRESS_LLSC_PEER_PASS peer_store=87654321 sc_suppressed=1");
         end
@@ -3899,15 +3899,15 @@ module tb_mips_soc;
                  u_soc.u_impl.fx_araddr, u_soc.u_impl.fx_rvalid,
                  u_soc.u_impl.fx_rready,
                  u_soc.u_impl.g_dual_core.u_core1.rd_owner,
-                 u_soc.u_impl.u_memory_subsystem.u_axi_sram.ram[32'h2120/4],
-                 u_soc.u_impl.u_memory_subsystem.u_axi_sram.ram[32'h2124/4],
-                 u_soc.u_impl.u_memory_subsystem.u_axi_sram.ram[32'h2100/4],
-                 u_soc.u_impl.u_memory_subsystem.u_axi_sram.ram[32'h2104/4],
-                 u_soc.u_impl.u_memory_subsystem.u_axi_sram.ram[32'h2108/4],
-                 u_soc.u_impl.u_memory_subsystem.u_axi_sram.ram[32'h210c/4],
-                 u_soc.u_impl.u_memory_subsystem.u_axi_sram.ram[32'h2110/4],
-                 u_soc.u_impl.u_memory_subsystem.u_axi_sram.ram[32'h2114/4],
-                 u_soc.u_impl.u_memory_subsystem.u_axi_sram.ram[32'h2118/4]);
+                 u_soc.u_impl.u_memory_subsystem.u_axi_sram.u_sram_macro.ram[32'h2120/4],
+                 u_soc.u_impl.u_memory_subsystem.u_axi_sram.u_sram_macro.ram[32'h2124/4],
+                 u_soc.u_impl.u_memory_subsystem.u_axi_sram.u_sram_macro.ram[32'h2100/4],
+                 u_soc.u_impl.u_memory_subsystem.u_axi_sram.u_sram_macro.ram[32'h2104/4],
+                 u_soc.u_impl.u_memory_subsystem.u_axi_sram.u_sram_macro.ram[32'h2108/4],
+                 u_soc.u_impl.u_memory_subsystem.u_axi_sram.u_sram_macro.ram[32'h210c/4],
+                 u_soc.u_impl.u_memory_subsystem.u_axi_sram.u_sram_macro.ram[32'h2110/4],
+                 u_soc.u_impl.u_memory_subsystem.u_axi_sram.u_sram_macro.ram[32'h2114/4],
+                 u_soc.u_impl.u_memory_subsystem.u_axi_sram.u_sram_macro.ram[32'h2118/4]);
 `endif
         $display("\n==================================================");
 `ifdef TB_LINUX_BOOT
@@ -4346,11 +4346,11 @@ module tb_mips_soc;
             u_soc.u_impl.u_core_subsystem.core_ptw_mem_write_error === 1'b1) begin
             hw_ad_write_error_seen = 1;
             if (u_soc.u_impl.u_core_subsystem.core_ptw_mem_write_addr != 32'h00002080 ||
-                u_soc.u_impl.u_memory_subsystem.u_axi_sram.ram[32'h2080/4] != 32'h0000600B ||
+                u_soc.u_impl.u_memory_subsystem.u_axi_sram.u_sram_macro.ram[32'h2080/4] != 32'h0000600B ||
                 u_soc.u_impl.u_core_subsystem.core_ptw_mem_write_error !== 1'b1) begin
                 $display("REGRESSION_TEST_FAILED MMU A/D write error address or commit state addr=%08h pte=%08h core_err=%b ddr_bresp=%0d impl_s0=%b/%0d/%b fabric_s0=%b/%0d/%b xbar_s0=%b m1=%b/%0d/%b",
                          u_soc.u_impl.u_core_subsystem.core_ptw_mem_write_addr,
-                         u_soc.u_impl.u_memory_subsystem.u_axi_sram.ram[32'h2080/4],
+                         u_soc.u_impl.u_memory_subsystem.u_axi_sram.u_sram_macro.ram[32'h2080/4],
                          u_soc.u_impl.u_core_subsystem.core_ptw_mem_write_error,
                          u_soc.u_impl.u_memory_subsystem.u_axi_sram.s_bresp,
                          u_soc.u_impl.s0_bvalid,
@@ -4368,7 +4368,7 @@ module tb_mips_soc;
             $display("MMU_AD_AXI_WRITE_ERROR_PASS addr=%08h resp=%0d pte=%08h",
                      u_soc.u_impl.u_core_subsystem.core_ptw_mem_write_addr,
                      u_soc.u_impl.u_core_subsystem.data_bresp,
-                     u_soc.u_impl.u_memory_subsystem.u_axi_sram.ram[32'h2080/4]);
+                     u_soc.u_impl.u_memory_subsystem.u_axi_sram.u_sram_macro.ram[32'h2080/4]);
             $display("REGRESSION_TEST_SUCCESS");
             $finish;
         end
@@ -4490,9 +4490,9 @@ module tb_mips_soc;
                          l1_maintenance_count, l1_maintenance_refill_count);
 `endif
 `ifdef TB_MMU_HW_WALKER
-                if (u_soc.u_impl.u_memory_subsystem.u_axi_sram.ram[32'hfff0/4] != 32'h48415750) begin
+                if (u_soc.u_impl.u_memory_subsystem.u_axi_sram.u_sram_macro.ram[32'hfff0/4] != 32'h48415750) begin
                     $display("REGRESSION_TEST_FAILED MMU hardware walker marker mismatch: %08h",
-                             u_soc.u_impl.u_memory_subsystem.u_axi_sram.ram[32'hfff0/4]);
+                             u_soc.u_impl.u_memory_subsystem.u_axi_sram.u_sram_macro.ram[32'hfff0/4]);
                     $finish;
                 end
 `endif
@@ -4503,14 +4503,14 @@ module tb_mips_soc;
                 if (hw_ad_aw_count != 3 || hw_ad_w_count != 3 ||
 `endif
                     hw_ad_delayed_w_count == 0 ||
-                    u_soc.u_impl.u_memory_subsystem.u_axi_sram.ram[32'h2080/4] != 32'h0000603B ||
-                    u_soc.u_impl.u_memory_subsystem.u_axi_sram.ram[32'h2084/4] != 32'h0000703B ||
-                    u_soc.u_impl.u_memory_subsystem.u_axi_sram.ram[32'h2088/4] != 32'h0000801D) begin
+                    u_soc.u_impl.u_memory_subsystem.u_axi_sram.u_sram_macro.ram[32'h2080/4] != 32'h0000603B ||
+                    u_soc.u_impl.u_memory_subsystem.u_axi_sram.u_sram_macro.ram[32'h2084/4] != 32'h0000703B ||
+                    u_soc.u_impl.u_memory_subsystem.u_axi_sram.u_sram_macro.ram[32'h2088/4] != 32'h0000801D) begin
                     $display("REGRESSION_TEST_FAILED MMU A/D writeback aw=%0d w=%0d delayed_w=%0d ptes=%08h/%08h/%08h",
                              hw_ad_aw_count, hw_ad_w_count, hw_ad_delayed_w_count,
-                             u_soc.u_impl.u_memory_subsystem.u_axi_sram.ram[32'h2080/4],
-                             u_soc.u_impl.u_memory_subsystem.u_axi_sram.ram[32'h2084/4],
-                             u_soc.u_impl.u_memory_subsystem.u_axi_sram.ram[32'h2088/4]);
+                             u_soc.u_impl.u_memory_subsystem.u_axi_sram.u_sram_macro.ram[32'h2080/4],
+                             u_soc.u_impl.u_memory_subsystem.u_axi_sram.u_sram_macro.ram[32'h2084/4],
+                             u_soc.u_impl.u_memory_subsystem.u_axi_sram.u_sram_macro.ram[32'h2088/4]);
                     $finish;
                 end
                 $display("MMU_AD_AXI_WRITEBACK_PASS aw=%0d w=%0d delayed_w=%0d",
@@ -4518,9 +4518,9 @@ module tb_mips_soc;
 `endif
 `ifdef TB_MMU_REFILL
 `ifndef TB_MMU_HW_WALKER
-                if (u_soc.u_impl.u_memory_subsystem.u_axi_sram.ram[32'hfff4/4] != 32'h4D4D5550) begin
+                if (u_soc.u_impl.u_memory_subsystem.u_axi_sram.u_sram_macro.ram[32'hfff4/4] != 32'h4D4D5550) begin
                     $display("REGRESSION_TEST_FAILED MMU refill marker mismatch: %08h",
-                             u_soc.u_impl.u_memory_subsystem.u_axi_sram.ram[32'hfff4/4]);
+                             u_soc.u_impl.u_memory_subsystem.u_axi_sram.u_sram_macro.ram[32'hfff4/4]);
                     $finish;
                 end
                 $display("MMU_REFILL_MARKER_PASS");
@@ -4620,9 +4620,9 @@ module tb_mips_soc;
                 // selected cache generate branch; detailed nonblocking cache
                 // state is available through TB_L1_NONBLOCKING_DEBUG.
                 $display("REGRESSION_FAILURE_DIAG smoke_failures_sram=%08h irq=%08h overflow=%08h",
-                         u_soc.u_impl.u_memory_subsystem.u_axi_sram.ram[32'h22d4/4],
-                         u_soc.u_impl.u_memory_subsystem.u_axi_sram.ram[32'h22d8/4],
-                         u_soc.u_impl.u_memory_subsystem.u_axi_sram.ram[32'h22d0/4]);
+                         u_soc.u_impl.u_memory_subsystem.u_axi_sram.u_sram_macro.ram[32'h22d4/4],
+                         u_soc.u_impl.u_memory_subsystem.u_axi_sram.u_sram_macro.ram[32'h22d8/4],
+                         u_soc.u_impl.u_memory_subsystem.u_axi_sram.u_sram_macro.ram[32'h22d0/4]);
                 $display("REGRESSION_TEST_FAILED code=%08h", legacy_mailbox_wdata);
                 $finish;
             end

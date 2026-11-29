@@ -13,7 +13,7 @@ FW_HEX="${FW_HEX}" RUN_DIR="${RUN_DIR}" \
 VCS_EXTRA_ARGS='+define+SOC_AXI_RESP_ERROR_INJECT_ENABLE=1 +define+TB_SKIP_JTAG_RESET_STRESS' \
     "${ROOT_DIR}/tb/soc_test/run.sh" >"${RUN_DIR}/rtl_gate.log" 2>&1
 
-grep -q 'axi_ddr_model: injected SLVERR addr=00008000' "${RUN_DIR}/sim.log"
+grep -Eq '(axi_sram|axi_ddr_model): injected SLVERR addr=00008000' "${RUN_DIR}/sim.log"
 # UART characters can interleave with the testbench's coverage banner.  The
 # firmware's success line is therefore identified by its prefix plus the
 # absence of any failure marker, while the testbench mailbox supplies the

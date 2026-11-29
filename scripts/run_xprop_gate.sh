@@ -68,6 +68,7 @@ run_unit_xprop() {
 run_unit_xprop reset_combinations tb_reset_combinations "REGRESSION_TEST_SUCCESS reset_combinations" \
     "${ROOT_DIR}/rtl/cache/l2_cache_caching.v" \
     "${ROOT_DIR}/rtl/cache/l2_cache_nb.v" \
+    "${ROOT_DIR}/rtl/cache/sram_sp_be_wrapper.v" \
     "${ROOT_DIR}/rtl/perips/axi_sram.v" \
     "${ROOT_DIR}/tb/unit/reset/tb_reset_combinations.sv"
 

@@ -61,7 +61,7 @@ flowchart LR
 
 ## 4. 工作包
 
-### WP1 片上 Boot SRAM 产品化（S0）【现在可做】
+### WP1 片上 Boot SRAM 产品化（S0，统一 128 KB）【RTL 改造与门禁已完成；待补跑 Linux 全量差分】
 
 1. 新建 `rtl/perips/axi_sram_ctrl.v`：AXI4 slave（INCR/WRAP，32 B 行突发，`wstrb` 字节写，越界 `DECERR`），阵列通过 `sram_sp_wrapper`（64 KB = 16K × 32，带 byte-enable）例化。
 2. `soc_memory_subsystem` 中 S0 改为 `axi_sram_ctrl`；`axi_ddr_model` 迁到 `tb/models/`，仅供遗留单元测试使用。

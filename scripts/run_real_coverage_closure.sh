@@ -172,6 +172,7 @@ UVM_RTL_FILES=(
     "${ROOT}"/rtl/perips/axi_ddr_model.v
     "${ROOT}"/rtl/perips/axi_flash_image_model.v
     "${ROOT}"/rtl/perips/axi_spi_flash.v
+    "${ROOT}"/rtl/cache/sram_sp_be_wrapper.v
     "${ROOT}"/rtl/perips/axi_sram.v
     "${ROOT}"/rtl/perips/ecc_secded_32.v
     "${ROOT}"/rtl/perips/jtag_debug_top.v

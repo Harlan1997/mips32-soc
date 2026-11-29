@@ -62,6 +62,7 @@ def vcs_file_list():
         "rtl/perips/qspi_axi_xip.v",
         "rtl/perips/axi_spi_flash.v",
         "rtl/perips/axi_flash_image_model.v",
+        "rtl/cache/sram_sp_be_wrapper.v",
         "rtl/perips/axi_sram.v",
         "rtl/perips/axi_ddr_model.v",
         "rtl/clock/reset_sync.v",

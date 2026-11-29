@@ -13,8 +13,8 @@ FW_HEX="${FW_HEX}" RUN_DIR="${RUN_DIR}" \
 VCS_EXTRA_ARGS='+define+SOC_L1_NONBLOCKING_ENABLE=1 +define+SOC_ROB_FIFO_ENABLE=1 +define+SOC_CPU_NONBLOCKING_ENABLE=1 +define+TB_L1_NONBLOCKING +define+TB_L1_AXI_ERROR +define+TB_L1_AXI_ERROR_TWO +define+SOC_AXI_RESP_ERROR_INJECT_ENABLE=1 +define+SOC_AXI_RESP_ERROR_INJECT_TWO_ENABLE=1 +define+TB_SKIP_JTAG_RESET_STRESS' \
     "${SCRIPT_DIR}/run.sh"
 
-grep -q 'axi_ddr_model: injected SLVERR addr=00008000' "${RUN_DIR}/sim.log"
-grep -q 'axi_ddr_model: injected SLVERR addr=00009000' "${RUN_DIR}/sim.log"
+grep -Eq '(axi_sram|axi_ddr_model): injected SLVERR addr=00008000' "${RUN_DIR}/sim.log"
+grep -Eq '(axi_sram|axi_ddr_model): injected SLVERR addr=00009000' "${RUN_DIR}/sim.log"
 test "$(grep -c 'L1ERR_EXC .*code=30' "${RUN_DIR}/sim.log")" -ge 1
 grep -q 'REGRESSION_TEST_SUCCESS' "${RUN_DIR}/sim.log"
 cat >"${RUN_DIR}/l1_nonblocking_cpu_two_error_report.md" <<'EOF'
