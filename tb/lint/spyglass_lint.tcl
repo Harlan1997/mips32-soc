@@ -41,7 +41,7 @@ set_option sgsyn_loop_limit 4096
 set_parameter handle_large_bus yes
 if {[info exists ::env(SPYGLASS_SRC)]} {
     set_option define {SYNTHESIS SOC_USE_DFI_DDR_SUBSYS}
-    set_option stop {rom_sp_wrapper ddr4_phy_wrapper sram_sp_wrapper sram_sp_be_wrapper sram_async_rd_wrapper}
+    set_option stop {rom_sp_wrapper ddr4_phy_wrapper sram_sp_wrapper sram_sp_be_wrapper sram_async_rd_wrapper clkgate_icg}
     foreach src_file [split $::env(SPYGLASS_SRC) " "] {
         if {$src_file ne ""} {
             read_file -type verilog "${root_dir}/${src_file}"
@@ -49,7 +49,7 @@ if {[info exists ::env(SPYGLASS_SRC)]} {
     }
 } elseif {$top_mod eq "soc_chip_top"} {
     set_option define {SYNTHESIS SOC_USE_DFI_DDR_SUBSYS}
-    set_option stop {rom_sp_wrapper ddr4_phy_wrapper sram_sp_wrapper sram_sp_be_wrapper sram_async_rd_wrapper}
+    set_option stop {rom_sp_wrapper ddr4_phy_wrapper sram_sp_wrapper sram_sp_be_wrapper sram_async_rd_wrapper clkgate_icg}
     read_file -type verilog "${root_dir}/rtl/soc_chip_top.v"
 } else {
     set_option stop {axi_ddr_model axi_ddr_behavioral axi_flash_image_model rom_sp_wrapper ddr4_backing_mem_behavioral ddr4_phy_wrapper sram_sp_wrapper sram_sp_be_wrapper sram_async_rd_wrapper}

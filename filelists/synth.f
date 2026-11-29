@@ -14,6 +14,8 @@
 
 // Clock & Reset primitives
 rtl/clock/async_fifo.v
+rtl/clock/apb_async_bridge.v
+rtl/clock/axi_async_bridge.v
 rtl/clock/clkgate_icg.v
 rtl/clock/gray_counter.v
 rtl/clock/handshake_sync.v

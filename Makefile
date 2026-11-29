@@ -1664,6 +1664,9 @@ smp-boot-gate:
 axi-timeout-gate:
 	RUN_DIR=$(BUILD_DIR)/unit_tb/axi_timeout_guard tb/unit/axi/run_timeout_gate.sh
 
+async-bridge-gate:
+	RUN_DIR=$(BUILD_DIR)/unit_tb/async_bridges tb/unit/clock/run_async_bridge_gate.sh
+
 cache-concurrency-gate:
 	RUN_DIR=$(BUILD_DIR)/unit_tb/cache_concurrency tb/unit/cache/run_concurrency_gate.sh
 

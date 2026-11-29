@@ -42,11 +42,13 @@ module soc_chip_top #(
     input  wire        spi_miso,
     inout  wire [3:0]  qspi_io,
 
-    // External JTAG Pins
+    // External JTAG & DFT Pins
     input  wire        tck,
     input  wire        tms,
     input  wire        tdi,
     output wire        tdo,
+    input  wire        scan_mode,
+    input  wire        dft_cg_en,
 
     // External DDR4 x16 Pins (connected to off-chip DRAM / vendor PHY pads)
     output wire        ddr_ck_t,
@@ -77,6 +79,51 @@ module soc_chip_top #(
     wire        ext_rlast;
     wire        ext_rvalid;
 
+    // DFT-ready clock & reset aggregation (scan_mode bypasses internal soft resets and forces ICG open)
+    wire chip_pll_lock;
+    wire chip_sys_clk_root;
+    wire chip_periph_clk_root;
+    wire chip_cpu_clk_g;
+    wire chip_periph_clk_g;
+    wire chip_dma_clk_g;
+    wire chip_ddr_clk_g;
+    wire chip_sys_rst_n;
+    wire chip_periph_rst_n;
+    wire chip_tck_rst_n;
+
+    soc_clk_rst_ctrl #(
+        .SIM_LOCK_CYCLES (4)
+    ) u_clk_rst_ctrl (
+        .ref_clk           (clk),
+        .pclk_ext          (clk),
+        .tck               (tck),
+        .por_n             (rst_n),
+        .soft_rst_n        (1'b1),
+        .wdt_rst_n         (1'b1),
+        .jtag_rst_n        (1'b1),
+        .pll_bypass        (1'b1),
+        .pll_fb_div        (8'd1),
+        .pll_sys_div       (4'd1),
+        .pll_periph_div    (4'd2),
+        .cpu_clk_en_req    (1'b1),
+        .periph_clk_en_req (1'b1),
+        .dma_clk_en_req    (1'b1),
+        .ddr_clk_en_req    (1'b1),
+        .scan_en           (scan_mode | dft_cg_en),
+        .pll_lock          (chip_pll_lock),
+        .sys_clk_root      (chip_sys_clk_root),
+        .periph_clk_root   (chip_periph_clk_root),
+        .cpu_clk_g         (chip_cpu_clk_g),
+        .periph_clk_g      (chip_periph_clk_g),
+        .dma_clk_g         (chip_dma_clk_g),
+        .ddr_clk_g         (chip_ddr_clk_g),
+        .sys_rst_n         (chip_sys_rst_n),
+        .periph_rst_n      (chip_periph_rst_n),
+        .tck_rst_n         (chip_tck_rst_n)
+    );
+
+    wire soc_core_rst_n = scan_mode ? rst_n : chip_sys_rst_n;
+
     mips_soc_impl #(
         .ENABLE_EXT_AXI_MASTER     (1'b0),
         .ENABLE_DUAL_CORE          (ENABLE_DUAL_CORE),
@@ -91,8 +138,8 @@ module soc_chip_top #(
         .SPI_READ_TIMEOUT_CYCLES   (512),
         .ENABLE_QSPI_QUAD          (ENABLE_QSPI_QUAD)
     ) u_soc (
-        .clk          (clk),
-        .rst_n        (rst_n),
+        .clk          (chip_sys_clk_root),
+        .rst_n        (soc_core_rst_n),
 
         .gpio_pins    (gpio_pins),
 
