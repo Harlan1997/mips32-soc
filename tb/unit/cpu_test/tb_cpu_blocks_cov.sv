@@ -46,7 +46,7 @@ module tb_cpu_blocks_cov;
     // -------------------------------------------------------------------------
     // 3. mips_id_stage
     // -------------------------------------------------------------------------
-    reg  [7:0] id_fcc = 0; reg id_fbi = 0, id_fr = 0;
+    reg  [7:0] id_fcc = 0; reg id_fr = 0; wire id_fbi;
     reg [31:0] id_inst = 0, id_pc4 = 0, id_rfwd = 0, id_sh_wd = 0, id_fw_ex_v = 0, id_fw_m_v = 0, id_fw_w_v = 0;
     reg  [4:0] id_rfwa = 0, id_sh_wa = 0, id_fw_ex_a = 0, id_fw_m_a = 0, id_fw_w_a = 0, id_ex_wa = 0;
     reg        id_rfwe = 0, id_sh_we = 0, id_csave = 0, id_crest = 0, id_fw_ex_we = 0, id_fw_m_we = 0, id_fw_w_we = 0;

@@ -40,7 +40,7 @@ vcs -full64 -sverilog -timescale=1ns/1ps \
     "${QUAD_DEFINE[@]}" \
     +incdir+"${ROOT_DIR}/rtl/include" +incdir+"${ROOT_DIR}/rtl/cpu" \
     +incdir+"${ROOT_DIR}/rtl/axi" +incdir+"${ROOT_DIR}/rtl/perips" \
-    "${ROOT_DIR}"/rtl/cpu/*.v "${ROOT_DIR}"/rtl/axi/*.v "${ROOT_DIR}"/rtl/perips/*.v \
+    "${ROOT_DIR}"/rtl/clock/reset_sync.v "${ROOT_DIR}"/rtl/clock/sync_2ff.v "${ROOT_DIR}"/rtl/cpu/*.v "${ROOT_DIR}"/rtl/axi/*.v "${ROOT_DIR}"/rtl/perips/*.v \
     "${ROOT_DIR}"/rtl/cache/*.v \
     "${ROOT_DIR}"/rtl/soc_fabric.v "${ROOT_DIR}"/rtl/soc_core_subsystem.v \
     "${ROOT_DIR}"/rtl/soc_memory_subsystem.v "${ROOT_DIR}"/rtl/soc_peripheral_subsystem.v \
@@ -104,7 +104,7 @@ vcs -full64 -sverilog -timescale=1ns/1ps \
     "${ROOT_DIR}"/rtl/cache/*.v \
     "${ROOT_DIR}"/rtl/soc_fabric.v "${ROOT_DIR}"/rtl/soc_core_subsystem.v \
     "${ROOT_DIR}"/rtl/soc_memory_subsystem.v "${ROOT_DIR}"/rtl/soc_peripheral_subsystem.v \
-    "${ROOT_DIR}"/rtl/soc_debug_subsystem.v "${ROOT_DIR}"/rtl/mips_soc_impl.v \
+    "${ROOT_DIR}"/rtl/clock/reset_sync.v "${ROOT_DIR}"/rtl/clock/sync_2ff.v "${ROOT_DIR}"/rtl/soc_debug_subsystem.v "${ROOT_DIR}"/rtl/mips_soc_impl.v \
     "${ROOT_DIR}"/rtl/mips_soc.v "${ROOT_DIR}"/rtl/soc_top.v \
     "${SCRIPT_DIR}"/tb_product_manifest_xip_timeout.sv \
     -o simv_xip_timeout -l compile_xip_timeout.log

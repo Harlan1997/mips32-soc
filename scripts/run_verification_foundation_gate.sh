@@ -23,6 +23,9 @@ if [[ -r /etc/profile.d/modules.sh ]]; then
         else
             module_load_status="vcs-unavailable"
         fi
+        for extra_mod in spyglass vc_formal verilator oss-cad-suite; do
+            module load "${extra_mod}" >/dev/null 2>&1 || true
+        done
     fi
 fi
 inventory="${RUN_ROOT}/tool_inventory.tsv"
@@ -42,7 +45,7 @@ probe() {
     fi
 }
 
-for tool in vcs verilator yosys sby verilator_coverage spyglass questa_cdc vc_static jaspergold; do
+for tool in vcs verilator yosys sby verilator_coverage spyglass sg_shell vcf questa_cdc vc_static jaspergold; do
     probe "${tool}"
 done
 

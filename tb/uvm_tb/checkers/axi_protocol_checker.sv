@@ -4,7 +4,8 @@
 module axi_protocol_checker #(
     parameter string CHECKER_NAME = "axi",
     parameter bit    REQUIRE_SINGLE_OUTSTANDING = 1'b1,
-    parameter bit    REQUIRE_W_AFTER_AW = 1'b1
+    parameter bit    REQUIRE_W_AFTER_AW = 1'b1,
+    parameter bit    CHECK_BURST_SPEC = 1'b1
 ) (
     input  logic        clk,
     input  logic        rst_n,
@@ -182,6 +183,28 @@ module axi_protocol_checker #(
             end
 
             if (aw_fire) begin
+                if (CHECK_BURST_SPEC) begin
+                    if (awburst == 2'b11) begin
+                        $error("[%0t] %s: reserved AWBURST=2'b11", $time, CHECKER_NAME);
+                    end
+                    if ((32'd1 << awsize) > 32'd4) begin
+                        $error("[%0t] %s: AWSIZE=%0d exceeds 32-bit bus width", $time, CHECKER_NAME, awsize);
+                    end
+                    if (awburst == 2'b10) begin
+                        if (!(awlen inside {8'd1, 8'd3, 8'd7, 8'd15})) begin
+                            $error("[%0t] %s: illegal WRAP AWLEN=%0d", $time, CHECKER_NAME, awlen);
+                        end
+                        if ((awaddr & ((32'd1 << awsize) - 32'd1)) != 32'd0) begin
+                            $error("[%0t] %s: unaligned WRAP AWADDR=%h AWSIZE=%0d", $time, CHECKER_NAME, awaddr, awsize);
+                        end
+                    end
+                    if (awburst == 2'b01) begin
+                        if (({20'd0, awaddr[11:0]} + (({23'd0, awlen} + 32'd1) << awsize)) > 32'd4096) begin
+                            $error("[%0t] %s: AW INCR burst crosses 4KB boundary addr=%h len=%0d size=%0d",
+                                   $time, CHECKER_NAME, awaddr, awlen, awsize);
+                        end
+                    end
+                end
                 if (REQUIRE_SINGLE_OUTSTANDING &&
                     (write_outstanding_count() != 0) &&
                     !(b_fire && (write_resp_q[bid].size() != 0))) begin
@@ -230,6 +253,28 @@ module axi_protocol_checker #(
             end
 
             if (ar_fire) begin
+                if (CHECK_BURST_SPEC) begin
+                    if (arburst == 2'b11) begin
+                        $error("[%0t] %s: reserved ARBURST=2'b11", $time, CHECKER_NAME);
+                    end
+                    if ((32'd1 << arsize) > 32'd4) begin
+                        $error("[%0t] %s: ARSIZE=%0d exceeds 32-bit bus width", $time, CHECKER_NAME, arsize);
+                    end
+                    if (arburst == 2'b10) begin
+                        if (!(arlen inside {8'd1, 8'd3, 8'd7, 8'd15})) begin
+                            $error("[%0t] %s: illegal WRAP ARLEN=%0d", $time, CHECKER_NAME, arlen);
+                        end
+                        if ((araddr & ((32'd1 << arsize) - 32'd1)) != 32'd0) begin
+                            $error("[%0t] %s: unaligned WRAP ARADDR=%h ARSIZE=%0d", $time, CHECKER_NAME, araddr, arsize);
+                        end
+                    end
+                    if (arburst == 2'b01) begin
+                        if (({20'd0, araddr[11:0]} + (({23'd0, arlen} + 32'd1) << arsize)) > 32'd4096) begin
+                            $error("[%0t] %s: AR INCR burst crosses 4KB boundary addr=%h len=%0d size=%0d",
+                                   $time, CHECKER_NAME, araddr, arlen, arsize);
+                        end
+                    end
+                end
                 if (REQUIRE_SINGLE_OUTSTANDING &&
                     (read_outstanding_count() != 0) &&
                     !(r_fire && rlast && (read_q[rid].size() != 0))) begin

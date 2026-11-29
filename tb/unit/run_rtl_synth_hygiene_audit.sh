@@ -18,38 +18,103 @@ module load vcs
 mkdir -p "${RUN_DIR}"
 cd "${RUN_DIR}"
 
-# 1. Check for unguarded $finish / $stop in synthesizable RTL (excluding behavioral models)
+# 1. Check for unguarded $finish / $stop and unguarded debug/trace tasks in synthesizable RTL
+#    and verify error-injection / debug macro defaults in soc_config.vh.
 python3 - "${ROOT_DIR}/rtl" <<'PY'
 import os, re, sys
 
 rtl_root = sys.argv[1]
 behav_suffixes = ("_behavioral.v", "axi_ddr_model.v", "axi_flash_image_model.v")
 unguarded_fatal = []
+unguarded_debug = []
+allowed_ifdef_macros = (
+    "SIMULATION", "DCACHE_ARRAY_TRACE", "L1_NB_DEBUG", "ROB_FIFO_DEBUG",
+    "DEBUG_DIRECT_JAL", "DEBUG_BRANCH_LIKELY", "FORMAL",
+)
 
 for dp, _, fns in os.walk(rtl_root):
     for fn in sorted(fns):
-        if not fn.endswith(".v"):
-            continue
-        if fn.endswith(behav_suffixes):
+        if not fn.endswith(".v") or fn.endswith(behav_suffixes):
             continue
         p = os.path.join(dp, fn)
+        rel = os.path.relpath(p, rtl_root)
         in_translate_off = False
+        ifdef_stack = []
         with open(p, "r", errors="ignore") as fh:
             for ln, line in enumerate(fh, 1):
                 if re.search(r"//\s*(synopsys|synthesis)\s+translate_off", line):
                     in_translate_off = True
                 elif re.search(r"//\s*(synopsys|synthesis)\s+translate_on", line):
                     in_translate_off = False
-                elif not in_translate_off and re.search(r"\$(finish|stop)\b", line):
-                    unguarded_fatal.append(f"{os.path.relpath(p, rtl_root)}:{ln}: {line.strip()}")
+                m_if = re.match(r"^\s*`(ifdef|ifndef)\s+(\w+)", line)
+                if m_if:
+                    ifdef_stack.append((m_if.group(1), m_if.group(2)))
+                elif re.match(r"^\s*`endif\b", line) and ifdef_stack:
+                    ifdef_stack.pop()
+
+                is_guarded_debug = in_translate_off or any(
+                    (k == "ifdef" and v in allowed_ifdef_macros) or (k == "ifndef" and v == "SYNTHESIS")
+                    for k, v in ifdef_stack
+                )
+                code_only = re.sub(r"//.*", "", line)
+                if not in_translate_off and re.search(r"\$(finish|stop)\b", code_only):
+                    unguarded_fatal.append(f"{rel}:{ln}: {line.strip()}")
+                elif not is_guarded_debug and re.search(r"\$(display|write|value\$plusargs|test\$plusargs)\b", code_only):
+                    # axi_boot_rom/axi_ddr4_controller initial preload blocks are tracked separately under P0-#4
+                    if rel not in ("perips/axi_boot_rom.v", "perips/axi_ddr4_controller.v"):
+                        unguarded_debug.append(f"{rel}:{ln}: {line.strip()}")
 
 if unguarded_fatal:
     print("ERROR: unguarded $finish/$stop in synthesizable RTL:", file=sys.stderr)
     for item in unguarded_fatal:
         print("  " + item, file=sys.stderr)
     sys.exit(1)
-print("RTL hygiene check: 0 unguarded $finish/$stop in synthesizable RTL.")
+if unguarded_debug:
+    print("ERROR: unguarded $display/$write/$*plusargs in synthesizable RTL:", file=sys.stderr)
+    for item in unguarded_debug:
+        print("  " + item, file=sys.stderr)
+    sys.exit(1)
+
+cfg_path = os.path.join(rtl_root, "include", "soc_config.vh")
+cfg_txt = open(cfg_path, "r", errors="ignore").read()
+for macro in ("SOC_AXI_RESP_ERROR_INJECT_ENABLE", "SOC_AXI_RESP_ERROR_INJECT_TWO_ENABLE"):
+    m = re.search(rf"`define\s+{macro}\s+(\S+)", cfg_txt)
+    if not m or m.group(1) != "0":
+        print(f"ERROR: {macro} must default to 0 in soc_config.vh", file=sys.stderr)
+        sys.exit(1)
+for dbg_macro in ("DCACHE_ARRAY_TRACE", "L1_NB_DEBUG", "ROB_FIFO_DEBUG", "DEBUG_DIRECT_JAL", "DEBUG_BRANCH_LIKELY"):
+    if re.search(rf"`define\s+{dbg_macro}\b", cfg_txt):
+        print(f"ERROR: debug macro {dbg_macro} must not be defined in soc_config.vh", file=sys.stderr)
+        sys.exit(1)
+
+print("RTL hygiene check: 0 unguarded $finish/$stop, 0 unguarded debug tasks, inject/debug defaults clean.")
 PY
+
+# 2. Preprocessor strip check under default product config + -DSYNTHESIS
+if module is-avail verilator 2>/dev/null || command -v verilator >/dev/null 2>&1; then
+    module load verilator 2>/dev/null || true
+    if command -v verilator >/dev/null 2>&1; then
+        verilator -E -P -DSYNTHESIS \
+            -I"${ROOT_DIR}/rtl/include" \
+            -I"${ROOT_DIR}/rtl/cpu" \
+            -I"${ROOT_DIR}/rtl/axi" \
+            -I"${ROOT_DIR}/rtl/cache" \
+            -I"${ROOT_DIR}/rtl/perips" \
+            -I"${ROOT_DIR}/rtl/clock" \
+            "${ROOT_DIR}"/rtl/clock/*.v \
+            "${ROOT_DIR}"/rtl/cpu/*.v \
+            "${ROOT_DIR}"/rtl/axi/*.v \
+            "${ROOT_DIR}"/rtl/cache/*.v \
+            "${ROOT_DIR}"/rtl/perips/*.v \
+            "${ROOT_DIR}"/rtl/soc_*.v \
+            "${ROOT_DIR}"/rtl/mips_soc*.v > preproc_product.v
+        if grep -n -E 'DCACHE_ARRAY_TRACE|L1NB |DIRECT_JAL|BRLIKELY|ROBF |EXCEPTION TAKEN' preproc_product.v; then
+            echo "ERROR: debug trace strings leaked into preprocessed product RTL" >&2
+            exit 1
+        fi
+        echo "RTL product macro strip check: PASS (0 debug trace artifacts under default + -DSYNTHESIS)"
+    fi
+fi
 
 # 2. VCS lint compile check on soc_top (default product/RTL config)
 vcs -full64 -sverilog +lint=TFIPC-L -timescale=1ns/1ps \

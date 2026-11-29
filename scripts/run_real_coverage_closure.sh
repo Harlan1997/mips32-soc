@@ -183,7 +183,7 @@ UVM_RTL_FILES=(
     "${ROOT}"/rtl/soc_core_subsystem.v
     "${ROOT}"/rtl/soc_memory_subsystem.v
     "${ROOT}"/rtl/soc_peripheral_subsystem.v
-    "${ROOT}"/rtl/soc_debug_subsystem.v
+    "${ROOT}"/rtl/clock/reset_sync.v "${ROOT}"/rtl/clock/sync_2ff.v "${ROOT}"/rtl/soc_debug_subsystem.v
     "${ROOT}"/rtl/mips_soc_impl.v
     "${ROOT}"/tb/uvm_tb/tb_top/soc_verif_top.sv
     "${ROOT}"/tb/uvm_tb/tb_top/tb_top.sv
