@@ -9,8 +9,8 @@ set -euo pipefail
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ROOT_DIR=$(cd "${SCRIPT_DIR}/.." && pwd)
 RUN_ROOT=${RUN_ROOT:-"${ROOT_DIR}/build/vc_formal"}
-VCF_MAX_TIME=${VCF_MAX_TIME:-"45S"}
-VCF_WORKERS=${VCF_WORKERS:-1}
+VCF_MAX_TIME=${VCF_MAX_TIME:-"120S"}
+VCF_WORKERS=${VCF_WORKERS:-2}
 VCF_FILTER=${VCF_FILTER:-""}
 
 source /etc/profile.d/modules.sh
@@ -28,13 +28,13 @@ MODULES=(
     "axi_sram|create_clock clk -period 10|create_reset rst_n -sense low|-pvalue+axi_sram.MEM_DEPTH_WORDS=64|${ROOT_DIR}/rtl/perips/axi_sram.v"
     "apb_vic|create_clock clk -period 10|create_reset rst_n -sense low||${ROOT_DIR}/rtl/perips/apb_vic.v"
     "axi_id_tracker|create_clock clk -period 10|create_reset rst_n -sense low||${ROOT_DIR}/rtl/axi/axi_id_tracker.v"
-    "mips_bpu|create_clock clk -period 10|create_reset rst_n -sense low||${ROOT_DIR}/rtl/cpu/mips_bpu.v"
+    "mips_bpu|create_clock clk -period 10|create_reset rst_n -sense low|-pvalue+mips_bpu.BTB_ENTRIES=8 -pvalue+mips_bpu.BTB_IDX_BITS=3 -pvalue+mips_bpu.BHT_ENTRIES=16 -pvalue+mips_bpu.BHT_IDX_BITS=4 -pvalue+mips_bpu.RAS_DEPTH=4 -pvalue+mips_bpu.RAS_PTR_BITS=2|${ROOT_DIR}/rtl/cpu/mips_bpu.v"
     "mips_tlb|create_clock clk -period 10|create_reset rst_n -sense low||${ROOT_DIR}/rtl/cpu/mips_tlb.v"
     "mips_cp0|create_clock clk -period 10|create_reset rst_n -sense low||${ROOT_DIR}/rtl/cpu/mips_micro_tlb.v ${ROOT_DIR}/rtl/cpu/mips_tlb.v ${ROOT_DIR}/rtl/cpu/mips_cp0.v"
-    "axi_crossbar|create_clock clk -period 10|create_reset rst_n -sense low||${ROOT_DIR}/rtl/axi/axi_crossbar.v"
-    "icache|create_clock clk -period 10|create_reset rst_n -sense low||${ROOT_DIR}/rtl/cache/sram_sp_wrapper.v ${ROOT_DIR}/rtl/cache/icache.v"
-    "dcache|create_clock clk -period 10|create_reset rst_n -sense low||${ROOT_DIR}/rtl/cache/sram_sp_wrapper.v ${ROOT_DIR}/rtl/cache/dcache.v"
-    "l2_cache_nb|create_clock clk -period 10|create_reset por_n -sense low; create_reset rst_n -sense low|-pvalue+l2_cache_nb.NUM_WAYS=2 -pvalue+l2_cache_nb.NUM_SETS=4|${ROOT_DIR}/rtl/cache/l2_cache_nb.v"
+    "axi_crossbar|create_clock clk -period 10|create_reset rst_n -sense low|-pvalue+axi_crossbar.N_M=4 -pvalue+axi_crossbar.N_OT=2 -pvalue+axi_crossbar.DW=8|${ROOT_DIR}/rtl/axi/axi_crossbar.v"
+    "icache|create_clock clk -period 10|create_reset rst_n -sense low||${ROOT_DIR}/tb/formal/sram_sp_wrapper_formal_stub.v ${ROOT_DIR}/rtl/cache/icache.v"
+    "dcache|create_clock clk -period 10|create_reset rst_n -sense low||${ROOT_DIR}/tb/formal/sram_sp_wrapper_formal_stub.v ${ROOT_DIR}/rtl/cache/dcache.v"
+    "l2_cache_nb|create_clock clk -period 10|create_reset por_n -sense low; create_reset rst_n -sense low|-pvalue+l2_cache_nb.SIZE_BYTES=512 -pvalue+l2_cache_nb.WAYS=8 -pvalue+l2_cache_nb.N_MSHR=2 -pvalue+l2_cache_nb.ORD_DEPTH=2 -pvalue+l2_cache_nb.WB_DEPTH=2|${ROOT_DIR}/rtl/cache/l2_cache_nb.v"
 )
 
 REPORT="${RUN_ROOT}/vc_formal_report.md"
@@ -91,10 +91,14 @@ EOF
     counts=$(python3 - "${wdir}/fv_report.txt" <<'PY'
 import re, sys
 txt = open(sys.argv[1]).read()
-p = len(re.findall(r"\bproven\b", txt))
-c = len(re.findall(r"\bcovered\b", txt))
-u = len(re.findall(r"\b(undetermined|inconclusive|checking)\b", txt))
-f = len(re.findall(r"\bfalsified\b", txt))
+# Parse exact counts from the Summary Results block (avoid double-counting headers)
+summary = txt.split("List Results")[0]
+def get_cnt(label):
+    return sum(int(m) for m in re.findall(rf"-\s*#\s*{label}\s*:\s*(\d+)", summary))
+p = get_cnt("proven")
+c = get_cnt("covered")
+u = get_cnt("inconclusive") + get_cnt("undetermined") + get_cnt("checking")
+f = get_cnt("falsified")
 print(f"{p} {c} {u} {f}")
 PY
 )

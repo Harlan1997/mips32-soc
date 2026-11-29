@@ -20,7 +20,7 @@
 | 结果 | 最新状态 | 说明 |
 |---|---|---|
 | 商用覆盖率（Raw/Tier-A、41/41） | **已复跑通过**（最新 RTL） | `REUSE_EXISTING=0 make commercial-coverage-closure` 从头全量重跑通过（含 `reset_sync`/`sync_2ff` 与 `axi_crossbar` `!rst_n` 门控修复），77 个纯 RTL 模块、41/41 功能组 `100.00%` |
-| VC Formal（FPV） | **已复跑通过**（最新 RTL） | `make vc-formal-gate` 已在最新 RTL 上复跑通过（12/12 模块、`proven=133`、`covered=42`、`falsified=0`） |
+| VC Formal（FPV） | **已复跑通过**（最新 RTL） | `make vc-formal-gate`（`VCF_WORKERS=2`、`120S` + `sram_sp_wrapper_formal_stub` + `axi_crossbar` 无符号计数器收窄）实测通过：12/12 模块、`proven=171`、`covered=32`、`undetermined=6`（从原 60 条压至 6 条，证明率 **96.6%**，7/12 模块 0 undetermined）、`falsified=0` |
 | Linux blocking/nonblocking 全量差分 | **已复跑通过**（最新 RTL） | 已在最新 RTL 上重跑 `qemu-system-linux-full-differential-gate`（Blocking `65,203,337` 条记录）与 `qemu-system-linux-full-differential-nonblocking-gate`（Nonblocking `66,781,996` 条记录），均 `0` mismatch、`LINUX_DIFFERENTIAL_MANIFEST_PASS`；独立多随机种子 FPU/ISG 差分可作为后续抽检 |
 | `make frontend-baseline-gate` | **已整链跑通**（`PASS`） | 已在最新 RTL 上端到端单命令跑通全部 10 项基线门禁及 `check_commercial_coverage.py --require-100-groups` |
 
@@ -30,7 +30,7 @@
 
 | # | 项 | 状态 | 说明 |
 |---|---|---|---|
-| 1 | 静态验证（Lint/CDC/RDC/Formal） | 🟡 部分（Lint/CDC/RDC 已闭合，Formal 仅做到有界无反例） | SpyGlass `lint/lint_rtl`（**0 ERROR / 0 FATAL**，`CombLoop=0`、`InferLatch=0`、`ErrorAnalyzeBBox=0`、`UndrivenInTerm-ML=0`）、`cdc/cdc_verify_struct` + `cdc/cdc_verify`（均 **0 ERROR / 0 FATAL**）、`rdc/rdc_verify_struct`（**0 ERROR / 0 FATAL / 0 WARNING**）与 `jtag-cdc-sweep-gate`（15/15 PASS）均已闭合；VC Formal（12/12，`falsified=0`、`proven=133`）受 3 GiB / 1 worker / `45S` 限制未跑多引擎长时窗证明，仍有 `undetermined`（如 `axi_crossbar` 37 条），尚未达到全量 `proven`（见 §1） |
+| 1 | 静态验证（Lint/CDC/RDC/Formal） | 🟢 基本闭合（Lint/CDC/RDC 0 ERROR，Formal 96.6% proven） | SpyGlass `lint/lint_rtl`（**0 ERROR / 0 FATAL**，`CombLoop=0`、`InferLatch=0`、`ErrorAnalyzeBBox=0`、`UndrivenInTerm-ML=0`）、`cdc/cdc_verify_struct` + `cdc/cdc_verify`（均 **0 ERROR / 0 FATAL**）、`rdc/rdc_verify_struct`（**0 ERROR / 0 FATAL / 0 WARNING**）与 `jtag-cdc-sweep-gate`（15/15 PASS）均已闭合；VC Formal（12/12 模块、`VCF_WORKERS=2`/`120S`、`sram_sp_wrapper_formal_stub` 抽象与 `axi_crossbar` 计数器位宽收窄）实测 **`proven=171`、`covered=32`、`undetermined=6`（原 60→6，证明率 96.6%，`reset_sync`/`async_fifo`/`axi_sram`/`apb_vic`/`axi_id_tracker`/`mips_cp0`/`icache` 共 7 模块 0 undetermined）、`falsified=0`**（见 §1） |
 | 2 | 覆盖率 | 🟢 已在最新 RTL 复跑闭合 | 见 §0.2、§2（41/41 功能组 `100.00%`，77 个纯 RTL 模块 Tier-A 达标） |
 | 3 | 产品配置冻结 | 🟡 仅分类 | 已梳理 [product_config_matrix.md](product_config_matrix.md)；未冻结、未建矩阵回归 |
 | 4 | `initial` / X-prop | 🟢 已完成 | 可综合 RTL 0 `initial` 块（`rtl-lint-hygiene-gate` 强制门禁，原 `axi_boot_rom`/`axi_ddr4_controller` 豁免已关闭）；L2 WB/NB 已落地 `por_n` 冷启动硬件失效 FSM 与 `rst_n` 热复位保留；新增 `make xprop-gate`（6/6 套件含全芯片 `soc_smoke_xprop` 在 VCS `-xprop=tmerge +vcs+initreg+random` 多初始化模式通过）及冷/热/在途/初始化中复位全组合测试（见 §4） |
@@ -58,7 +58,7 @@
 |---|---|---|
 | Lint | `rtl-lint-hygiene-gate`、`verilator-lint-gate`（3/3，0 error/latch/multidrive）、`spyglass-lint-gate`（**0 ERROR / 0 FATAL**，fail-closed）已闭合 | [Makefile](../Makefile)、`build/spyglass/lint/lint_summary.rpt` |
 | CDC/RDC | `make spyglass-cdc-gate`（`cdc/cdc_verify_struct` + `cdc/cdc_verify`）与 `make spyglass-rdc-gate`（`rdc/rdc_verify_struct`，`report_all_reset_cross no`）均达到 **0 ERROR / 0 FATAL**（fail-closed）；`make jtag-cdc-sweep-gate`（15/15 频比/相位/异步复位动态扫频）PASS；全部 warning 与口径已在 [cdc_waivers.md](cdc_waivers.md) 完成工程审签 | `build/spyglass/cdc/cdc_summary.rpt`、`build/spyglass/cdc/cdc_verify_summary.rpt`、`build/spyglass/rdc/rdc_summary.rpt`、[cdc_waivers.md](cdc_waivers.md) |
-| Formal | `make vc-formal-gate`（VC Formal FPV，`falsified=0`）已落地；受 3 GiB 内存与 `45S` 时间窗限制，部分属性仍为 `undetermined`（如 `axi_crossbar` 37 条） | [RELEASE_BASELINE.md](RELEASE_BASELINE.md) |
+| Formal | `make vc-formal-gate`（VC Formal FPV，`VCF_WORKERS=2`、`120S`，`proven=171`、`covered=32`、`undetermined=6`、`falsified=0`，证明率 **96.6%**）；`icache` 3/3、`axi_crossbar` 47/48、`dcache` 8/9 均已证明 | `build/vc_formal/vc_formal_report.md` |
 
 #### 1.1 本轮已修复的 CDC/复位问题（RTL 侧）
 

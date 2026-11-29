@@ -1,0 +1,36 @@
+
+
+### configure_tag	Num_calls 1	Total_time 0.05297	Total_CpuTime 0.04	Total malloc-M 5
+1	File:/data/disk/vc_formal/X-2025.06/auxx/monet/tcl/merge_commands.tcl::0	Time:0.05297	CpuTime:0.04	 Malloc-MB:5
+
+### create_proc_command	Num_calls 249	Total_time 0.032289	Total_CpuTime 0.03	Total malloc-M 1
+1	File:/data/disk/vc_formal/X-2025.06/auxx/monet/tcl/fv_command_consistency_tw.tcl::0	Time:0.001354	CpuTime:0.00	 Malloc-MB:0
+
+### fv_update_command_consistency_flow	Num_calls 1	Total_time 0.001396	Total_CpuTime 0	Total malloc-M 0
+1	File:/data/disk/vc_formal/X-2025.06/auxx/monet/tcl/fv_command_consistency_helper.tcl::0	Time:0.001396	CpuTime:0.00	 Malloc-MB:0
+
+### get_message_db_ptr	Num_calls 1	Total_time 1.4e-05	Total_CpuTime 0	Total malloc-M 0
+
+### get_report_db_ptr	Num_calls 1	Total_time 1.3e-05	Total_CpuTime 0	Total malloc-M 0
+
+### restore_session	Num_calls 1	Total_time 8.6e-05	Total_CpuTime 0	Total malloc-M 0
+
+ ****************************Shell commands Recording************************
+MasterSourceFile /dev/fd/63
+
+
+ ****************************ThreadTask Recording************************
+Thread: CommonMgr Time: 0(s) Mem: 0(KB) MaxSize: 0
+
+
+ ****************************ProcessTask Recording************************
+
+
+ **************************** Command Stats (without vnrstat) ************************
+### VnrEntry 2026-11-29 20:32:25
+	configure_tag	Num_calls 1	Total_time 0.05297	Total_CpuTime 0.04	Total malloc-M 5
+	create_proc_command	Num_calls 249	Total_time 0.032289	Total_CpuTime 0.03	Total malloc-M 1
+	fv_update_command_consistency_flow	Num_calls 1	Total_time 0.001396	Total_CpuTime 0	Total malloc-M 0
+	get_message_db_ptr	Num_calls 1	Total_time 1.4e-05	Total_CpuTime 0	Total malloc-M 0
+	get_report_db_ptr	Num_calls 1	Total_time 1.3e-05	Total_CpuTime 0	Total malloc-M 0
+	restore_session	Num_calls 1	Total_time 8.6e-05	Total_CpuTime 0	Total malloc-M 0

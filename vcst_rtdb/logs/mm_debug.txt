@@ -1,0 +1,33 @@
+2026-11-29 20:32:25 1795955545.487004 | INFO  | Process Limits
+	 Virual Memory -> no limit
+	 Time Limit -> no limit
+	 Stack Size -> no limit
+	 Data Segment -> no limit
+	 File Size -> no limit
+	 Lock Limit -> no limit
+	 CPU Time Limit -> no limit
+	 RSS  -> no limit
+	 Threads  -> 14727 
+Available Cores : 4
+SystemInfo : totalram=3719.14 freeram=121.969 sharedram=1.52734 bufferram=4.46484 totalswap=2048 freeswap=704.672 procs= 595
+Executable Args: /data/disk/vc_formal/X-2025.06/linux64/vcst/bin/svi,-mode64,-no_color,-file,/dev/fd/63,-server,-client,VM-0-13-rockylinuxadmin,-session,vcst_rtdb,-batch,-fmode,_default,-new_verdi_comm,-x,,-y,,-pathmap,/tmp/specify_pathmap.txt2060369VM-0-13-rockylinux
+
+2026-11-29 20:32:25 1795955545.533201 | INFO  | Share License key => 3472781883054284646 for master run  Old Key => 3472781883054284646
+2026-11-29 20:32:25 1795955545.779669 | INFO  | checkForHostInfo :: /vcwrapmasterhost hostInfoExists: 0
+2026-11-29 20:32:25 1795955545.779686 | INFO  |  hostInfoFile not found
+2026-11-29 20:32:25 1795955545.779690 | INFO  | checkForMmFlow 
+2026-11-29 20:32:26 1795955546.369721 | INFO  | registerSyncPoint: check_cdc cmdPtr: 0x184c6000
+2026-11-29 20:32:26 1795955546.369746 | INFO  | registerSyncPoint: check_glitch cmdPtr: 0x184c8000
+2026-11-29 20:32:26 1795955546.369751 | INFO  | registerSyncPoint: check_hazard cmdPtr: 0x184c8490
+2026-11-29 20:32:26 1795955546.369756 | INFO  | registerSyncPoint: check_rdc cmdPtr: 0x184c7000
+2026-11-29 20:32:26 1795955546.369762 | INFO  | registerSyncPoint: finish_distributed_run cmdPtr: 0x33bd4800
+2026-11-29 20:32:26 1795955546.369768 | INFO  | registerSyncPoint: sync_active_scenarios cmdPtr: 0x34abc2a8
+2026-11-29 20:32:26 1795955546.369774 | INFO  | registerSyncPoint: write_abstract_model cmdPtr: 0x348cc000
+2026-11-29 20:32:26 1795955546.369779 | INFO  | registerSyncPoint: write_constr_abstract_model cmdPtr: 0x184d4000
+2026-11-29 20:32:26 1795955546.369784 | INFO  | Trigger point for reading scenarioSpecific/common files: check_rdc
+2026-11-29 20:32:26 1795955546.369789 | INFO  | Trigger point for reading scenarioSpecific/common files: check_glitch
+2026-11-29 20:32:26 1795955546.369792 | INFO  | Trigger point for reading scenarioSpecific/common files: check_hazard
+2026-11-29 20:32:26 1795955546.369796 | INFO  | Trigger point for reading scenarioSpecific/common files: check_cdc
+2026-11-29 20:32:26 1795955546.412803 | INFO  | shutdownHandler 0
+2026-11-29 20:32:26 1795955546.413026 | INFO  | MultiModeEnabled: 0 dbMerged: 0 Child: 0
+2026-11-29 20:32:26 1795955546.413036 | INFO  | exitChilds
