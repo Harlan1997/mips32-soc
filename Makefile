@@ -1408,6 +1408,11 @@ vplan-traceability-gate:
 	python3 scripts/check_vplan_traceability.py $(BUILD_DIR)/vplan/traceability_report.md
 .PHONY: vplan-traceability-gate
 
+product-config-matrix-gate:
+	chmod +x scripts/run_product_config_matrix_gate.sh
+	RUN_ROOT=$(BUILD_DIR)/product_config_matrix bash scripts/run_product_config_matrix_gate.sh
+.PHONY: product-config-matrix-gate
+
 frontend-baseline-gate: rtl-frontend-compile rtl-lint-hygiene-gate verilator-lint-gate spyglass-lint-gate xprop-gate verification-foundation-gate ddr-contract-entry-audit vc-formal-gate dut-block-unit-gate perf-benchmark-baseline-gate coverage-strict-clean-gate
 	@if [ -d "$(BUILD_DIR)/verify_commercial_cov/report_commercial" ]; then \
 		python3 scripts/check_commercial_coverage.py "$(BUILD_DIR)/verify_commercial_cov/report_commercial" --require-100-groups; \

@@ -15,6 +15,7 @@
     {"vplan_id": "1.4-CDC-RDC",  "feature": "Clock/Reset AASD, CDC & RDC",      "gates": ["spyglass-cdc-gate", "spyglass-rdc-gate", "jtag-cdc-sweep-gate", "xprop-gate"], "fw_tests": []},
     {"vplan_id": "1.4-DDR4-DFI", "feature": "DDR4 DFI 4.0, JEDEC Timing, ECC & Memtest", "gates": ["ddr-dfi-protocol-gate", "ddr4-jedec-timing-gate", "ddr4-ecc-inject-gate", "ddr4-memtest-gate"], "fw_tests": []},
     {"vplan_id": "1.5-LINT-HYG", "feature": "Static Lint & Zero-initial Hygiene","gates": ["rtl-lint-hygiene-gate", "verilator-lint-gate", "spyglass-lint-gate"], "fw_tests": []},
+    {"vplan_id": "1.5-CFG-MAT",  "feature": "Frozen Product Config Matrix (P0/P1/P2)", "gates": ["product-config-matrix-gate"], "fw_tests": ["soc_smoke"]},
     {"vplan_id": "1.5-PERF",     "feature": "Dhrystone / CoreMark / STREAM / memcpy", "gates": ["perf-benchmark-baseline-gate", "perf-stream-memcpy-gate"], "fw_tests": ["stream_memcpy", "perf_workloads"]}
   ]
 }

@@ -26,10 +26,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: RTL hygiene, Verilator lint & vPlan traceability
+      - name: RTL hygiene, Verilator lint, product config matrix & vPlan traceability
         run: |
           make rtl-lint-hygiene-gate
           make verilator-lint-gate
+          make product-config-matrix-gate
           make vplan-traceability-gate
 
       - name: AXI checker self-test, DDR4 DFI/JEDEC/ECC/Memtest & X-prop gate

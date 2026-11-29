@@ -28,7 +28,21 @@
 
 ---
 
-## 3. 非产品 / 仿真 / Linux Bring-Up / 注错专用开关
+## 3. 冻结产品配置档位（Frozen Product Profiles）
+
+通过 `make product-config-matrix-gate`（[run_product_config_matrix_gate.sh](../scripts/run_product_config_matrix_gate.sh)）对以下 3 档冻结产品配置强制执行 **Verilator `-DSYNTHESIS` Lint + VCS `soc_chip_top` 纯综合编译（`TFIPC=0`）+ 全片功能启动冒烟**：
+
+| 档位 | 定位 | 冻结宏集合（均含 `SYNTHESIS` + `SOC_USE_DFI_DDR_SUBSYS`） | 冒烟测试 |
+|---|---|---|---|
+| `P0_BASE` | 最小整型嵌入式默认产品基线 | 默认值（单核、128 KB 统一 S0 SRAM、S4 Boot ROM、L1+L2 WT、QSPI x1、DDR4 DFI 4.0、FPU=0、MMU=0、0 非产品开关） | `soc_smoke` |
+| `P1_MMU_BOOT` | 标准带 MMU/Boot ROM 产品档位 | `P0_BASE` + `SOC_PRODUCT_BOOT_ENABLE=1` + `SOC_MMU_ENABLE=1` + `SOC_MICRO_TLB_ENABLE=1` + `SOC_PERF_COUNTERS=1` | `boot_manifest_handoff`（`0xBFC0_0000` → `0x8000_0000`） |
+| `P2_HIGH_PERF_NB` | 高性能非阻塞产品档位 | `P1_MMU_BOOT` + `SOC_L1_NONBLOCKING_ENABLE=1` + `SOC_CPU_NONBLOCKING_ENABLE=1` + `SOC_ROB_FIFO_ENABLE=1` + `SOC_L2_NONBLOCKING=1` + `SOC_BPU_ENABLE=1` + `SOC_MDU_DIV_RADIX=4` | `boot_manifest_handoff`（`0xBFC0_0000` → `0x8000_0000`） |
+
+> 注：以上 3 档均禁止开启任何 §4 非产品开关（如 `SOC_LINUX_BOOT_ENABLE`、`SOC_DELAY_SLOT_ROLLBACK_ENABLE`、`SOC_DISABLE_LINUX_IRQ_RESTART_HAZARD`、`SOC_AXI_RESP_ERROR_INJECT_*`）。
+
+---
+
+## 4. 非产品 / 仿真 / Linux Bring-Up / 注错专用开关
 
 > 以下开关禁止在最终量产综合配置中开启；其中调试/注错默认已由 `make rtl-lint-hygiene-gate` 强制校验为 `0`：
 

@@ -32,7 +32,7 @@
 |---|---|---|---|
 | 1 | 静态验证（Lint/CDC/RDC/Formal） | 🟢 基本闭合（Lint/CDC/RDC 0 ERROR，Formal 96.6% proven） | SpyGlass `lint/lint_rtl`（**0 ERROR / 0 FATAL**，`CombLoop=0`、`InferLatch=0`、`ErrorAnalyzeBBox=0`、`UndrivenInTerm-ML=0`）、`cdc/cdc_verify_struct` + `cdc/cdc_verify`（均 **0 ERROR / 0 FATAL**）、`rdc/rdc_verify_struct`（**0 ERROR / 0 FATAL / 0 WARNING**）与 `jtag-cdc-sweep-gate`（15/15 PASS）均已闭合；VC Formal（12/12 模块、`VCF_WORKERS=2`/`120S`、`sram_sp_wrapper_formal_stub` 抽象与 `axi_crossbar` 计数器位宽收窄）实测 **`proven=171`、`covered=32`、`undetermined=6`（原 60→6，证明率 96.6%，`reset_sync`/`async_fifo`/`axi_sram`/`apb_vic`/`axi_id_tracker`/`mips_cp0`/`icache` 共 7 模块 0 undetermined）、`falsified=0`**（见 §1） |
 | 2 | 覆盖率 | 🟢 已在最新 RTL 复跑闭合 | 见 §0.2、§2（41/41 功能组 `100.00%`，77 个纯 RTL 模块 Tier-A 达标） |
-| 3 | 产品配置冻结 | 🟡 仅分类 | 已梳理 [product_config_matrix.md](product_config_matrix.md)；未冻结、未建矩阵回归 |
+| 3 | 产品配置冻结 | 🟢 已冻结 3 档基线并建矩阵回归 | 已在 [product_config_matrix.md](product_config_matrix.md) 冻结 `P0_BASE` / `P1_MMU_BOOT` / `P2_HIGH_PERF_NB` 3 档纯综合产品配置（0 非产品开关），并落地 `make product-config-matrix-gate`（3/3 档位均通过 Verilator `-DSYNTHESIS` Lint、VCS `soc_chip_top` 纯综合 `TFIPC=0` 与全片功能启动冒烟） |
 | 4 | `initial` / X-prop | 🟢 已完成 | 可综合 RTL 0 `initial` 块（`rtl-lint-hygiene-gate` 强制门禁，原 `axi_boot_rom`/`axi_ddr4_controller` 豁免已关闭）；L2 WB/NB 已落地 `por_n` 冷启动硬件失效 FSM 与 `rst_n` 热复位保留；新增 `make xprop-gate`（6/6 套件含全芯片 `soc_smoke_xprop` 在 VCS `-xprop=tmerge +vcs+initreg+random` 多初始化模式通过）及冷/热/在途/初始化中复位全组合测试（见 §4） |
 | 5 | 存储通路行为模型 | 🟡 前端可控部分（WP1–WP6）已完成；签核待外部 IP | S0 Boot SRAM（128 KB `axi_sram` + `sram_sp_be_wrapper`）、S4 Boot ROM（`axi_boot_rom` + `rom_sp_wrapper`）、S3 纯可综合 DDR4 DFI 4.0 子系统（`rtl/ddr/` + `tb/models/{dfi_phy_stub,ddr4_dram_behavioral}.sv`）、S2 Flash 模型综合隔离、纯可综合芯片顶层 `soc_chip_top` + `filelists/synth.f`（96 文件、0 行为模型、`SPYGLASS_TOP=soc_chip_top` Lint/CDC/RDC 均 0 ERROR、`stop` 仅含 5 个工艺宏/PHY wrapper）及 WP6 全套专项门禁（`ddr-dfi-protocol-gate`、`ddr4-jedec-timing-gate`、`ddr4-ecc-inject-gate`、`ddr4-memtest-gate`、`xprop-gate`）已全部实测通过；剩余外部签核依赖为厂商 DDR4 PHY IP / Micron DRAM 模型 / 晶圆厂 SRAM/ROM Compiler（见 [memory_path_productization_plan.md](memory_path_productization_plan.md) §6） |
 | 6 | ISA 合规 / 长程 cosim | 🟢 已落地基线（待夜间跑满 1e9） | 新增 MIPS32 R2 架构合规套件（[mips32_r2_compliance](../tb/soc_test/fw/tests/mips32_r2_compliance/main.c)，10/10 组 PASS）与多种子随机 ISG-QEMU 差分门禁 `make isa-compliance-cosim-gate`（实测 5 种子 3,532 条指令 0 mismatch；支持夜间长程参数扩展） |
@@ -109,8 +109,7 @@
 
 - `rtl` 中仍有大量编译期开关，部分会改变 CPU/CP0/MMU/crossbar 的架构行为，如 `SOC_LINUX_BOOT_ENABLE`（7 处 `ifdef`，6 个文件）、`SOC_LINUX_GUEST_ENABLE`、`SOC_DELAY_SLOT_ROLLBACK_ENABLE`、`SOC_DISABLE_LINUX_IRQ_RESTART_HAZARD`。
 - 默认配置：`SOC_LINUX_BOOT_ENABLE=0`、`SOC_FPU_ENABLE=0`、`SOC_PRODUCT_BOOT_ENABLE=0`，nonblocking cache/CPU 与 L2 WB 需手动 opt-in（[soc_config.vh](../rtl/include/soc_config.vh#L78-L117)）。Linux 闭环是在另一套 define 组合下取得的。
-- **进展**：已将全部宏分类为固定常量/合法特性/非产品开关，见 [product_config_matrix.md](product_config_matrix.md)。
-- **未完成**：没有拍板"唯一产品配置"；没有对合法配置建立 smoke + ISG + coverage 的矩阵回归；`*_HAZARD_*`、`*_ROLLBACK_*` 这类针对 Linux 的定点补丁开关仍缺根因级验证（formal 或定向随机）。
+- **进展（🟢 已冻结并建矩阵门禁）**：已在 [product_config_matrix.md](product_config_matrix.md) 冻结 `P0_BASE` / `P1_MMU_BOOT` / `P2_HIGH_PERF_NB` 3 档产品配置（零非产品开关），并落地 `make product-config-matrix-gate`（3/3 档位均通过 `soc_chip_top` + `filelists/synth.f` Verilator Lint、VCS 纯综合编译 `TFIPC=0` 与全片启动冒烟）；`SOC_DELAY_SLOT_ROLLBACK_ENABLE`、`SOC_DISABLE_LINUX_IRQ_RESTART_HAZARD` 明确归为非产品 Linux 带载开关、禁止进入产品配置。
 
 ### 4. 仿真专用初始化语义混在可综合 RTL 里（🟢 已完成）
 
