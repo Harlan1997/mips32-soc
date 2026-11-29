@@ -22,6 +22,7 @@ rtl/clock/pll_wrapper.v
 rtl/clock/pulse_sync.v
 rtl/clock/reset_agg.v
 rtl/clock/reset_sync.v
+rtl/clock/soc_clk_rst_ctrl.v
 rtl/clock/sync_2ff.v
 
 // CPU & MMU subsystem
@@ -33,6 +34,7 @@ rtl/cpu/mips_control.v
 rtl/cpu/mips_core.v
 rtl/cpu/mips_cp0.v
 rtl/cpu/mips_cpu.v
+rtl/cpu/mips_ejtag_unit.v
 rtl/cpu/mips_ex_mem_reg.v
 rtl/cpu/mips_ex_stage.v
 rtl/cpu/mips_fpu.v

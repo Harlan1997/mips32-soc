@@ -1418,6 +1418,16 @@ ras-fault-injection-gate:
 	RUN_ROOT=$(BUILD_DIR)/ras_fault_injection bash scripts/run_ras_fault_injection_gate.sh
 .PHONY: ras-fault-injection-gate
 
+clk-rst-lp-gate:
+	chmod +x tb/unit/clock/run_clk_rst_lp_gate.sh
+	RUN_ROOT=$(BUILD_DIR)/unit_tb/clk_rst_lp bash tb/unit/clock/run_clk_rst_lp_gate.sh
+.PHONY: clk-rst-lp-gate
+
+ejtag-debug-gate:
+	chmod +x tb/unit/ejtag/run_ejtag_gate.sh
+	RUN_ROOT=$(BUILD_DIR)/unit_tb/ejtag_debug bash tb/unit/ejtag/run_ejtag_gate.sh
+.PHONY: ejtag-debug-gate
+
 frontend-baseline-gate: rtl-frontend-compile rtl-lint-hygiene-gate verilator-lint-gate spyglass-lint-gate xprop-gate verification-foundation-gate ddr-contract-entry-audit vc-formal-gate dut-block-unit-gate perf-benchmark-baseline-gate coverage-strict-clean-gate
 	@if [ -d "$(BUILD_DIR)/verify_commercial_cov/report_commercial" ]; then \
 		python3 scripts/check_commercial_coverage.py "$(BUILD_DIR)/verify_commercial_cov/report_commercial" --require-100-groups; \
