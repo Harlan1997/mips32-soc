@@ -43,6 +43,7 @@ module mips_if_stage #(
     // Outputs to Instruction Cache
     output wire        inst_req,
     output wire [31:0] inst_addr,        // Memory fetch address (current PC)
+    output wire [31:0] inst_addr_normal, // Pre-exception next PC (for IRQ/MMU loop-free lookup)
     input  wire        inst_addr_ok,
     input  wire        inst_data_ok,
     
@@ -55,40 +56,39 @@ module mips_if_stage #(
     output wire        adel_exception    // Address Error Exception on instruction fetch
 );
 
-    reg [31:0] next_pc;
-    reg        bpu_delay_pending;
-    reg [31:0] bpu_delay_target;
-    reg        branch_likely_delay_pending;
-    reg [31:0] branch_likely_delay_target;
+    reg  [31:0] next_pc_normal;
+    wire [31:0] next_pc = exception_req ? exception_vector : next_pc_normal;
+    reg         bpu_delay_pending;
+    reg  [31:0] bpu_delay_target;
+    reg         branch_likely_delay_pending;
+    reg  [31:0] branch_likely_delay_target;
 
-    // Next PC selection logic
+    // Next PC selection logic (non-exception path)
     always @(*) begin
-        if (exception_req) begin
-            next_pc = exception_vector;
-        end else if (stall) begin
-            next_pc = pc;
+        if (stall) begin
+            next_pc_normal = pc;
         end else if (bpu_recover) begin
-            next_pc = bpu_recover_target;
+            next_pc_normal = bpu_recover_target;
         end else if (branch_likely_annul) begin
             // `pc` is the look-ahead/delay-slot fetch address when the
             // branch is resolved in ID.  Advancing one word skips that
             // already-fetched slot and lands on the sequential target.
-            next_pc = pc + 32'd4;
+            next_pc_normal = pc + 32'd4;
         end else if (branch_likely_delay_pending) begin
-            next_pc = branch_likely_delay_target;
+            next_pc_normal = branch_likely_delay_target;
         end else if (branch_likely_taken) begin
             // Fetch the architectural delay slot first; redirect on the
             // following cycle using the saved branch target.
             // `pc` is the architectural delay-slot address here.
-            next_pc = pc;
+            next_pc_normal = pc;
         end else if (branch_taken) begin
-            next_pc = branch_target;
+            next_pc_normal = branch_target;
         end else if (jump_taken) begin
-            next_pc = jump_target;
+            next_pc_normal = jump_target;
         end else if (bpu_delay_pending) begin
-            next_pc = bpu_delay_target;
+            next_pc_normal = bpu_delay_target;
         end else begin
-            next_pc = pc + 32'd4;
+            next_pc_normal = pc + 32'd4;
         end
     end
 
@@ -161,6 +161,7 @@ module mips_if_stage #(
     // reset/miss stall next_pc equals pc, so the reset-vector word is still
     // the first address requested.
     assign inst_addr = next_pc;
+    assign inst_addr_normal = next_pc_normal;
     assign pc_plus_4 = pc + 32'd4;
     
     // Stall if data is not ready

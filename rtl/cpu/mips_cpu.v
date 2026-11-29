@@ -458,8 +458,9 @@ module mips_cpu #(
             wait_resume_pc <= wb_pc_plus_8 - 32'd4;
         end
     end
-    assign exception_flush = effective_except_req |
-                            (wb_is_eret && wb_commit_valid) |
+    wire sync_exception_flush = effective_except_req |
+                                (wb_is_eret && wb_commit_valid);
+    assign exception_flush = sync_exception_flush |
                             interrupt_accept;
     wire [31:0] ebase_out;
     wire        cp0_bev;
@@ -491,6 +492,16 @@ module mips_cpu #(
     // contract. TLB refill is distinct from Invalid even though both report
     // TLBL/TLBS; its sideband survives the pipeline to select the refill slot.
     wire [31:0] veic_offset = 32'h0000_0200 + ({24'd0, external_vec_id} << 5);
+    wire [31:0] sync_exception_vector = (wb_is_eret && wb_commit_valid) ? epc_out :
+                                  ((`SOC_PRODUCT_BOOT_ENABLE != 0) ||
+                                   (`SOC_LINUX_BOOT_ENABLE != 0)) ?
+                                  (cp0_bev ? (wb_cache_error_exception ? 32'hBFC0_0100 :
+                                              wb_tlb_refill_exception ? 32'hBFC0_0200 : 32'hBFC0_0380) :
+                                             (wb_cache_error_exception ? (ebase_out + 32'h0000_0100) :
+                                              wb_tlb_refill_exception ? ebase_out :
+                                              (ebase_out + 32'h0000_0180))) :
+                                  (`SOC_MMU_BOOTSTRAP_ENABLE != 0) ? 32'h8000_0180 :
+                                  32'h0000_0180;
     wire [31:0] exception_vector = (wb_is_eret && wb_commit_valid) ? epc_out :
                                   ((`SOC_PRODUCT_BOOT_ENABLE != 0) ||
                                    (`SOC_LINUX_BOOT_ENABLE != 0)) ?
@@ -594,6 +605,11 @@ module mips_cpu #(
     // Phase B.3.c: MMU translation intermediate wires. Stages drive VA; MMU
     // combinationally translates to the PA that leaves the CPU boundary.
     wire [31:0] if_vaddr;
+    wire [31:0] if_vaddr_normal;
+    // Pre-IRQ fetch virtual address used for I-MMU translation and fault
+    // detection so that interrupt_accept -> exception_flush -> if_vaddr does
+    // not form a combinational loop back through mmu_i_ok -> if_fault_req.
+    wire [31:0] if_vaddr_pre_irq = sync_exception_flush ? sync_exception_vector : if_vaddr_normal;
     wire [31:0] mem_vaddr;
     wire [31:0] mem_access_addr;
     wire [31:0] mmu_i_pa;
@@ -609,15 +625,16 @@ module mips_cpu #(
     // Phase B.4: effective privilege from CP0 (combinational readback)
     wire        cpu_kernel_mode;
     wire        cpu_supervisor_mode;
-    // The privilege state is updated at the same edge that accepts an
-    // exception, but the redirected vector is fetched before that edge. Keep
-    // the I-side translation in kernel mode during that redirect cycle; a
-    // user-mode access fault on the vector would feed back into IRQ acceptance.
-    // ERET is excluded because its target is the returning context's PC.
+    // The privilege state is updated at the same edge that accepts a
+    // synchronous exception, but the redirected vector is fetched before that
+    // edge. Keep the I-side translation in kernel mode during that redirect
+    // cycle (excluding ERET, whose target is the returning context's PC).
+    // Interrupt redirects bypass u_mmu_i directly via irq_vec_pa below so
+    // interrupt_accept cannot feed back into u_mmu_i -> if_fault_req.
     wire        mmu_i_kernel_mode = cpu_kernel_mode ||
-                                    (exception_flush &&
+                                    (sync_exception_flush &&
                                      !(wb_is_eret && wb_commit_valid));
-    wire        mmu_i_supervisor_mode = cpu_supervisor_mode && !exception_flush;
+    wire        mmu_i_supervisor_mode = cpu_supervisor_mode && !sync_exception_flush;
     wire        cpu_cu0;
     wire        cpu_cu1;
     wire        cpu_fpu_fr;
@@ -652,7 +669,7 @@ module mips_cpu #(
                              (mmu_d_fault_type == 3'b010));
     assign walker_d_stall = hw_walker_d_miss && !ptw_fault_pending;
     wire ptw_req_valid = !ptw_busy && !ptw_refill_pending && !ptw_fault_pending &&
-                         (hw_walker_i_miss || hw_walker_d_miss);
+                         ((hw_walker_i_miss && !take_interrupt) || hw_walker_d_miss);
     wire ptw_req_ready;
     wire ptw_resp_valid;
     wire [31:0] ptw_pa;
@@ -728,6 +745,7 @@ module mips_cpu #(
         
         .inst_req         (inst_req),
         .inst_addr        (if_vaddr),
+        .inst_addr_normal (if_vaddr_normal),
         .inst_addr_ok     (inst_addr_ok),
         .inst_data_ok     (inst_data_ok),
         
@@ -1474,13 +1492,14 @@ module mips_cpu #(
     // while wb_valid is the one-cycle commit pulse.  Gate GPR writes with
     // that pulse or an older load/store control word will be replayed into
     // later instructions after the FIFO goes empty.
-    wire        rf_we_selected = (fpu_id_gpr_write && !wb_reg_write) ?
+    wire        wb_rf_we = wb_reg_write && wb_commit_valid &&
+                           !(wb_except_req && wb_arch_valid);
+    wire        rf_we_selected = fpu_id_gpr_write_port ?
                                  (!global_stall && !stall_req_id &&
                                   !older_except_pending && !id_except_req_in &&
                                   !id_fpu_unusable && !id_illegal_inst &&
                                   !id_fpu_exception) :
-                                 (wb_reg_write && wb_commit_valid &&
-                                  !(wb_except_req && wb_arch_valid));
+                                 wb_rf_we;
 
     // MFC1/MFHC1/CFC1 write the integer register file directly from ID.
     // A following branch or ALU instruction can already be in ID when that
@@ -1507,11 +1526,14 @@ module mips_cpu #(
         end
     end
 
-    wire        fw_wb_we_selected = fpu_gpr_bypass_valid || rf_we_selected;
-    wire [4:0]  fw_wb_waddr_selected = fpu_gpr_bypass_valid ?
-                                       fpu_gpr_bypass_addr : rf_waddr_selected;
-    wire [31:0] fw_wb_val_selected = fpu_gpr_bypass_valid ?
-                                      fpu_gpr_bypass_data : rf_wdata_selected;
+    // Use wb_rf_we (not rf_we_selected) on the WB forwarding path: ID-stage
+    // MFC1/MFHC1/CFC1 writes are already committed into regs[] on the previous
+    // edge (and mirrored in fpu_gpr_bypass_*), so an active WB write takes
+    // forwarding priority while avoiding any stall_req_id -> rf_we_selected
+    // combinational feedback loop.
+    wire        fw_wb_we_selected = wb_rf_we || fpu_gpr_bypass_valid;
+    wire [4:0]  fw_wb_waddr_selected = wb_rf_we ? wb_waddr : fpu_gpr_bypass_addr;
+    wire [31:0] fw_wb_val_selected = wb_rf_we ? wb_wdata : fpu_gpr_bypass_data;
 
     // MFC1/MFHC1/CFC1 write the integer register file directly from ID, so
     // they do not carry an ordinary GPR-write bit through the EX/MEM/WB
@@ -2072,11 +2094,14 @@ module mips_cpu #(
     assign ex_except_req_out = ex_except_req | ex_overflow_exception;
     wire [4:0] ex_except_code_out = ex_except_req ? ex_except_code : 5'h0C;
     // Do not start a speculative MDU operation in EX when an older
-    // instruction in MEM/WB already carries an exception or flush: ~mdu_ready
-    // would otherwise stall the faulting instruction in MEM until MDU commits
-    // HI/LO (e.g. ST_ACC on MSUB/MADD), causing double execution after ERET.
+    // instruction in MEM/WB already carries a synchronous exception or ERET:
+    // ~mdu_ready would otherwise stall the faulting instruction in MEM until
+    // MDU commits HI/LO (e.g. ST_ACC on MSUB/MADD), causing double execution
+    // after ERET. Asynchronous interrupts still cancel MDU via u_mips_ex_stage
+    // .flush (exception_flush | ctx_restore_req), while avoiding an
+    // interrupt_accept -> ex_mdu_issue_valid -> mdu_ready -> stall_pc loop.
     wire ex_mdu_issue_valid = ex_mdu_start && !ex_except_req &&
-                              !mem_except_req_out && !exception_flush &&
+                              !mem_except_req_out && !sync_exception_flush &&
                               !ctx_restore_req;
     
     mips_ex_stage u_mips_ex_stage (
@@ -2977,9 +3002,11 @@ module mips_cpu #(
         .wb_tag          (rob_retire_tag)
     );
     end else begin : g_legacy_rob
-    assign rob_alloc_tag = 2'd0;
+    assign rob_alloc_tag  = 2'd0;
     assign rob_alloc_ready = 1'b1;
     assign rob_head_ready = 1'b0;
+    assign rob_busy       = 1'b0;
+    assign rob_retire_tag = 2'd0;
     mips_rob #(.DEPTH(ROB_DEPTH)) u_mips_rob (
         .clk(clk), .rst_n(rst_n), .stall(rob_stall), .flush(flush_mem_wb),
         .mem_rdata_fmt(mem_rdata_fmt), .mem_ex_out(mem_ex_out_wb),
@@ -3667,7 +3694,7 @@ module mips_cpu #(
     // -------------------------------------------------------------------------
     mips_mmu u_mmu_i (
         .req_valid       (inst_req),
-        .req_va          (if_vaddr),
+        .req_va          (if_vaddr_pre_irq),
         .req_is_store    (1'b0),
         .req_is_fetch    (1'b1),
         .asid            (cp0_asid),
@@ -3729,8 +3756,25 @@ module mips_cpu #(
         end
     endfunction
 
-    assign inst_addr = canonical_linux_phys_addr(mmu_i_pa);
-    assign inst_uncacheable = (mmu_i_cache_attr == 3'b010);
+    // Interrupt vectors are kernel direct-mapped addresses (kseg0/kseg1 when
+    // MMU/product/Linux boot is enabled, identity otherwise). Translating
+    // them on a dedicated post-IRQ mux keeps u_mmu_i free of any combinational
+    // dependency on interrupt_accept.
+    wire        mmu_direct_map_active = (`SOC_MMU_ENABLE != 0) ||
+                                        (`SOC_PRODUCT_BOOT_ENABLE != 0) ||
+                                        (`SOC_LINUX_BOOT_ENABLE != 0);
+    wire        irq_vec_is_kseg0 = (exception_vector[31:29] == 3'b100);
+    wire        irq_vec_is_kseg1 = (exception_vector[31:29] == 3'b101);
+    wire [31:0] irq_vec_pa = (mmu_direct_map_active && (irq_vec_is_kseg0 || irq_vec_is_kseg1)) ?
+                             {3'b000, exception_vector[28:0]} : exception_vector;
+    wire [2:0]  irq_vec_cache_attr = (mmu_direct_map_active && irq_vec_is_kseg1) ? 3'b010 :
+                                     (mmu_direct_map_active && irq_vec_is_kseg0) ? cp0_config_k0 :
+                                     3'b011;
+    wire [31:0] if_fetch_pa = take_interrupt ? irq_vec_pa : mmu_i_pa;
+    wire [2:0]  if_fetch_cache_attr = take_interrupt ? irq_vec_cache_attr : mmu_i_cache_attr;
+
+    assign inst_addr = canonical_linux_phys_addr(if_fetch_pa);
+    assign inst_uncacheable = (if_fetch_cache_attr == 3'b010);
 
     // The MMU receives the original effective VA so page-boundary accesses
     // fault on the correct page.  Reverse-endian doubleword references swap

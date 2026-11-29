@@ -138,8 +138,10 @@ module mips_id_stage (
     wire [31:0] rf_rdata2;
     wire [31:0] shadow_rdata;
 
-    // Instantiate General-Purpose Register File
-    mips_regfile u_mips_regfile (
+    // Instantiate General-Purpose Register File (WB forwarding is explicit below)
+    mips_regfile #(
+        .INTERNAL_BYPASS(0)
+    ) u_mips_regfile (
         .clk    (clk),
         .rst_n  (rst_n),
         .raddr1 (rs_addr),

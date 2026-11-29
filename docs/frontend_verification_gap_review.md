@@ -30,7 +30,7 @@
 
 | # | 项 | 状态 | 说明 |
 |---|---|---|---|
-| 1 | 静态验证（Lint/CDC/RDC/Formal） | 🟡 部分 | Lint（0 `ErrorAnalyzeBBox` / 0 `InferLatch`）、CDC（`cdc/cdc_verify_struct` 0 ERROR）与 Formal（12/12）已落地；仍缺 RDC 进阶、JTAG 扫频、未驱动信号及 `CombLoop` 清理（见 §1） |
+| 1 | 静态验证（Lint/CDC/RDC/Formal） | 🟡 部分（Lint/CDC 已 0 ERROR 闭合） | SpyGlass `lint/lint_rtl`（**0 ERROR / 0 FATAL**，`CombLoop=0`、`InferLatch=0`、`ErrorAnalyzeBBox=0`、`UndrivenInTerm-ML=0`）、`cdc/cdc_verify_struct` 与 `cdc/cdc_verify`（均 **0 ERROR / 0 FATAL**，[cdc_waivers.md](cdc_waivers.md) 已完成全部 warning 审签）及 VC Formal（12/12，`falsified=0`）均已闭合；仅缺 `rdc_adv_checker` License 跑 RDC 与 JTAG 跨频扫频仿真（见 §1） |
 | 2 | 覆盖率 | 🟢 已在最新 RTL 复跑闭合 | 见 §0.2、§2（41/41 功能组 `100.00%`，77 个纯 RTL 模块 Tier-A 达标） |
 | 3 | 产品配置冻结 | 🟡 仅分类 | 已梳理 [product_config_matrix.md](product_config_matrix.md)；未冻结、未建矩阵回归 |
 | 4 | `initial` / X-prop | 🔴 未开始 | 见 §4 |
@@ -56,8 +56,8 @@
 
 | 项 | 现状 | 证据 |
 |---|---|---|
-| Lint | `rtl-lint-hygiene-gate`、`verilator-lint-gate`（3/3，0 error/latch/multidrive）、`spyglass-lint-gate` 已落地 | [Makefile](../Makefile) |
-| CDC/RDC | `make spyglass-cdc-gate`（`cdc/cdc_verify_struct`）已跑通并达到 **0 CDC ERROR**（`Ac_unsync01/02=0`、`Clock_converge01=0`、`Reset_sync02=0`、`Ac_conv01~04=0`、`Ar_unsync01=0`）；仅剩 2 条 WARNING（`Reset_sync04=1`、`Setup_blackbox01=1`） | `build/spyglass/cdc/cdc_summary.rpt` |
+| Lint | `rtl-lint-hygiene-gate`、`verilator-lint-gate`（3/3，0 error/latch/multidrive）、`spyglass-lint-gate`（**0 ERROR / 0 FATAL**，fail-closed）已闭合 | [Makefile](../Makefile)、`build/spyglass/lint/lint_summary.rpt` |
+| CDC/RDC | `make spyglass-cdc-gate` 已统一执行 `cdc/cdc_verify_struct` + `cdc/cdc_verify` 并均达到 **0 ERROR / 0 FATAL**（fail-closed）；5 条 `Partially-Proved` JTAG 告警与 1 条 `Reset_sync04` 已在 [cdc_waivers.md](cdc_waivers.md) 完成工程审签；RDC（`rdc/rdc_verify_struct`）因缺 `rdc_adv_checker` License feature 暂未运行 | `build/spyglass/cdc/cdc_summary.rpt`、`build/spyglass/cdc/cdc_verify_summary.rpt`、[cdc_waivers.md](cdc_waivers.md) |
 | Formal | `make vc-formal-gate`（VC Formal FPV，`falsified=0`）已落地；受 3 GiB 内存与 `45S` 时间窗限制，部分属性仍为 `undetermined`（如 `axi_crossbar` 37 条） | [RELEASE_BASELINE.md](RELEASE_BASELINE.md) |
 
 #### 1.1 本轮已修复的 CDC/复位问题（RTL 侧）
@@ -68,7 +68,7 @@
 
 #### 1.2 本轮复核发现的遗留风险
 
-1. **CDC 进阶与跨时钟扫频**：`cdc/cdc_verify_struct` 已实现 0 ERROR，但尚缺 `tck`/`clk` 跨时钟频率比例扫频仿真与 RDC 进阶签核。
+1. **RDC 与跨时钟扫频**：`cdc/cdc_verify_struct` 与 `cdc/cdc_verify` 均已实现 **0 ERROR / 0 FATAL** 且全部 warning 已在 [cdc_waivers.md](cdc_waivers.md) 审签，但尚缺 `tck`/`clk` 跨时钟频率比例扫频仿真与 RDC 签核（受限于缺少 `rdc_adv_checker` License）。
 2. **JTAG 握手无 overrun 保护**：请求侧没有 busy/ack 反压。若两次 `UPDATE_DR` 的间隔短于约 3 个 `clk` 周期（即 `tck` 过快），第二次 toggle 会被吞掉。需要在文档中明确 `f_tck` 与 `f_clk` 的比例约束，并补扫频测试。
 3. **复位域仍不统一**：`u_peripheral_subsystem` 的 `.rst_n` 仍直接接原始 `rst_n`，其余子系统接 `soc_rst_n`；`wdt_reset` 仍经组合逻辑（`rst_n & ~wdt_reset`）进入 `reset_sync` 的异步端。需评估 WDT 复位对外设子系统的覆盖是否符合预期，并补复位释放时序测试。
 4. **`rtl/clock/` 库大部分未使用**：10 个模块中，当前只有 `sync_2ff`（`jtag_debug_top`）与 `reset_sync`（`mips_soc_impl`）被 SoC 例化；`async_fifo`、`gray_counter`、`handshake_sync`、`pulse_sync`、`mux_sync`、`reset_agg`、`clkgate_icg`、`pll_wrapper` 均无外部实例。它们虽有 Formal 或单元验证，但没有集成验证。
@@ -78,9 +78,11 @@
 - **核心模块黑盒盲区已清零（`ErrorAnalyzeBBox = 0`）**：`icache`、`dcache`、`l2_cache_wt`、`cpu_scheduler` 的大存储阵列已抽离为独立可替换的 SRAM 包装模块（[sram_sp_wrapper.v](../rtl/cache/sram_sp_wrapper.v)、[sram_async_rd_wrapper.v](../rtl/cache/sram_async_rd_wrapper.v)），控制逻辑已 100% 纳入 SpyGlass Lint 与 CDC 检查。
 - **FPU 产品边界已隔离**：[mips_cpu.v](../rtl/cpu/mips_cpu.v) 中 `mips_fpu` 已按 `` `SOC_FPU_ENABLE != 0 `` 条件例化，默认产品配置（`SOC_FPU_ENABLE=0`）不再例化含 `$shortrealtobits` 的仿真级模型（`ELAB_6312 = 0`）；若未来产品启用 FPU，仍需替换为可综合的 IEEE-754 硬件实现。
 - **DDR4 控制器与行为存储已解耦**：[axi_ddr4_controller.v](../rtl/perips/axi_ddr4_controller.v) 内部大数组已剥离为独立的仿真后备存储 [ddr4_backing_mem_behavioral.v](../rtl/perips/ddr4_backing_mem_behavioral.v)（`SYNTH_5281 = 0`），控制器 FSM/ECC 逻辑现已 100% 通过 SpyGlass Lint/CDC（外部 DRAM 仍为行为模型，见 §5）。
-- **`mips_cpu` 默认配置下存在未驱动信号**：`rob_busy`、`rob_retire_tag` 报 `UndrivenInTerm-ML` 与 `W123`。它们只在 ROB FIFO 路径下被驱动，默认配置下却被 nonblocking load 记分板逻辑读取。需确认默认配置下该逻辑是否被配置宏完全旁路，否则应显式 tie-off。
+- **`UndrivenInTerm-ML` 与 `W123` 已清零（0 条）**：`mips_cpu.v` 的 `g_legacy_rob` 分支已补齐 `rob_busy = 1'b0`、`rob_retire_tag = 2'd0` 显式 tie-off。
 - **`InferLatch` 已清零（0 条）**：`mips_cp0.v`（`cp0_status`/`cp0_cause` 保留位、`cp0_srs_map`）与 `mips_page_table_walker.v`（`pte_update_addr`/`pte_update_data`）的 5 处复位锁存器已全部改为同步绑零。
-- **204 条 `CombLoop`**：来自 `mips_cpu` 与 `mips_mmu` 展开后的组合反馈环（例如 `exception_flush → mmu_i_ok`、`fw_wb_we_selected → stall_req_id_raw`）。与 Verilator 的 `UNOPTFLAT` 对应，涉及流水线架构，未做修改。
+- **`CombLoop` 已清零（204 → 0 条，全片 Lint 0 ERROR / 0 FATAL）**：
+  - 将 `mips_if_stage` 的非异常 `next_pc_normal` 与中断向量旁路（`if_vaddr_pre_irq` / `irq_vec_pa`）解耦，并将 `ex_mdu_issue_valid` 的 flush 门控收窄为 `sync_exception_flush`（异步中断仍由 `u_mips_ex_stage.flush` 取消 MDU），彻底消除 `u_mmu_i → if_fault_req → interrupt_accept → exception_flush → u_mmu_i` 组合反馈环。
+  - 将 `fw_wb_we_selected` 改用 `wb_rf_we || fpu_gpr_bypass_valid` 并在 `mips_id_stage` 中关闭 `mips_regfile` 冗余内部旁路（`INTERNAL_BYPASS(0)`），彻底消除 `rf_we_selected → u_mips_id_stage → stall_req_id / br_taken` 组合反馈环。
 
 #### 1.4 产品 RTL 卫生遗留
 
@@ -88,8 +90,8 @@
 
 **需要补的**：
 
-- 补齐 JTAG CDC 跨时钟扫频测试、处理剩余 2 条 CDC WARNING（`Reset_sync04`、`Setup_blackbox01`）及 RDC 进阶签核。
-- 清理 `mips_cpu` 默认配置下 `rob_busy`/`rob_retire_tag` 未驱动告警并评估 204 条 `CombLoop`；若产品启用 FPU，需替换为可综合的 IEEE-754 硬件实现。
+- 补齐 JTAG CDC 跨时钟扫频测试，并在获取 `rdc_adv_checker` License 后补齐 `rdc/rdc_verify_struct` 签核。
+- 若未来产品启用 FPU（`SOC_FPU_ENABLE=1`），需将 `mips_fpu` 替换为可综合的 IEEE-754 硬件实现。
 - Formal：fabric 仲裁 liveness 与无死锁、异常优先级、L1/L2 MSHR 计数不变量（至少 bounded）、ROB/nonblocking ID 保序；放宽 VC Formal 时间窗并补辅助不变式。
 
 ### 2. 覆盖率

@@ -18,6 +18,14 @@ cd "${RUN_ROOT}"
 sg_shell -tcl "${ROOT_DIR}/tb/lint/spyglass_lint.tcl" </dev/null | tee "${RUN_ROOT}/sg_lint.log"
 
 echo "=== SpyGlass Lint Summary ==="
-if [ -f "${RUN_ROOT}/lint_summary.rpt" ]; then
-    cat "${RUN_ROOT}/lint_summary.rpt"
+if [ ! -f "${RUN_ROOT}/lint_summary.rpt" ]; then
+    echo "ERROR: missing ${RUN_ROOT}/lint_summary.rpt" >&2
+    exit 1
+fi
+cat "${RUN_ROOT}/lint_summary.rpt"
+
+if grep -Eq '^(FATAL|ERROR)[[:space:]]' "${RUN_ROOT}/lint_summary.rpt"; then
+    echo "ERROR: SpyGlass Lint reported FATAL/ERROR in ${RUN_ROOT}/lint_summary.rpt" >&2
+    grep -E '^(FATAL|ERROR)[[:space:]]' "${RUN_ROOT}/lint_summary.rpt" >&2
+    exit 1
 fi

@@ -10,7 +10,9 @@
 //   data hazards when reading and writing the same register in a single cycle.
 // =============================================================================
 
-module mips_regfile (
+module mips_regfile #(
+    parameter INTERNAL_BYPASS = 1
+) (
     input  wire        clk,
     input  wire        rst_n,
     
@@ -66,12 +68,15 @@ module mips_regfile (
     wire [8:0] active_shadow_ridx = {active_prev_set, shadow_raddr};
     wire [8:0] shadow_widx = {shadow_wset, shadow_waddr};
 
-    // Asynchronous Read with internal forwarding/bypass
+    // Asynchronous Read with optional internal forwarding/bypass.
+    // Inside mips_id_stage, WB forwarding is already handled explicitly on
+    // fw_wb_*; disabling the redundant internal bypass avoids feeding ID-stage
+    // direct-write enables (e.g. MFC1) back into combinational read paths.
     assign rdata1 = (raddr1 == 5'd0) ? 32'd0 :
-                    ((we && (waddr == raddr1)) ? wdata : regs[active_ridx1]);
+                    (((INTERNAL_BYPASS != 0) && we && (waddr == raddr1)) ? wdata : regs[active_ridx1]);
                     
     assign rdata2 = (raddr2 == 5'd0) ? 32'd0 :
-                    ((we && (waddr == raddr2)) ? wdata : regs[active_ridx2]);
+                    (((INTERNAL_BYPASS != 0) && we && (waddr == raddr2)) ? wdata : regs[active_ridx2]);
 
     assign shadow_rdata = (shadow_raddr == 5'd0) ? 32'd0 :
                           ((shadow_we && (shadow_wset == active_prev_set) &&

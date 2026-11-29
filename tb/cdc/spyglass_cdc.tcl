@@ -36,9 +36,21 @@ set_option stop {axi_ddr_model axi_ddr_behavioral axi_flash_image_model axi_boot
 read_file -type verilog "${root_dir}/rtl/soc_top.v"
 read_file -type sgdc "${root_dir}/tb/cdc/soc_top.sgdc"
 
-current_goal cdc/cdc_verify_struct
+set cdc_goal "cdc/cdc_verify_struct"
+if {[info exists ::env(CDC_GOAL)]} {
+    set cdc_goal $::env(CDC_GOAL)
+}
+set rpt_prefix "cdc"
+if {[info exists ::env(CDC_RPT_PREFIX)]} {
+    set rpt_prefix $::env(CDC_RPT_PREFIX)
+}
+
+current_goal "${cdc_goal}"
+if {$cdc_goal eq "cdc/cdc_verify"} {
+    set_parameter fa_atime 15
+}
 run_goal
-write_report moresimple > "${run_dir}/cdc_moresimple.rpt"
-write_report summary > "${run_dir}/cdc_summary.rpt"
+write_report moresimple > "${run_dir}/${rpt_prefix}_moresimple.rpt"
+write_report summary > "${run_dir}/${rpt_prefix}_summary.rpt"
 
 exit -force
