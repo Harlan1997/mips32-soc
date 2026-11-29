@@ -98,6 +98,7 @@ rtl/perips/apb_axi_dma.v
 rtl/perips/apb_boot_status.v
 rtl/perips/apb_ddr4_status.v
 rtl/perips/apb_gpio.v
+rtl/perips/apb_i2c_master.v
 rtl/perips/apb_mmu_context_status.v
 rtl/perips/apb_mmu_ipi_status.v
 rtl/perips/apb_smp_ctrl.v
@@ -121,6 +122,7 @@ rtl/perips/qspi_retry_policy.v
 rtl/perips/qspi_shared_pin_arbiter.v
 rtl/perips/qspi_soc_pad_mux.v
 rtl/perips/uart_pad_wrapper.v
+rtl/perips/eth_mac/eth_mac_top.v
 
 // SoC subsystems & product chip top
 rtl/soc_fabric.v

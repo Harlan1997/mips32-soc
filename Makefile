@@ -1670,6 +1670,12 @@ async-bridge-gate:
 ddr4-selfrefresh-gate:
 	RUN_DIR=$(BUILD_DIR)/unit_tb/ddr4_selfrefresh tb/unit/ddr/run_selfrefresh_gate.sh
 
+i2c-unit-gate:
+	RUN_DIR=$(BUILD_DIR)/unit_tb/i2c_master tb/unit/i2c/run_i2c_gate.sh
+
+eth-loopback-gate:
+	RUN_DIR=$(BUILD_DIR)/unit_tb/eth_mac tb/unit/eth/run_eth_gate.sh
+
 cache-concurrency-gate:
 	RUN_DIR=$(BUILD_DIR)/unit_tb/cache_concurrency tb/unit/cache/run_concurrency_gate.sh
 
