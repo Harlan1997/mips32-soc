@@ -34,7 +34,7 @@
 | 2 | 覆盖率 | 🟢 已在最新 RTL 复跑闭合 | 见 §0.2、§2（41/41 功能组 `100.00%`，77 个纯 RTL 模块 Tier-A 达标） |
 | 3 | 产品配置冻结 | 🟡 仅分类 | 已梳理 [product_config_matrix.md](product_config_matrix.md)；未冻结、未建矩阵回归 |
 | 4 | `initial` / X-prop | 🔴 未开始 | 见 §4 |
-| 5 | 存储通路行为模型 | 🔴 未开始 | 外部输入阻塞 |
+| 5 | 存储通路行为模型 | 🔴 未开始（方案已定） | RTL 边界整改见 [memory_path_productization_plan.md](memory_path_productization_plan.md)；PHY/器件签核外部输入阻塞 |
 | 6 | ISA 合规 / 长程 cosim | 🔴 未开始 | |
 | 7 | 多核一致性 | 🔴 未开始 | 依赖产品拍板 |
 | 8 | UVM 外设 agent / RAL | 🔴 未开始 | 无 `uvm_reg`，agent 目录仅有 AXI |
@@ -130,6 +130,7 @@
 
 - 产品 `soc_memory_subsystem` 的后端存储是 `axi_ddr_model`（行为模型）；`soc_top` 没有任何 DDR 管脚（端口只有 `clk`、`rst_n`、GPIO、UART、SPI/QSPI、JTAG）。DDR4 控制器配的是 `ddr4_phy_behavioral`：没有 DFI 接口、没有 JEDEC 合规的 DRAM 模型、也没有 timing SVA（tRCD/tRP/tRAS/tFAW/tREFI……）。
 - checklist D.3 全部未勾，`DDR4_ENTRY_READY` 未置位；`make ddr-contract-entry-audit` 的结论是"BLOCKED（预期）"，外部输入（PHY/IP、DRAM 型号、板级时序）缺失。
+- **整改方案**：见 [memory_path_productization_plan.md](memory_path_productization_plan.md)（WP1–WP6 前端可独立完成；PHY/器件签核依赖外部输入）。
 
 ---
 
