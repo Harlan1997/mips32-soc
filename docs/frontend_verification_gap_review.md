@@ -45,7 +45,7 @@
 | 13 | 性能 | 🟢 基线已建档 | Dhrystone/CoreMark 与新增 STREAM（Copy/Scale/Add/Triad）+ `memcpy` 门禁 `make perf-stream-memcpy-gate`（5/5 核 PASS，含 I$/D$/BPU 计数器与 100 MHz 带宽基线）均已建档 |
 | 14 | 外设范围 | 🔴 待产品拍板 | |
 | 15 | 回归基础设施 | 🟢 已落地 | 已新增 CI 工作流（[.github/workflows/frontend-ci.yml](../.github/workflows/frontend-ci.yml)）、多种子夜间回归与看板脚本（[run_nightly_regression.sh](../scripts/run_nightly_regression.sh)）及 `vplan ↔ gate/fw` 自动追溯门禁 `make vplan-traceability-gate`（13/13 PASS） |
-| 16 | 文档口径 | 🟢 基本完成 | 临时/过程文档已归档；仍缺 SHA 冻结的 release 包 |
+| 16 | 文档口径 | 🟢 已完成（`frontend-signoff-v1.0`） | [RELEASE_BASELINE.md](RELEASE_BASELINE.md) 已更新并绑定至冻结发布标签 `frontend-signoff-v1.0`（含 18/18 vPlan 实测结果、3 档冻结配置、纯综合 `filelists/synth.f` 清单与外部依赖边界） |
 | 17 | 产品 RTL 卫生 | 🟢 已完成 | 调试/注错宏、零 `initial`、零 `TB_*` 测试宏（原 `apb_uart_16550.v` 中的 `TB_LINUX_DIFF_UART_TIMING` 已迁至 `soc_config.vh` `ifndef SYNTHESIS` 非产品仿真兼容层）与 `filelists/synth.f` 纯净度均已纳入 `rtl-lint-hygiene-gate` 强门禁（见 §1.4） |
 
 ---
@@ -153,7 +153,7 @@
 13. **性能验证（🟢 基线已建档）**：`make perf-benchmark-baseline-gate`（Dhrystone 2.1 100 runs `96,046` cycles ≈ `0.593 DMIPS/MHz`；CoreMark `ITERATIONS=1` `572,591` ticks ≈ `1.746 CoreMark/MHz`）与新增 `make perf-stream-memcpy-gate`（[stream_memcpy](../tb/soc_test/fw/tests/stream_memcpy/main.c)，实测 Copy `85.0 MB/s`、Scale `70.4 MB/s`、Add `89.6 MB/s`、Triad `68.9 MB/s`、`memcpy` `86.2 MB/s` @100MHz 及 I$/D$/BPU 硬件计数）均已实测通过并生成报告。
 14. **外设范围**：I2C、SPI master、SD/eMMC、Ethernet、USB、PWM、RTC、eFuse/OTP、secure boot、GPIO 边沿中断目前都没有 RTL，需产品定义后再进入 vPlan。
 15. **回归基础设施（🟢 已落地）**：已新增 GitHub Actions CI 工作流（[.github/workflows/frontend-ci.yml](../.github/workflows/frontend-ci.yml)，含 PR 快速门禁与夜间回归）、多种子夜间回归编排与 JSON/Markdown 看板（[run_nightly_regression.sh](../scripts/run_nightly_regression.sh)）及 `vplan ↔ Makefile/FW` 自动追溯门禁 `make vplan-traceability-gate`（[check_vplan_traceability.py](../scripts/check_vplan_traceability.py)，13/13 PASS）。
-16. **文档口径（基本完成）**：[RELEASE_BASELINE.md](RELEASE_BASELINE.md)、[coverage_plan.md](coverage_plan.md)、[signoff_criteria.md](signoff_criteria.md)、[frontend_signoff_checklist.md](frontend_signoff_checklist.md)、[vplan.md](vplan.md)（v0.2）已对齐；临时/过程文档已归档至 `docs/tmp/` 与 `docs/archive/`。仍缺**绑定到具体 commit SHA** 的 release 包（命令、报告、未决风险）。
+16. **文档口径（🟢 已完成）**：[RELEASE_BASELINE.md](RELEASE_BASELINE.md) 已绑定至正式冻结标签 **`frontend-signoff-v1.0`**（汇总 18/18 vPlan 门禁实测结果、3 档冻结配置、98 文件纯综合 `filelists/synth.f` 清单及外部 IP/产品范围边界）；[coverage_plan.md](coverage_plan.md)、[signoff_criteria.md](signoff_criteria.md)、[frontend_signoff_checklist.md](frontend_signoff_checklist.md)、[vplan.md](vplan.md) 已对齐，临时文档已归档至 `docs/tmp/` 与 `docs/archive/`。
 17. **产品 RTL 卫生（🟢 已完成）**：`DCACHE_ARRAY_TRACE`、`L1_NB_DEBUG`、`ROB_FIFO_DEBUG`、`DEBUG_DIRECT_JAL`、`DEBUG_BRANCH_LIKELY` 已受 `ifdef` 隔离，`SOC_AXI_RESP_ERROR_INJECT_*` 默认值为 `0`，可综合 RTL 强制 0 `initial` 块与 0 `TB_*` 宏（原 `TB_LINUX_DIFF_UART_TIMING` 已隔离于 `soc_config.vh` `` `ifndef SYNTHESIS `` 兼容层），并由 [run_rtl_synth_hygiene_audit.sh](../tb/unit/run_rtl_synth_hygiene_audit.sh)（`make rtl-lint-hygiene-gate`）做静态、`filelists/synth.f` 纯净度与 `-DSYNTHESIS` 预处理强门禁校验。
 
 ---

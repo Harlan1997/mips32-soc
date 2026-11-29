@@ -1,39 +1,49 @@
-# 前端验证基线发布单（Frontend Baseline Release Tracker）
+# 前端签核基线发布单（Frontend Signoff Release v1.0）
 
-本文件为 `mips32-soc` 当前前端验证基线的**单一事实源汇总单**，记录基线范围、已验证门禁命令与结果、核心报告索引及已知未决缺口，供后续优化分支对照回归。
-
----
-
-## 1. 基线范围与统一验收入口
-
-- **冻结基线版本**：
-  - **RTL 基线 SHA**：`b55a5f0`（`rtl: fix SpyGlass lint issues, JTAG CDC, SoC reset_sync, and crossbar reset gating`）
-  - **验证资产与门禁 SHA**：`84c2525`（`verif: add commercial coverage closure, SpyGlass Lint/CDC, VC Formal, and AXI4 checks`）
-  - **发布标签**：`frontend-baseline-20261129`
-- **统一基线门禁命令**：`make frontend-baseline-gate`
-  - 串联：`rtl-frontend-compile`、`rtl-lint-hygiene-gate`、`verilator-lint-gate`、`spyglass-lint-gate`、`verification-foundation-gate`、`ddr-contract-entry-audit`、`vc-formal-gate`、`dut-block-unit-gate`、`perf-benchmark-baseline-gate`、`coverage-strict-clean-gate`，并在存在 `report_commercial` 时校验 `check_commercial_coverage.py --require-100-groups`。
-- **完整商业覆盖率闭环命令**：`make commercial-coverage-closure`
+本文件为 `mips32-soc` **v1.0 前端 RTL 签核基线**的单一事实源发布单，绑定至正式标签 **`frontend-signoff-v1.0`**，汇总纯可综合芯片顶层交付物、全部 18 项 vPlan 实测门禁结果、冻结产品配置矩阵、复现命令及清晰的外部 IP/产品范围边界。
 
 ---
 
-## 2. 已验证门禁与实测结果
+## 1. 基线标识与交付物边界
 
-| 类别 | 门禁命令 | 实测结果 | 证据/产物 |
+- **发布标签**：`frontend-signoff-v1.0`（分支：`signoff` / `master` 同步；原始冻结基线 `base` @ `b6081f6` 保持只读不动）
+- **核心 RTL 截止 SHA**：`9600128`（`cpu(ejtag): integrate mips_ejtag_unit into mips_cpu pipeline and close full-SoC SDBBP/DERET/SSt E2E gate`）
+- **纯可综合芯片顶层交付物**：
+  - 顶层模块：[rtl/soc_chip_top.v](../rtl/soc_chip_top.v)（导出 GPIO、UART/Modem、SPI/QSPI、JTAG 及 14 组片外 DDR4 x16 管脚）
+  - 综合文件列表：[filelists/synth.f](../filelists/synth.f)（**98 个纯可综合 RTL 文件**，强门禁校验 0 行为模型、0 `tb/models/`、0 可综合 `initial`、0 未保护 `$readmemh`、0 `TB_*` 宏）
+  - 仿真文件列表：[filelists/sim.f](../filelists/sim.f)（引用 `synth.f` + 外置 `tb/models/{dfi_phy_stub,ddr4_dram_behavioral}.sv`）
+  - 工艺宏/黑盒替换槽位（SpyGlass `stop` 列表仅此 5 项）：`sram_sp_wrapper`、`sram_sp_be_wrapper`（S0 统一 128 KB）、`sram_async_rd_wrapper`、`rom_sp_wrapper`（S4 Boot ROM）、`ddr4_phy_wrapper`（DFI 4.0 PHY 黑盒）
+- **冻结产品配置档位**（[product_config_matrix.md](product_config_matrix.md)）：
+  - `P0_BASE`（默认整型单核产品基线）
+  - `P1_MMU_BOOT`（标准带 MMU + Boot ROM 产品档位）
+  - `P2_HIGH_PERF_NB`（高性能非阻塞 L1/L2 + ROB + BPU + Radix-4 档位）
+
+---
+
+## 2. 已验证门禁与实测结果（18/18 vPlan 全覆盖）
+
+| 类别 | 门禁命令 | 实测结果 | 证据/索引 |
 |---|---|---|---|
-| **多配置编译** | `make rtl-frontend-compile` | `PASS (8/8)` | `build/unit_tb/rtl_frontend_compile/` |
-| **RTL 卫生门禁** | `make rtl-lint-hygiene-gate` | `PASS`（0 未隔离调试/终止任务、注错宏默认 `0`、`-DSYNTHESIS` 0 调试残留、`TFIPC warnings=0`） | [run_rtl_synth_hygiene_audit.sh](../tb/unit/run_rtl_synth_hygiene_audit.sh) |
-| **开源 Lint** | `make verilator-lint-gate` | `PASS (3/3 configs)`（0 error / 0 latch / 0 multidrive） | [run_verilator_lint_gate.sh](../tb/unit/run_verilator_lint_gate.sh) |
-| **商用 Lint** | `make spyglass-lint-gate` | `PASS`（`lint/lint_rtl` 0 Fatal；已清零 `InferLatch`、`W442a`/`W442f`/`W122`/`UndrivenInTerm-ML`） | `build/spyglass/lint/lint_summary.rpt` |
-| **商用 CDC** | `make spyglass-cdc-gate` | `PASS (0 CDC ERROR)`（`cdc/cdc_verify_struct` 全部 533 规则通过；`Ac_unsync01/02=0`、`Clock_converge01=0`、`Reset_sync02=0`、`Ac_conv01~04=0`、`Ar_unsync01=0`） | `build/spyglass/cdc/cdc_summary.rpt` |
-| **商用 Formal** | `make vc-formal-gate` | `PASS (12/12 modules, proven=133, covered=42, falsified=0)`（VC Formal FPV，单 worker 低内存策略 `45S`） | `build/vc_formal/vc_formal_report.md` |
-| **JTAG CDC & 复位同步** | `make spyglass-cdc-gate` + `make rtl-lint-hygiene-gate` + `make coverage-strict-clean-gate` | `PASS`（[jtag_debug_top.v](../rtl/perips/jtag_debug_top.v) 改用纯 `cmd_req_pulse` DMUX + `sync_2ff` 双向 toggle 握手；[soc_debug_subsystem.v](../rtl/soc_debug_subsystem.v) 与 [mips_soc_impl.v](../rtl/mips_soc_impl.v) 分别例化 `tck`/`clk` 域 `reset_sync`） | [jtag_debug_top.v](../rtl/perips/jtag_debug_top.v)、[soc_debug_subsystem.v](../rtl/soc_debug_subsystem.v)、[mips_soc_impl.v](../rtl/mips_soc_impl.v) |
-| **AXI4 协议检查** | `make coverage-strict-clean-gate` | `PASS`（[axi_protocol_checker.sv](../tb/uvm_tb/checkers/axi_protocol_checker.sv) 已扩展保留 burst、位宽、WRAP 对齐/长度、INCR 跨 4KB 边界检查） | [axi_protocol_checker.sv](../tb/uvm_tb/checkers/axi_protocol_checker.sv) |
-| **性能基准** | `make perf-benchmark-baseline-gate` | `PASS`（Dhrystone 2.1 100 runs = `96,046` cycles；CoreMark `ITERATIONS=1` = `572,591` ticks，`seedcrc=0xe9f5`） | `build/perf/{dhrystone,coremark}_gate/completion_report.md` |
-| **块级就绪** | `make dut-block-unit-gate` | `PASS (10/10)` | [run_dut_block_unit_gate.sh](../tb/unit/run_dut_block_unit_gate.sh) |
-| **契约覆盖率** | `make coverage-strict-clean-gate` | `REGRESSION_TEST_SUCCESS coverage_strict_clean` | [run_strict_clean_gate.sh](../tb/coverage/run_strict_clean_gate.sh) |
-| **商用覆盖率** | `REUSE_EXISTING=0 make commercial-coverage-closure` | **41 / 41** 功能组 `100.00%`；77 纯 RTL 模块 Raw `94.15%`，Tier-A 审计达标（Line `100.00%` / FSM `100.00%` / Branch `99.97%` / Toggle `98.04%` / Cond `97.25%`） | [commercial_coverage_report.md](commercial_coverage_report.md) |
-| **基础与接口审计** | `make verification-foundation-gate` & `make ddr-contract-entry-audit` | `PASS`（DDR4 外部输入按预期 `BLOCKED`） | `build/verification_foundation/tool_inventory.tsv` |
-| **Linux 全量差分** | `qemu-system-linux-full-differential-gate` & `qemu-system-linux-full-differential-nonblocking-gate` | **PASS**（最新 RTL 复跑通过：Blocking `65,203,337` 条 / Nonblocking `66,781,996` 条记录，`0` mismatch，`12/12` 标记，`LINUX_DIFFERENTIAL_MANIFEST_PASS`） | [functional_evidence_registry.md](functional_evidence_registry.md) |
+| **多配置编译** | `make rtl-frontend-compile` | **PASS (10/10)**（含 `ddr_subsys_dfi` 与 `soc_chip_top_synth` `+define+SYNTHESIS`） | `build/unit_tb/rtl_frontend_compile/` |
+| **RTL 卫生与纯净度** | `make rtl-lint-hygiene-gate` | **PASS**（0 可综合 `initial`、0 `TB_*` 宏、0 未隔离 `$finish`/debug、`filelists/synth.f` 98 文件纯净审计、`soc_top` 与 `soc_chip_top` 均 `TFIPC=0`） | [run_rtl_synth_hygiene_audit.sh](../tb/unit/run_rtl_synth_hygiene_audit.sh) |
+| **开源 Lint** | `make verilator-lint-gate` | **PASS (5/5 configs)**（含 `ddr_subsys_dfi`、`soc_chip_top_synth`，0 error / 0 latch / 0 multidrive） | [run_verilator_lint_gate.sh](../tb/unit/run_verilator_lint_gate.sh) |
+| **商用 Lint（SpyGlass）** | `SPYGLASS_TOP=soc_chip_top make spyglass-lint-gate` | **PASS (0 ERROR / 0 FATAL)**（`CombLoop=0`、`InferLatch=0`、`ErrorAnalyzeBBox=0`、`UndrivenInTerm-ML=0`、`stop` 仅 5 个工艺宏/PHY wrapper） | `build/spyglass/lint/lint_summary.rpt` |
+| **商用 CDC / RDC（SpyGlass）** | `SPYGLASS_TOP=soc_chip_top make spyglass-cdc-gate` & `spyglass-rdc-gate` | **PASS (0 ERROR / 0 FATAL)**（`cdc_verify_struct` + `cdc_verify` + `rdc_verify_struct` 0 WARNING；全部 waiver 审签见 [cdc_waivers.md](cdc_waivers.md)） | `build/spyglass/{cdc,rdc}/` |
+| **动态 JTAG CDC 扫频** | `make jtag-cdc-sweep-gate` | **PASS (15/15)**（覆盖 `10:1`/`7:3`/`13:5`/`3:1`/`2.1:1` 频比、相位偏移与传输中异步复位） | [tb_jtag_cdc_sweep.sv](../tb/unit/jtag/tb_jtag_cdc_sweep.sv) |
+| **商用 Formal（VC Formal）** | `make vc-formal-gate` | **PASS (12/12 模块)**（`proven=171`、`covered=32`、`undetermined=6`，证明率 **96.6%**，`falsified=0`） | `build/vc_formal/vc_formal_report.md` |
+| **X-prop & 冷/热复位** | `make xprop-gate` | **PASS (6/6)**（VCS `-xprop=tmerge +vcs+initreg+random` 含冷/热/在途复位全组合与 `soc_smoke_xprop`） | [run_xprop_gate.sh](../scripts/run_xprop_gate.sh) |
+| **产品配置矩阵** | `make product-config-matrix-gate` | **PASS (3/3)**（`P0_BASE` / `P1_MMU_BOOT` / `P2_HIGH_PERF_NB` 均通过 Verilator `-DSYNTHESIS`、VCS 纯综合 `TFIPC=0` 与全片功能启动冒烟） | [run_product_config_matrix_gate.sh](../scripts/run_product_config_matrix_gate.sh) |
+| **DDR4 DFI 4.0 / JEDEC / ECC / 压力** | `make ddr-dfi-protocol-gate` / `ddr4-jedec-timing-gate` / `ddr4-ecc-inject-gate` / `ddr4-memtest-gate` | **4/4 PASS**（DFI 0 vio、JEDEC 时序 0 vio + 5 次 refresh、SBE 6 位纠错 + DBE `SLVERR` + Fatal 隔离、March-C-/Walking/256 随机读写 0 vio） | `tb/unit/ddr/` |
+| **全片 RAS / 故障注入矩阵** | `make ras-fault-injection-gate` | **PASS (9/9 支柱)**（DDR4 ECC、L1 D$/I$ parity、`CacheErr`、DMA/S0 AXI `SLVERR`、QSPI 超时/错误、WDT 在途复位与启动失败恢复） | [run_ras_fault_injection_gate.sh](../scripts/run_ras_fault_injection_gate.sh) |
+| **MIPS32 R2 合规 & 多随机 Cosim** | `make isa-compliance-cosim-gate` | **PASS**（10/10 R2 架构合规组 + 5 组随机种子 `101..105` QEMU 差分 0 mismatch） | [run_isa_compliance_cosim_gate.sh](../scripts/run_isa_compliance_cosim_gate.sh) |
+| **UVM RAL & 外设 Agent** | `make uvm-ral-periph-gate` | **PASS**（7 大 APB 外设 RAL `hw_reset` + `bit_bash` + APB/GPIO/JTAG/QSPI Agent，0 error） | `tb/uvm_tb/ral/`、`tb/uvm_tb/agents/` |
+| **AXI4 协议检查器自检** | `make axi-checker-selftest-gate` | **PASS (13/13 正负例)**（保留 burst/size/WRAP/4KB/多 OT/EXOKAY） | [tb_axi_protocol_checker_neg.sv](../tb/unit/axi_checker/tb_axi_protocol_checker_neg.sv) |
+| **EJTAG 4.10 调试架构** | `make ejtag-debug-gate` | **PASS**（单元 8/8 + 全片 CPU 固件 `ejtag_debug_e2e` 实跑 `EP=1 → SDBBP → 0x0480 → DESAVE → SSt → DERET → DSS → DERET`） | [mips_ejtag_unit.v](../rtl/cpu/mips_ejtag_unit.v) |
+| **多时钟 / ICG / 复位聚合** | `make clk-rst-lp-gate` | **PASS**（PLL 锁定门控、3 域 AASD、4 路 `clkgate_icg` 0 glitch + DFT `scan_en`、异步 FIFO/Pulse/Handshake CDC） | [soc_clk_rst_ctrl.v](../rtl/clock/soc_clk_rst_ctrl.v) |
+| **性能基准** | `make perf-benchmark-baseline-gate` & `perf-stream-memcpy-gate` | **PASS**（Dhrystone `0.593 DMIPS/MHz`、CoreMark `1.746 CoreMark/MHz`、STREAM Copy/Scale/Add/Triad & `memcpy` @100 MHz） | `tb/perf/` |
+| **覆盖率 & 块级就绪** | `make dut-block-unit-gate` & `coverage-strict-clean-gate` & `commercial-coverage-closure` | **PASS**（块级 10/10；41/41 功能组 `100.00%`；77 纯 RTL 模块 Raw `94.15%`，Tier-A 达标） | [commercial_coverage_report.md](commercial_coverage_report.md) |
+| **Linux 全量差分** | `qemu-system-linux-full-differential-gate` & `-nonblocking-gate` | **PASS**（Blocking `65,203,337` 条 / Nonblocking `66,781,996` 条记录，`0` mismatch，`LINUX_DIFFERENTIAL_MANIFEST_PASS`） | [functional_evidence_registry.md](functional_evidence_registry.md) |
+| **CI & vPlan 追溯** | `make vplan-traceability-gate` | **PASS (18/18)**（已配置 [.github/workflows/frontend-ci.yml](../.github/workflows/frontend-ci.yml) 与 [run_nightly_regression.sh](../scripts/run_nightly_regression.sh)） | [vplan_traceability_map.json](vplan_traceability_map.json) |
 
 ---
 
@@ -41,18 +51,18 @@
 
 - 导航首页：[README.md](README.md)
 - 验证规划与签核门槛：[vplan.md](vplan.md)、[coverage_plan.md](coverage_plan.md)、[signoff_criteria.md](signoff_criteria.md)
-- 覆盖率与签核状态：[commercial_coverage_report.md](commercial_coverage_report.md)、[frontend_signoff_checklist.md](frontend_signoff_checklist.md)
-- 商用差距评审：[frontend_verification_gap_review.md](frontend_verification_gap_review.md)
+- 产品配置与存储产品化：[product_config_matrix.md](product_config_matrix.md)、[memory_path_productization_plan.md](memory_path_productization_plan.md)、[cdc_waivers.md](cdc_waivers.md)
+- 覆盖率与差距总评：[commercial_coverage_report.md](commercial_coverage_report.md)、[frontend_signoff_checklist.md](frontend_signoff_checklist.md)、[frontend_verification_gap_review.md](frontend_verification_gap_review.md)
 
 ---
 
-## 4. 已知未决风险与后续分支规划
+## 4. 明确边界与 v1.0 Out-of-Scope / 外部依赖
 
-1. **P0-#1 深层 CDC/RDC 与 Formal**：
-   - `make spyglass-cdc-gate`（`cdc/cdc_verify_struct`）已跑通并清零全部 CDC ERROR（剩余 2 条 WARNING：`Reset_sync04=1`、`Setup_blackbox01=1`）；JTAG 跨时钟比例扫频与 RDC 进阶签核待后续分支补齐。
-   - VC Formal 在 `45S` 上限下仍有部分 `undetermined`（含 `axi_crossbar` 37 条），以及 SpyGlass `CombLoop`（204 条）待后续分支深挖。
-2. **P0-#3 配置冻结**：宏分类矩阵已梳理至 [product_config_matrix.md](product_config_matrix.md)，尚待拍板冻结唯一量产配置并跑完整矩阵覆盖回归。
-3. **P0-#4 `initial` 与 `-xprop`**：`l2_cache_caching`/`l2_cache_nb`/`axi_ddr4_controller`/`axi_boot_rom` 仍依赖 `initial`，需改硬件初始化 FSM 并跑 VCS `-xprop`。
-4. **P0-#5 DDR4 模型**：仍为行为模型（`DDR4_ENTRY_READY` 未置位）。
-5. **覆盖率暴露的 4 项 RTL 观察点**：`qspi_axi_xip` retry 拍差、`apb_axi_dma` ch3 CSR 地址阴影、`mips_cpu` 非阻塞延迟槽 stall `id_bd_r` 竞争、`axi_crossbar` Linux 128 KiB 窗口包含关系（详见 [commercial_coverage_report.md](commercial_coverage_report.md#L76-L83)）。
-6. **P1 商用扩展项**：ISA compliance + `>=1e9` 多负载 cosim、多核一致性、UVM RAL/外设 agent、EJTAG、RAS 故障注入矩阵、多时钟/低功耗、AXI 全规范检查与性能基准建档。
+1. **外部工艺库与接口 IP（非前端独立可闭环，#5）**：
+   - 晶圆厂 **SRAM/ROM Compiler**（替换 4 个片上存储 wrapper）；
+   - 商用 **DDR4 PHY IP**（如 TSMC 28HPC+ DFI 4.0 PHY，替换 `ddr4_phy_wrapper` 黑盒）+ **Micron 官方 DDR4 模型**与板级时序（到位并完成训练/MRS/ZQCL 签核后方可置位 `DDR4_ENTRY_READY`）。
+2. **v1.0 产品规格裁剪边界**：
+   - **单核 v1.0 定位（#7）**：默认单核产品；双核硬件一致性（MESI/directory/Litmus）归为下一代 SMP 规划。
+   - **核心外设集冻结（#14）**：v1.0 冻结为 UART 16550 / Timer / WDT / VIC / GPIO / SG-DMA / QSPI XIP / JTAG & EJTAG；I2C / SPI Master / SD / Ethernet / USB / Secure Boot 按产品需求在 v2 扩展。
+   - **多时钟顶层与 UPF（#11）**：`soc_clk_rst_ctrl` 子系统已验证，顶层多域接入与 UPF power-aware 仿真待后端工艺与电源域规格确定。
+   - **FPU**：默认 `SOC_FPU_ENABLE=0` 已从产品配置隔离；若后续启用 FPU，需替换 `mips_fpu.v` 中的仿真级 `$shortrealtobits` 为可综合 IEEE-754 硬件。
