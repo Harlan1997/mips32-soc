@@ -61,11 +61,32 @@ module cpu_scheduler #(
     reg [31:0] srsctl_bank [0:TASKS-1];
     reg [31:0] userlocal_bank [0:TASKS-1];
     reg [1023:0] gpr_bank [0:TASKS-1];
-    reg [16383:0] srs_gpr_bank [0:TASKS-1];
     reg [1023:0] fpr_bank [0:TASKS-1];
     reg [1023:0] fpr_hi_bank [0:TASKS-1];
     reg [31:0] fcsr_bank [0:TASKS-1];
     integer k;
+
+    wire srs_gpr_we = (state == ST_SAVE) && ctx_save_done;
+    sram_async_rd_wrapper #(
+        .DEPTH      (TASKS),
+        .WIDTH      (16384),
+        .ADDR_W     (2),
+        .RESET_ZERO (1),
+        .INIT_ZERO  (0),
+        .BYTE_EN    (0),
+        .STRB_W     (1)
+    ) u_srs_gpr_bank (
+        .clk    (clk),
+        .rst_n  (rst_n),
+        .we     (srs_gpr_we),
+        .waddr  (current_r[1:0]),
+        .wdata  (ctx_save_srs_gpr),
+        .wstrb  (1'b1),
+        .raddr0 (next_r[1:0]),
+        .rdata0 (ctx_restore_srs_gpr),
+        .raddr1 (2'd0),
+        .rdata1 ()
+    );
 
     wire trigger = enable && (timer_tick || ipi_resched || yield_req);
     wire [TASKS-1:0] eligible = active_mask & ~(1'b1 << current_r);
@@ -98,7 +119,6 @@ module cpu_scheduler #(
     assign ctx_restore_srsctl = srsctl_bank[next_r[1:0]];
     assign ctx_restore_userlocal = userlocal_bank[next_r[1:0]];
     assign ctx_restore_gpr = gpr_bank[next_r[1:0]];
-    assign ctx_restore_srs_gpr = srs_gpr_bank[next_r[1:0]];
     assign ctx_restore_fpr = fpr_bank[next_r[1:0]];
     assign ctx_restore_fpr_hi = fpr_hi_bank[next_r[1:0]];
     assign ctx_restore_fcsr = fcsr_bank[next_r[1:0]];
@@ -111,7 +131,7 @@ module cpu_scheduler #(
                 ptebase_bank[k] <= 0;
                 srsctl_bank[k] <= 0;
                 userlocal_bank[k] <= 0;
-                gpr_bank[k] <= 0; srs_gpr_bank[k] <= 0;
+                gpr_bank[k] <= 0;
                 fpr_bank[k] <= 0; fpr_hi_bank[k] <= 0; fcsr_bank[k] <= 0;
             end
         end else begin
@@ -139,7 +159,6 @@ module cpu_scheduler #(
                     srsctl_bank[current_r[1:0]] <= ctx_save_srsctl;
                     userlocal_bank[current_r[1:0]] <= ctx_save_userlocal;
                     gpr_bank[current_r[1:0]] <= ctx_save_gpr;
-                    srs_gpr_bank[current_r[1:0]] <= ctx_save_srs_gpr;
                     fpr_bank[current_r[1:0]] <= ctx_save_fpr;
                     fpr_hi_bank[current_r[1:0]] <= ctx_save_fpr_hi;
                     fcsr_bank[current_r[1:0]] <= ctx_save_fcsr;

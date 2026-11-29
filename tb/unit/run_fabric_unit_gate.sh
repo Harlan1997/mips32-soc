@@ -20,6 +20,7 @@ XBAR="${ROOT_DIR}/rtl/axi/axi_crossbar.v"
 MEMSLV="${ROOT_DIR}/tb/unit/fabric/axi_mem_slave.v"
 MOSLV="${ROOT_DIR}/tb/unit/fabric/axi_mo_slave.v"
 ECC="${ROOT_DIR}/rtl/perips/ecc_secded_32.v"
+DDRMEM="${ROOT_DIR}/rtl/perips/ddr4_backing_mem_behavioral.v"
 DDRSLV="${ROOT_DIR}/rtl/perips/axi_ddr4_controller.v"
 INC="+incdir+${ROOT_DIR}/rtl/include"
 
@@ -46,7 +47,7 @@ run_one xbar_core     "${ROOT_DIR}/tb/unit/fabric/tb_xbar_core.v"     "${XBAR}" 
 run_one xbar_qos      "${ROOT_DIR}/tb/unit/fabric/tb_xbar_qos.v"      "${XBAR}" "${MEMSLV}"
 run_one xbar_multi_ot "${ROOT_DIR}/tb/unit/fabric/tb_xbar_multi_ot.v" "${XBAR}" "${MOSLV}"
 run_one xbar_ooo      "${ROOT_DIR}/tb/unit/fabric/tb_xbar_ooo.v"      "${XBAR}"
-run_one xbar_ddr      "${ROOT_DIR}/tb/unit/fabric/tb_xbar_ddr.v"      "${XBAR}" "${MEMSLV}" "${ECC}" "${DDRSLV}"
+run_one xbar_ddr      "${ROOT_DIR}/tb/unit/fabric/tb_xbar_ddr.v"      "${XBAR}" "${MEMSLV}" "${ECC}" "${DDRMEM}" "${DDRSLV}"
 
 echo "======================================================================"
 if [ "${FAILED}" -eq 0 ]; then

@@ -101,9 +101,6 @@ module axi_ddr4_controller #(
     reg [3:0] state;
     reg [31:0] timer;
     reg [31:0] refresh_timer;
-    reg [31:0] ram [0:MEM_DEPTH_WORDS-1];
-    reg [38:0] ecc_ram [0:MEM_DEPTH_WORDS-1];
-    integer i;
 
     reg        write_active;
     reg [3:0]  write_id;
@@ -127,8 +124,17 @@ module axi_ddr4_controller #(
     reg        bank_open;
     reg [15:0] error_code_r;
 
+    wire [31:0] mem_rd_data_cur;
+    wire [38:0] mem_rd_ecc_cur;
+    wire [31:0] mem_rd_data_next;
+    wire [38:0] mem_rd_ecc_next;
+    wire [38:0] mem_wr_old_ecc;
+    wire        mem_we = !(INJECT_FATAL && (state != ST_FATAL)) &&
+                         (state == ST_WRITE_DATA) && s_wvalid && s_wready &&
+                         !write_bad && (s_wlast == (write_left == 0));
+
     wire [38:0] ecc_code_current =
-        ecc_ram[word_index(read_addr)] ^
+        mem_rd_ecc_cur ^
         ((ENABLE_ECC && INJECT_ECC_CORRECTABLE) ? 39'd1 : 39'd0) ^
         ((ENABLE_ECC && INJECT_ECC_UNCORRECTABLE) ? 39'h3 : 39'd0);
     wire [31:0] ecc_data_current;
@@ -146,14 +152,35 @@ module axi_ddr4_controller #(
         .code_out(), .data_out(ecc_data_current),
         .correctable_error(ecc_corr_current), .uncorrectable_error(ecc_uncorr_current));
     ecc_secded_32 u_ecc_read_next(.data_in(32'd0),
-        .code_in(ecc_ram[word_index(read_addr + 32'd4)]), .code_out(),
+        .code_in(mem_rd_ecc_next), .code_out(),
         .data_out(ecc_data_next), .correctable_error(), .uncorrectable_error());
-    ecc_secded_32 u_ecc_old(.data_in(32'd0), .code_in(ecc_ram[word_index(write_addr)]),
+    ecc_secded_32 u_ecc_old(.data_in(32'd0), .code_in(mem_wr_old_ecc),
         .code_out(), .data_out(ecc_old_write_data),
         .correctable_error(), .uncorrectable_error());
     ecc_secded_32 u_ecc_write(.data_in(ecc_merged_write_data), .code_in(39'd0),
         .code_out(ecc_write_code), .data_out(),
         .correctable_error(), .uncorrectable_error());
+
+    // Isolated behavioral DDR4 backing memory (product boundary: replaced by
+    // external DRAM + DFI PHY in silicon).
+    ddr4_backing_mem_behavioral #(
+        .MEM_DEPTH_WORDS(MEM_DEPTH_WORDS)
+    ) u_backing_mem (
+        .clk         (clk),
+        .rd_idx_cur  (word_index(read_addr)),
+        .rd_data_cur (mem_rd_data_cur),
+        .rd_ecc_cur  (mem_rd_ecc_cur),
+        .rd_idx_next (word_index(read_addr + 32'd4)),
+        .rd_data_next(mem_rd_data_next),
+        .rd_ecc_next (mem_rd_ecc_next),
+        .wr_idx      (word_index(write_addr)),
+        .wr_old_ecc  (mem_wr_old_ecc),
+        .we          (mem_we),
+        .wstrb       (s_wstrb),
+        .wdata       (s_wdata),
+        .ecc_we      (ENABLE_ECC != 0),
+        .wecc        (ecc_write_code)
+    );
     // ECC status is meaningful only for an active read response. Gating it
     // avoids exposing decode results from the idle address state to APB.
     assign ecc_correctable_error = ENABLE_ECC && read_active && ecc_corr_current;
@@ -206,27 +233,11 @@ module axi_ddr4_controller #(
     // Simulation-only firmware preload hook retained under the new instance
     // name so existing SoC boot tests can load a DDR image explicitly.
     // synopsys translate_off
-    reg [4095:0] image_hex;
     task load_hex;
         input [4095:0] hex_path;
-        begin $readmemh(hex_path, ram); end
+        begin u_backing_mem.load_hex(hex_path); end
     endtask
     // synopsys translate_on
-
-    initial begin
-        for (i = 0; i < MEM_DEPTH_WORDS; i = i + 1) begin
-            ram[i] = 32'd0;
-            ecc_ram[i] = 39'd0;
-        end
-        // Keep image loading in the same time-zero process as the backing
-        // store initialization.  The Linux testbench also calls load_hex()
-        // explicitly, so a separate initial block here would race that call
-        // with the large clearing loop and could overwrite loaded words.
-        // synopsys translate_off
-        image_hex = "";
-        if ($value$plusargs("DDR_HEX=%s", image_hex)) load_hex(image_hex);
-        // synopsys translate_on
-    end
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
@@ -268,7 +279,7 @@ module axi_ddr4_controller #(
                 end else begin
                     read_left <= read_left - 1'b1;
                     read_addr <= read_addr + 32'd4;
-                    s_rdata <= read_bad ? 32'd0 : (ENABLE_ECC ? ecc_data_next : ram[word_index(read_addr + 32'd4)]);
+                    s_rdata <= read_bad ? 32'd0 : (ENABLE_ECC ? ecc_data_next : mem_rd_data_next);
                     s_rlast <= (read_left == 1);
                 end
             end
@@ -371,7 +382,7 @@ module axi_ddr4_controller #(
                             phy_addr <= read_addr;
                             s_rid <= read_id;
                             s_rresp <= read_bad ? 2'b11 : 2'b00;
-                    s_rdata <= read_bad ? 32'd0 : (ENABLE_ECC ? ecc_data_current : ram[word_index(read_addr)]);
+                    s_rdata <= read_bad ? 32'd0 : (ENABLE_ECC ? ecc_data_current : mem_rd_data_cur);
                             s_rlast <= (read_left == 0);
                             s_rvalid <= 1'b1;
                             state <= ST_READ_DATA;
@@ -383,13 +394,6 @@ module axi_ddr4_controller #(
                     end
                     ST_WRITE_DATA: begin
                         if (s_wvalid && s_wready) begin
-                            if (!write_bad && (s_wlast == (write_left == 0))) begin
-                                if (ENABLE_ECC) ecc_ram[word_index(write_addr)] <= ecc_write_code;
-                                if (s_wstrb[0]) ram[word_index(write_addr)][7:0] <= s_wdata[7:0];
-                                if (s_wstrb[1]) ram[word_index(write_addr)][15:8] <= s_wdata[15:8];
-                                if (s_wstrb[2]) ram[word_index(write_addr)][23:16] <= s_wdata[23:16];
-                                if (s_wstrb[3]) ram[word_index(write_addr)][31:24] <= s_wdata[31:24];
-                            end
                             if (s_wlast || write_left == 0) begin
                                 if (!write_bad && (s_wlast != (write_left == 0)))
                                     error_code_r <= {12'd0, ERR_WLAST};

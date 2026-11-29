@@ -4,7 +4,7 @@ ROOT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 RUN_DIR=${RUN_DIR:-"${ROOT_DIR}/build/unit_tb/cpu_scheduler_integration"}; mkdir -p "${RUN_DIR}"; cd "${RUN_DIR}"
 source /etc/profile.d/modules.sh; module load vcs
 vcs -full64 -sverilog -timescale=1ns/1ps +define+SOC_FPU_ENABLE=1 ${VCS_EXTRA_ARGS:-} +incdir+"${ROOT_DIR}/rtl/include" \
-  "${ROOT_DIR}/rtl/cpu/cpu_scheduler.v" "${ROOT_DIR}/rtl/cpu/mips_alu.v" \
+  "${ROOT_DIR}/rtl/cache/sram_async_rd_wrapper.v" "${ROOT_DIR}/rtl/cpu/cpu_scheduler.v" "${ROOT_DIR}/rtl/cpu/mips_alu.v" \
   "${ROOT_DIR}/rtl/cpu/mips_bpu.v" "${ROOT_DIR}/rtl/cpu/mips_control.v" \
   "${ROOT_DIR}/rtl/cpu/mips_cp0.v" "${ROOT_DIR}/rtl/cpu/mips_cpu.v" \
   "${ROOT_DIR}/rtl/cpu/mips_ex_mem_reg.v" "${ROOT_DIR}/rtl/cpu/mips_ex_stage.v" \

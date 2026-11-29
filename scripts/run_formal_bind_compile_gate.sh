@@ -26,7 +26,7 @@ compile_target() {
 }
 
 compile_target dcache dcache FORMAL_BIND_DCACHE \
-    "${ROOT_DIR}/rtl/cache/dcache.v" \
+    "${ROOT_DIR}/rtl/cache/sram_sp_wrapper.v" "${ROOT_DIR}/rtl/cache/dcache.v" \
     "${ROOT_DIR}/tb/formal/dcache_invariants.sva" \
     "${ROOT_DIR}/tb/formal/formal_bind.sv"
 compile_target tlb mips_tlb FORMAL_BIND_TLB \

@@ -1,6 +1,6 @@
 # mips32-soc 前端 RTL 验证缺口评审（商用 SoC 视角）
 
-> 评审对象：`master` @ `b55a5f0`（RTL 基线） / `84c2525`（验证门禁） / `frontend-baseline-20261129`（2026-11-29 全量复跑并提交冻结基线）。
+> 评审对象：`master` / `base` @ `b6081f6`（含基线 `b55a5f0` / `84c2525` / `frontend-baseline-20261129` 及后续 CDC/InferLatch 清零修复，2026-11-29）。
 > 复核方法：静态检查仓库内容 + 本轮会话中实际跑过的门禁结果。**不是逐行 diff 评审。**
 > 边界：下文凡标注"已通过"的门禁，均指本轮在最新 RTL 上实测通过的结果；其余长期项见 §0.3 与 §1–§5。
 
@@ -30,7 +30,7 @@
 
 | # | 项 | 状态 | 说明 |
 |---|---|---|---|
-| 1 | 静态验证（Lint/CDC/RDC/Formal） | 🟡 部分 | Lint 与 Formal 已落地；CDC/RDC 工具扫描受 License 阻塞；Lint 有盲区（见 §1） |
+| 1 | 静态验证（Lint/CDC/RDC/Formal） | 🟡 部分 | Lint（0 InferLatch）、CDC（`cdc/cdc_verify_struct` 0 ERROR）与 Formal（12/12）已落地；Lint 仍有黑盒盲区，缺 RDC 进阶与 JTAG 扫频（见 §1） |
 | 2 | 覆盖率 | 🟢 已在最新 RTL 复跑闭合 | 见 §0.2、§2（41/41 功能组 `100.00%`，77 个纯 RTL 模块 Tier-A 达标） |
 | 3 | 产品配置冻结 | 🟡 仅分类 | 已梳理 [product_config_matrix.md](product_config_matrix.md)；未冻结、未建矩阵回归 |
 | 4 | `initial` / X-prop | 🔴 未开始 | 见 §4 |
@@ -75,9 +75,9 @@
 
 #### 1.3 SpyGlass Lint 的盲区与未清项（以 `lint_summary.rpt` 为准）
 
-- **被黑盒化的模块未被真正 lint**：`icache`、`dcache`、`l2_cache_wt`、`cpu_scheduler`、`mips_fpu`、`axi_ddr4_controller` 共 6 个模块报 `ErrorAnalyzeBBox`（大数组超过 `mthresh` 或含不可综合构造）。这意味着"0 Fatal"**不包含这 6 个模块的内部**，其中 4 个是核心 L1/L2/调度模块，盲区不小。`mthresh` 的取值需要重新校准（目前 `tb/lint/spyglass_lint.tcl` 为 16384，尚未验证是否足够）。
-- **`mips_fpu` 不可综合**：SpyGlass 报 `ELAB_6312`（`mips_fpu.v:334` 的 `$shortrealtobits`），Verilator 同时有 18 条 `SHORTREAL` 警告。FPU 以 `real/shortreal` 行为级算术实现，**当前 FPU 的覆盖率与 QEMU 差分结论都建立在一个仿真专用模型上**。默认配置 `SOC_FPU_ENABLE=0` 不受影响，但只要 FPU 进入产品范围，就需要可综合的 FPU 实现及等价性验证。
-- **`axi_ddr4_controller` 内嵌行为存储**：SpyGlass 报 `SYNTH_5281`（声明宽度过大），说明控制器内部带有按字展开的 `ram`/`ecc_ram` 后备存储，与 §5 一致。
+- **核心模块黑盒盲区已清零（`ErrorAnalyzeBBox = 0`）**：`icache`、`dcache`、`l2_cache_wt`、`cpu_scheduler` 的大存储阵列已抽离为独立可替换的 SRAM 包装模块（[sram_sp_wrapper.v](../rtl/cache/sram_sp_wrapper.v)、[sram_async_rd_wrapper.v](../rtl/cache/sram_async_rd_wrapper.v)），控制逻辑已 100% 纳入 SpyGlass Lint 与 CDC 检查。
+- **FPU 产品边界已隔离**：[mips_cpu.v](../rtl/cpu/mips_cpu.v) 中 `mips_fpu` 已按 `` `SOC_FPU_ENABLE != 0 `` 条件例化，默认产品配置（`SOC_FPU_ENABLE=0`）不再例化含 `$shortrealtobits` 的仿真级模型（`ELAB_6312 = 0`）；若未来产品启用 FPU，仍需替换为可综合的 IEEE-754 硬件实现。
+- **DDR4 控制器与行为存储已解耦**：[axi_ddr4_controller.v](../rtl/perips/axi_ddr4_controller.v) 内部大数组已剥离为独立的仿真后备存储 [ddr4_backing_mem_behavioral.v](../rtl/perips/ddr4_backing_mem_behavioral.v)（`SYNTH_5281 = 0`），控制器 FSM/ECC 逻辑现已 100% 通过 SpyGlass Lint/CDC（外部 DRAM 仍为行为模型，见 §5）。
 - **`mips_cpu` 默认配置下存在未驱动信号**：`rob_busy`、`rob_retire_tag` 报 `UndrivenInTerm-ML` 与 `W123`。它们只在 ROB FIFO 路径下被驱动，默认配置下却被 nonblocking load 记分板逻辑读取。需确认默认配置下该逻辑是否被配置宏完全旁路，否则应显式 tie-off。
 - **`InferLatch` 已清零（0 条）**：`mips_cp0.v`（`cp0_status`/`cp0_cause` 保留位、`cp0_srs_map`）与 `mips_page_table_walker.v`（`pte_update_addr`/`pte_update_data`）的 5 处复位锁存器已全部改为同步绑零。
 - **204 条 `CombLoop`**：来自 `mips_cpu` 与 `mips_mmu` 展开后的组合反馈环（例如 `exception_flush → mmu_i_ok`、`fw_wb_we_selected → stall_req_id_raw`）。与 Verilator 的 `UNOPTFLAT` 对应，涉及流水线架构，未做修改。
@@ -88,7 +88,7 @@
 
 **需要补的**：
 
-- 补齐 CDC/RDC 工具扫描（License）并签 waiver；对 JTAG CDC 补扫频测试。
+- 补齐 JTAG CDC 跨时钟扫频测试、处理剩余 2 条 CDC WARNING（`Reset_sync04`、`Setup_blackbox01`）及 RDC 进阶签核。
 - 校准 SpyGlass `mthresh`，让 L1/L2/调度模块真正被 lint；FPU 可综合化需先拍板是否进入产品。
 - Formal：fabric 仲裁 liveness 与无死锁、异常优先级、L1/L2 MSHR 计数不变量（至少 bounded）、ROB/nonblocking ID 保序；放宽 VC Formal 时间窗并补辅助不变式。
 
@@ -157,8 +157,8 @@
 
 ```mermaid
 flowchart LR
-  A["复跑全部门禁<br/>提交并冻结基线 SHA"] --> B["补 CDC 工具扫描<br/>JTAG 扫频/复位释放测试"]
-  B --> C["SpyGlass mthresh 校准<br/>清 InferLatch / 未驱动信号"]
+  A["基线已冻结（b6081f6）<br/>CDC 0 ERROR / InferLatch 0"] --> B["JTAG 扫频 / 复位释放测试<br/>RDC 进阶签核"]
+  B --> C["SpyGlass mthresh 校准<br/>清未驱动信号 / CombLoop 评估"]
   C --> D["清 initial + X-prop 回归"]
   D --> E["冻结产品配置<br/>+ 配置矩阵回归"]
   E --> F["多种子回归 + RAL<br/>放宽 Formal 时间窗"]

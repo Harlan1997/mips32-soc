@@ -114,14 +114,13 @@ module icache (
 
     // SRAM arrays (4-way). tag entry = {valid[21], tag[20:0]}
     reg [TAG_BITS:0] tag_ram  [0:WAYS-1][0:SETS-1];
-    reg [255:0]      data_ram [0:WAYS-1][0:SETS-1];
     reg              tag_parity_ram  [0:WAYS-1][0:SETS-1];
     reg              data_parity_ram [0:WAYS-1][0:SETS-1];
     reg [2:0]        plru_ram [0:SETS-1];
 
     // Registered read-out of the indexed set
-    reg [TAG_BITS:0] tag_rdata  [0:WAYS-1];
-    reg [255:0]      data_rdata [0:WAYS-1];
+    reg  [TAG_BITS:0] tag_rdata  [0:WAYS-1];
+    wire [255:0]      data_rdata [0:WAYS-1];
     reg              tag_parity_rdata  [0:WAYS-1];
     reg              data_parity_rdata [0:WAYS-1];
     reg [2:0]        plru_rdata;
@@ -182,7 +181,6 @@ module icache (
         if (sram_read_en || sram_write_en) begin
             for (ri=0; ri<WAYS; ri=ri+1) begin
                 tag_rdata[ri]  <= tag_ram[ri][sram_addr];
-                data_rdata[ri] <= data_ram[ri][sram_addr];
                 tag_parity_rdata[ri]  <= tag_parity_ram[ri][sram_addr] ^
                     (sim_parity_target && (sim_parity_inject_way == ri) &&
                      (sim_parity_inject_tag === 1'b1));
@@ -331,7 +329,6 @@ module icache (
                 plru_ram[si] <= 3'd0;
                 for (sw=0; sw<WAYS; sw=sw+1) begin
                     tag_ram[sw][si] <= {(TAG_BITS+1){1'b0}};
-                    data_ram[sw][si] <= 256'd0;
                     tag_parity_ram[sw][si] <= 1'b0;
                     data_parity_ram[sw][si] <= 1'b0;
                 end
@@ -417,7 +414,9 @@ module icache (
                     end
                 end
                 LOOKUP: begin
-                    if (cache_hit) begin
+                    if (icache_parity_error) begin
+                        // Parity error transitions to ERROR; do not assert arvalid.
+                    end else if (cache_hit) begin
                         // accessed way becomes MRU
                         plru_ram[lookup_index] <= plru_touch(plru_rdata, hit_way);
                         if (cpu_req) req_buf_addr <= cpu_addr;
@@ -464,7 +463,6 @@ module icache (
                         end
                     end
                     if (sram_write_en) begin
-                        data_ram[victim_way][sram_addr] <= full_refill_line;
                         tag_ram[victim_way][sram_addr]  <= {1'b1, req_buf_addr[31:11]};
                         data_parity_ram[victim_way][sram_addr] <= ^full_refill_line;
                         tag_parity_ram[victim_way][sram_addr]  <= ^{1'b1, req_buf_addr[31:11]};
@@ -509,6 +507,32 @@ module icache (
         else if (state == UC_RDATA)
             cpu_rdata = rdata;
     end
+
+    // 4-way Data SRAM macro wrappers (16,384 bits per way)
+    wire data_sram_re = sram_read_en || sram_write_en;
+    genvar gw;
+    generate
+        for (gw = 0; gw < WAYS; gw = gw + 1) begin : g_data_sram
+            wire way_we = (state == REFILL) && sram_write_en && (victim_way == gw[1:0]);
+            sram_sp_wrapper #(
+                .DEPTH      (SETS),
+                .WIDTH      (256),
+                .ADDR_W     (6),
+                .RESET_ZERO (1)
+            ) u_data_ram (
+                .clk     (clk),
+                .rst_n   (rst_n),
+                .re      (data_sram_re),
+                .raddr   (sram_addr),
+                .rdata   (data_rdata[gw]),
+                .we      (way_we),
+                .waddr   (sram_addr),
+                .wdata   (full_refill_line),
+                .c_raddr (6'd0),
+                .c_rdata ()
+            );
+        end
+    endgenerate
 
 `ifdef FORMAL
     reg f_past_valid = 1'b0;

@@ -94,20 +94,20 @@ run_u axi2apb "+tree tb_axi2apb_bridge.dut" "
 
 run_u axi_ddr4_controller "+tree tb_axi_ddr4_controller.dut" "
     ${EDA} vcs -j1 -full64 -sverilog -timescale=1ns/1ps +incdir+'${ROOT}/rtl/include' ${CM_COMP} -cm_dir \"\${VDB_DIR}\" -cm_hier \"\${HIER_CFG}\" \
-        '${ROOT}/rtl/perips/ecc_secded_32.v' '${ROOT}/rtl/perips/axi_ddr4_controller.v' '${ROOT}/tb/unit/ddr4/tb_axi_ddr4_controller.sv' -top tb_axi_ddr4_controller -l compile.log &&
+        '${ROOT}/rtl/perips/ecc_secded_32.v' '${ROOT}/rtl/perips/ddr4_backing_mem_behavioral.v' '${ROOT}/rtl/perips/axi_ddr4_controller.v' '${ROOT}/tb/unit/ddr4/tb_axi_ddr4_controller.sv' -top tb_axi_ddr4_controller -l compile.log &&
     timeout 60s ${EDA} ./simv -no_save +DDR_HEX='${ROOT}/tb/unit/ddr4/ddr_preload.hex' ${CM} -cm_dir \"\${VDB_DIR}\" -cm_name axi_ddr4_controller -l sim.log && grep -q 'REGRESSION_TEST_SUCCESS axi_ddr4_controller' sim.log
 "
 
 run_u axi_ddr4_cov "+tree tb_axi_ddr4_cov.u_norm\n+tree tb_axi_ddr4_cov.u_init_fail\n+tree tb_axi_ddr4_cov.u_fatal\n+tree tb_axi_ddr4_cov.u_ecc_corr\n+tree tb_axi_ddr4_cov.u_ecc_uncorr\n+tree tb_axi_ddr4_cov.u_lat2" "
     ${EDA} vcs -j1 -full64 -sverilog -timescale=1ns/1ps +incdir+'${ROOT}/rtl/include' ${CM_COMP} -cm_dir \"\${VDB_DIR}\" -cm_hier \"\${HIER_CFG}\" \
-        '${ROOT}/rtl/perips/ecc_secded_32.v' '${ROOT}/rtl/perips/axi_ddr4_controller.v' '${ROOT}/tb/unit/ddr4/tb_axi_ddr4_cov.sv' -top tb_axi_ddr4_cov -l compile.log &&
+        '${ROOT}/rtl/perips/ecc_secded_32.v' '${ROOT}/rtl/perips/ddr4_backing_mem_behavioral.v' '${ROOT}/rtl/perips/axi_ddr4_controller.v' '${ROOT}/tb/unit/ddr4/tb_axi_ddr4_cov.sv' -top tb_axi_ddr4_cov -l compile.log &&
     timeout 60s ${EDA} ./simv -no_save ${CM} -cm_dir \"\${VDB_DIR}\" -cm_name axi_ddr4_cov -l sim.log &&
     grep -q 'REGRESSION_TEST_SUCCESS axi_ddr4_cov' sim.log
 "
 
 run_u axi_ddr4_stress "+tree tb_axi_ddr4_controller_stress.dut" "
     ${EDA} vcs -j1 -full64 -sverilog -timescale=1ns/1ps +incdir+'${ROOT}/rtl/include' ${CM_COMP} -cm_dir \"\${VDB_DIR}\" -cm_hier \"\${HIER_CFG}\" \
-        '${ROOT}/rtl/perips/ecc_secded_32.v' '${ROOT}/rtl/perips/axi_ddr4_controller.v' '${ROOT}/tb/unit/ddr4/tb_axi_ddr4_controller_stress.sv' -top tb_axi_ddr4_controller_stress -l compile.log &&
+        '${ROOT}/rtl/perips/ecc_secded_32.v' '${ROOT}/rtl/perips/ddr4_backing_mem_behavioral.v' '${ROOT}/rtl/perips/axi_ddr4_controller.v' '${ROOT}/tb/unit/ddr4/tb_axi_ddr4_controller_stress.sv' -top tb_axi_ddr4_controller_stress -l compile.log &&
     timeout 60s ${EDA} ./simv -no_save ${CM} -cm_dir \"\${VDB_DIR}\" -cm_name axi_ddr4_stress -l sim.log && grep -q 'REGRESSION_TEST_SUCCESS axi_ddr4_controller_stress' sim.log
 "
 
@@ -147,7 +147,7 @@ run_u bpu "+tree tb_mips_bpu.dut\n-module cov_cpu_isa_pipeline\n-module cov_bpu\
 
 run_u cache_d4_cov "+tree tb_cache_d4_cov.u_dc\n+tree tb_cache_d4_cov.u_ic\n+tree tb_cache_d4_cov.u_nb\n+tree tb_cache_d4_cov.u_cax" "
     ${EDA} vcs -j1 -full64 -sverilog -timescale=1ns/1ps +incdir+'${ROOT}/rtl/include' +define+SOC_L1_NONBLOCKING_ENABLE=1 +define+SOC_L1_NONBLOCKING_DDR_ENABLE=1 ${CM_COMP} -cm_dir \"\${VDB_DIR}\" -cm_hier \"\${HIER_CFG}\" \
-        '${ROOT}/rtl/include/soc_config.vh' '${ROOT}/rtl/cache/dcache.v' '${ROOT}/rtl/cache/icache.v' \
+        '${ROOT}/rtl/include/soc_config.vh' '${ROOT}/rtl/cache/dcache.v' '${ROOT}/rtl/cache/sram_sp_wrapper.v' '${ROOT}/rtl/cache/icache.v' \
         '${ROOT}/rtl/cache/l1_cache_nb.v' '${ROOT}/rtl/cache/l1_cache_nb_axi_bridge.v' '${ROOT}/rtl/cache/l1_cache_nb_cpu_axi.v' \
         '${ROOT}/tb/coverage/unit_benches/tb_cache_d4_cov.sv' -top tb_cache_d4_cov -l compile.log &&
     timeout 60s ${EDA} ./simv -no_save ${CM} -cm_dir \"\${VDB_DIR}\" -cm_name cache_d4_cov -l sim.log &&
@@ -156,7 +156,7 @@ run_u cache_d4_cov "+tree tb_cache_d4_cov.u_dc\n+tree tb_cache_d4_cov.u_ic\n+tre
 
 run_u cache_subsystem_cov "+tree tb_cache_subsystem_cov.u_dc\n+tree tb_cache_subsystem_cov.u_ic\n+tree tb_cache_subsystem_cov.u_l2\n+tree tb_cache_subsystem_cov.u_l1_wb\n+tree tb_cache_subsystem_cov.u_l1_wt\n+tree tb_cache_subsystem_cov.u_br\n+tree tb_cache_subsystem_cov.u_cpu_ax_m0\n+tree tb_cache_subsystem_cov.u_cpu_ax_m1" "
     ${EDA} vcs -j1 -full64 -sverilog -timescale=1ns/1ps +incdir+'${ROOT}/rtl/include' +define+SOC_L1_NONBLOCKING_ENABLE=1 +define+SOC_L1_NONBLOCKING_DDR_ENABLE=1 ${CM_COMP} -cm_dir \"\${VDB_DIR}\" -cm_hier \"\${HIER_CFG}\" \
-        '${ROOT}/rtl/include/soc_config.vh' '${ROOT}/rtl/cache/dcache.v' '${ROOT}/rtl/cache/icache.v' '${ROOT}/rtl/cache/l2_cache_wt.v' '${ROOT}/rtl/cache/l1_cache_nb.v' '${ROOT}/rtl/cache/l1_cache_nb_axi_bridge.v' '${ROOT}/rtl/cache/l1_cache_nb_cpu_axi.v' '${ROOT}/tb/unit/cache/tb_cache_subsystem_cov.sv' -top tb_cache_subsystem_cov -l compile.log &&
+        '${ROOT}/rtl/include/soc_config.vh' '${ROOT}/rtl/cache/dcache.v' '${ROOT}/rtl/cache/sram_sp_wrapper.v' '${ROOT}/rtl/cache/icache.v' '${ROOT}/rtl/cache/sram_async_rd_wrapper.v' '${ROOT}/rtl/cache/l2_cache_wt.v' '${ROOT}/rtl/cache/l1_cache_nb.v' '${ROOT}/rtl/cache/l1_cache_nb_axi_bridge.v' '${ROOT}/rtl/cache/l1_cache_nb_cpu_axi.v' '${ROOT}/tb/unit/cache/tb_cache_subsystem_cov.sv' -top tb_cache_subsystem_cov -l compile.log &&
     timeout 60s ${EDA} ./simv -no_save ${CM} -cm_dir \"\${VDB_DIR}\" -cm_name cache_subsystem_cov -l sim.log &&
     grep -q 'REGRESSION_TEST_SUCCESS cache_subsystem_cov' sim.log
 "
@@ -345,7 +345,7 @@ run_u cpu_hw_walker_64M "+tree tb_cpu_hardware_walker.u_cpu" "
 
 run_u cpu_scheduler "+tree tb_cpu_scheduler.dut" "
     ${EDA} vcs -j1 -full64 -sverilog -timescale=1ns/1ps ${CM_COMP} -cm_dir \"\${VDB_DIR}\" -cm_hier \"\${HIER_CFG}\" \
-        '${ROOT}/rtl/cpu/cpu_scheduler.v' '${ROOT}/tb/unit/cpu_test/tb_cpu_scheduler.sv' -top tb_cpu_scheduler -l compile.log &&
+        '${ROOT}/rtl/cache/sram_async_rd_wrapper.v' '${ROOT}/rtl/cpu/cpu_scheduler.v' '${ROOT}/tb/unit/cpu_test/tb_cpu_scheduler.sv' -top tb_cpu_scheduler -l compile.log &&
     timeout 60s ${EDA} ./simv -no_save ${CM} -cm_dir \"\${VDB_DIR}\" -cm_name cpu_scheduler -l sim.log && grep -q 'REGRESSION_TEST_SUCCESS cpu_scheduler' sim.log
 "
 
@@ -374,20 +374,20 @@ run_u cpu_scheduler_srs_full "+tree tb_wrap_sched_srs_full.u_tb.u_sched\n+tree t
 
 run_u dcache_attr "+tree tb_dcache_attr.dut" "
     ${EDA} vcs -j1 -full64 -sverilog -timescale=1ns/1ps ${CM_COMP} -cm_dir \"\${VDB_DIR}\" -cm_hier \"\${HIER_CFG}\" \
-        +incdir+'${ROOT}/rtl/include' '${ROOT}/rtl/cache/dcache.v' '${ROOT}/tb/unit/dcache/tb_dcache_attr.sv' -top tb_dcache_attr -l compile.log &&
+        +incdir+'${ROOT}/rtl/include' '${ROOT}/rtl/cache/sram_sp_wrapper.v' '${ROOT}/rtl/cache/dcache.v' '${ROOT}/tb/unit/dcache/tb_dcache_attr.sv' -top tb_dcache_attr -l compile.log &&
     ${EDA} ./simv -no_save ${CM} -cm_dir \"\${VDB_DIR}\" -cm_name dcache_attr -l sim.log &&
     grep -q 'REGRESSION_TEST_SUCCESS dcache_attr' sim.log
 "
 
 run_u dcache_coh "+tree tb_dcache_coherency.c0\n+tree tb_dcache_coherency.c1" "
     ${EDA} vcs -j1 -full64 -sverilog -timescale=1ns/1ps +incdir+'${ROOT}/rtl/include' ${CM_COMP} -cm_dir \"\${VDB_DIR}\" -cm_hier \"\${HIER_CFG}\" \
-        '${ROOT}/rtl/cache/dcache.v' '${ROOT}/tb/unit/dcache/tb_dcache_coherency.sv' -top tb_dcache_coherency -l compile.log &&
+        '${ROOT}/rtl/cache/sram_sp_wrapper.v' '${ROOT}/rtl/cache/dcache.v' '${ROOT}/tb/unit/dcache/tb_dcache_coherency.sv' -top tb_dcache_coherency -l compile.log &&
     timeout 60s ${EDA} ./simv -no_save ${CM} -cm_dir \"\${VDB_DIR}\" -cm_name dcache_coh -l sim.log && grep -q 'REGRESSION_TEST_SUCCESS dcache_coherency' sim.log
 "
 
 run_u dcache_parity "+tree tb_dcache.dut" "
     ${EDA} vcs -j1 -full64 -sverilog -timescale=1ns/1ps +incdir+'${ROOT}/rtl/include' ${CM_COMP} -cm_dir \"\${VDB_DIR}\" -cm_hier \"\${HIER_CFG}\" \
-        '${ROOT}/rtl/cache/dcache.v' '${ROOT}/tb/unit/dcache/tb_dcache.v' -top tb_dcache -l compile.log &&
+        '${ROOT}/rtl/cache/sram_sp_wrapper.v' '${ROOT}/rtl/cache/dcache.v' '${ROOT}/tb/unit/dcache/tb_dcache.v' -top tb_dcache -l compile.log &&
     timeout 60s ${EDA} ./simv -no_save ${CM} -cm_dir \"\${VDB_DIR}\" -cm_name dcache_parity -l sim.log && grep -q 'REGRESSION_TEST_SUCCESS dcache' sim.log
 "
 
@@ -406,7 +406,7 @@ run_u ddr4_pic_integration "+tree tb_ddr4_pic_integration.dut" "
 
 run_u ddr_periph_d4_cov "+tree tb_ddr_periph_d4_cov.u_phy\n+tree tb_ddr_periph_d4_cov.u_ddr_ecc\n+tree tb_ddr_periph_d4_cov.u_ddr_noecc\n+tree tb_ddr_periph_d4_cov.u_dma\n+tree tb_ddr_periph_d4_cov.u_mmu_ctx\n+tree tb_ddr_periph_d4_cov.u_timer\n+tree tb_ddr_periph_d4_cov.u_brom\n+tree tb_ddr_periph_d4_cov.u_qcmd\n+tree tb_ddr_periph_d4_cov.u_uart\n+tree tb_ddr_periph_d4_cov.u_dbg" "
     ${EDA} vcs -j1 -full64 -sverilog -timescale=1ns/1ps +incdir+'${ROOT}/rtl/include' +incdir+'${ROOT}/rtl/perips' ${CM_COMP} -cm_dir \"\${VDB_DIR}\" -cm_hier \"\${HIER_CFG}\" \
-        '${ROOT}/rtl/perips/ddr4_phy_behavioral.v' '${ROOT}/rtl/perips/ecc_secded_32.v' '${ROOT}/rtl/perips/axi_ddr4_controller.v' \
+        '${ROOT}/rtl/perips/ddr4_phy_behavioral.v' '${ROOT}/rtl/perips/ecc_secded_32.v' '${ROOT}/rtl/perips/ddr4_backing_mem_behavioral.v' '${ROOT}/rtl/perips/axi_ddr4_controller.v' \
         '${ROOT}/rtl/perips/apb_axi_dma.v' '${ROOT}/rtl/cpu/mmu_asid_allocator.v' '${ROOT}/rtl/cpu/mmu_page_table_allocator.v' \
         '${ROOT}/rtl/cpu/mmu_page_frame_allocator.v' '${ROOT}/rtl/cpu/mmu_context_allocator.v' '${ROOT}/rtl/cpu/mmu_tlb_shootdown_mailbox.v' \
         '${ROOT}/rtl/perips/apb_mmu_context_status.v' '${ROOT}/rtl/perips/apb_timer.v' '${ROOT}/rtl/perips/axi_boot_rom.v' \
@@ -485,7 +485,7 @@ run_u icache_tag "+tree tb_mips_core_icache_tag.u_core" "
 
 run_u icache_unit "+tree tb_icache.dut" "
     ${EDA} vcs -j1 -full64 -sverilog -timescale=1ns/1ps ${CM_COMP} -cm_dir \"\${VDB_DIR}\" -cm_hier \"\${HIER_CFG}\" \
-        '${ROOT}/rtl/cache/icache.v' '${ROOT}/tb/unit/icache/tb_icache.v' -top tb_icache -l compile.log &&
+        '${ROOT}/rtl/cache/sram_sp_wrapper.v' '${ROOT}/rtl/cache/icache.v' '${ROOT}/tb/unit/icache/tb_icache.v' -top tb_icache -l compile.log &&
     timeout 60s ${EDA} ./simv -no_save ${CM} -cm_dir \"\${VDB_DIR}\" -cm_name icache_unit -l sim.log && grep -q 'REGRESSION_TEST_SUCCESS icache' sim.log
 "
 
@@ -516,7 +516,7 @@ run_u l1_nb_sync "+tree tb_l1_cache_nb_sync.dut" "
 
 run_u l2_wt "+tree tb_l2_wt.dut" "
     ${EDA} vcs -j1 -full64 -sverilog -timescale=1ns/1ps +incdir+'${ROOT}/rtl/include' +incdir+'${ROOT}/rtl/cache' ${CM_COMP} -cm_dir \"\${VDB_DIR}\" -cm_hier \"\${HIER_CFG}\" \
-        '${ROOT}/rtl/cache/l2_cache_wt.v' '${ROOT}/tb/unit/l2/tb_l2_wt.v' -top tb_l2_wt -l compile.log &&
+        '${ROOT}/rtl/cache/sram_async_rd_wrapper.v' '${ROOT}/rtl/cache/l2_cache_wt.v' '${ROOT}/tb/unit/l2/tb_l2_wt.v' -top tb_l2_wt -l compile.log &&
     timeout 60s ${EDA} ./simv -no_save ${CM} -cm_dir \"\${VDB_DIR}\" -cm_name l2_wt -l sim.log &&
     grep -q 'WT_TEST_SUCCESS' sim.log
 "
@@ -603,7 +603,7 @@ run_u mips_core_full_features_cov "+tree tb_mips_core_full_features_cov.u_rf\n+t
 run_u mips_core_full_features_lin_cov "+tree tb_wrap_core_lin.u_tb.u_cpu\n+tree tb_wrap_core_lin.u_tb.u_core\n+tree tb_wrap_core_lin.u_tb.u_sub\n+tree tb_wrap_core_lin.u_tb.u_dbg" "
     printf 'module tb_wrap_core_lin;\n  tb_mips_core_full_features_cov u_tb();\nendmodule\n' > wrap.sv &&
     ${EDA} vcs -j1 -full64 -sverilog -timescale=1ns/1ps +incdir+'${ROOT}/rtl/include' +incdir+'${ROOT}/rtl/cpu' +define+SOC_MMU_ENABLE=1 +define+SOC_LINUX_BOOT_ENABLE=1 +define+SOC_HARDWARE_WALKER_ENABLE=1 +define+SOC_HARDWARE_WALKER_AD_ENABLE=1 +define+SOC_CP0_RETIRE_COUNT_ENABLE=1 +define+SOC_FPU_ENABLE=1 +define+SOC_SRS_ENABLE=1 +define+SOC_CPU_NONBLOCKING_ENABLE=1 +define+SOC_ROB_FIFO_ENABLE=1 +define+SOC_PERF_COUNTERS_ENABLE=1 ${CM_COMP} -cm_dir \"\${VDB_DIR}\" -cm_hier \"\${HIER_CFG}\" \
-        '${ROOT}/rtl/include/soc_config.vh' '${ROOT}/rtl/cpu/cpu_scheduler.v' '${ROOT}/rtl/cpu/mips_alu.v' '${ROOT}/rtl/cpu/mips_bpu.v' '${ROOT}/rtl/cpu/mips_control.v' '${ROOT}/rtl/cpu/mips_core.v' '${ROOT}/rtl/cpu/mips_cp0.v' '${ROOT}/rtl/cpu/mips_cpu.v' '${ROOT}/rtl/cpu/mips_ex_mem_reg.v' '${ROOT}/rtl/cpu/mips_ex_stage.v' '${ROOT}/rtl/cpu/mips_fpu.v' '${ROOT}/rtl/cpu/mips_id_ex_reg.v' '${ROOT}/rtl/cpu/mips_id_stage.v' '${ROOT}/rtl/cpu/mips_if_id_reg.v' '${ROOT}/rtl/cpu/mips_if_stage.v' '${ROOT}/rtl/cpu/mips_mdu.v' '${ROOT}/rtl/cpu/mips_mem_stage.v' '${ROOT}/rtl/cpu/mips_mem_wb_reg.v' '${ROOT}/rtl/cpu/mips_micro_tlb.v' '${ROOT}/rtl/cpu/mips_mmu.v' '${ROOT}/rtl/cpu/mips_page_table_tlb_refill.v' '${ROOT}/rtl/cpu/mips_page_table_walker.v' '${ROOT}/rtl/cpu/mips_perf_counters.v' '${ROOT}/rtl/cpu/mips_regfile.v' '${ROOT}/rtl/cpu/mips_rob.v' '${ROOT}/rtl/cpu/mips_rob_fifo.v' '${ROOT}/rtl/cpu/mips_tlb.v' '${ROOT}/rtl/cpu/mips_wb_stage.v' '${ROOT}/rtl/cache/dcache.v' '${ROOT}/rtl/cache/icache.v' '${ROOT}/rtl/cache/l1_cache_nb.v' '${ROOT}/rtl/cache/l1_cache_nb_axi_bridge.v' '${ROOT}/rtl/cache/l1_cache_nb_cpu_axi.v' '${ROOT}/rtl/clock/reset_sync.v' '${ROOT}/rtl/clock/sync_2ff.v' '${ROOT}/rtl/perips/jtag_debug_top.v' '${ROOT}/rtl/soc_debug_subsystem.v' '${ROOT}/rtl/soc_core_subsystem.v' '${ROOT}/tb/unit/cpu_test/tb_mips_core_full_features_cov.sv' wrap.sv -top tb_wrap_core_lin -l compile.log &&
+        '${ROOT}/rtl/include/soc_config.vh' '${ROOT}/rtl/cache/sram_async_rd_wrapper.v' '${ROOT}/rtl/cpu/cpu_scheduler.v' '${ROOT}/rtl/cpu/mips_alu.v' '${ROOT}/rtl/cpu/mips_bpu.v' '${ROOT}/rtl/cpu/mips_control.v' '${ROOT}/rtl/cpu/mips_core.v' '${ROOT}/rtl/cpu/mips_cp0.v' '${ROOT}/rtl/cpu/mips_cpu.v' '${ROOT}/rtl/cpu/mips_ex_mem_reg.v' '${ROOT}/rtl/cpu/mips_ex_stage.v' '${ROOT}/rtl/cpu/mips_fpu.v' '${ROOT}/rtl/cpu/mips_id_ex_reg.v' '${ROOT}/rtl/cpu/mips_id_stage.v' '${ROOT}/rtl/cpu/mips_if_id_reg.v' '${ROOT}/rtl/cpu/mips_if_stage.v' '${ROOT}/rtl/cpu/mips_mdu.v' '${ROOT}/rtl/cpu/mips_mem_stage.v' '${ROOT}/rtl/cpu/mips_mem_wb_reg.v' '${ROOT}/rtl/cpu/mips_micro_tlb.v' '${ROOT}/rtl/cpu/mips_mmu.v' '${ROOT}/rtl/cpu/mips_page_table_tlb_refill.v' '${ROOT}/rtl/cpu/mips_page_table_walker.v' '${ROOT}/rtl/cpu/mips_perf_counters.v' '${ROOT}/rtl/cpu/mips_regfile.v' '${ROOT}/rtl/cpu/mips_rob.v' '${ROOT}/rtl/cpu/mips_rob_fifo.v' '${ROOT}/rtl/cpu/mips_tlb.v' '${ROOT}/rtl/cpu/mips_wb_stage.v' '${ROOT}/rtl/cache/dcache.v' '${ROOT}/rtl/cache/sram_sp_wrapper.v' '${ROOT}/rtl/cache/icache.v' '${ROOT}/rtl/cache/l1_cache_nb.v' '${ROOT}/rtl/cache/l1_cache_nb_axi_bridge.v' '${ROOT}/rtl/cache/l1_cache_nb_cpu_axi.v' '${ROOT}/rtl/clock/reset_sync.v' '${ROOT}/rtl/clock/sync_2ff.v' '${ROOT}/rtl/perips/jtag_debug_top.v' '${ROOT}/rtl/soc_debug_subsystem.v' '${ROOT}/rtl/soc_core_subsystem.v' '${ROOT}/tb/unit/cpu_test/tb_mips_core_full_features_cov.sv' wrap.sv -top tb_wrap_core_lin -l compile.log &&
     timeout 120s ${EDA} ./simv -no_save ${CM} -cm_dir \"\${VDB_DIR}\" -cm_name mips_core_full_features_lin_cov -l sim.log && grep -q 'REGRESSION_TEST_SUCCESS mips_core_full_features_cov' sim.log
 "
 
@@ -1080,7 +1080,7 @@ run_u rob_ptw_c5_cov "+tree tb_rob_ptw_c5_cov.u_rf1\n+tree tb_rob_ptw_c5_cov.u_p
 
 run_u scheduler_timer_ipi "+tree tb_scheduler_timer_ipi.timer\n+tree tb_scheduler_timer_ipi.sched" "
     ${EDA} vcs -j1 -full64 -sverilog -timescale=1ns/1ps ${CM_COMP} -cm_dir \"\${VDB_DIR}\" -cm_hier \"\${HIER_CFG}\" \
-        '${ROOT}/rtl/perips/apb_timer.v' '${ROOT}/rtl/cpu/cpu_scheduler.v' '${ROOT}/tb/unit/cpu_test/tb_scheduler_timer_ipi.sv' -top tb_scheduler_timer_ipi -l compile.log &&
+        '${ROOT}/rtl/perips/apb_timer.v' '${ROOT}/rtl/cache/sram_async_rd_wrapper.v' '${ROOT}/rtl/cpu/cpu_scheduler.v' '${ROOT}/tb/unit/cpu_test/tb_scheduler_timer_ipi.sv' -top tb_scheduler_timer_ipi -l compile.log &&
     timeout 15s ${EDA} ./simv -no_save ${CM} -cm_dir \"\${VDB_DIR}\" -cm_name scheduler_timer_ipi -l sim.log &&
     grep -q 'REGRESSION_TEST_SUCCESS scheduler_timer_ipi' sim.log
 "
@@ -1172,11 +1172,11 @@ run_soc_group "soc_l2_e2e" "+define+SOC_L2_E2E +define+TB_SKIP_JTAG_RESET_STRESS
 
 run_u soc_memory_quad_xip "+tree tb_soc_memory_quad_xip.dut\n-module axi_sram\n-module axi_ddr_model\n-module axi_flash_image_model" "
     ${EDA} vcs -j1 -full64 -sverilog -timescale=1ns/1ps +incdir+'${ROOT}/rtl/include' ${CM_COMP} -cm_dir \"\${VDB_DIR}\" -cm_hier \"\${HIER_CFG}\" \
-        '${ROOT}/rtl/axi/axi_read_timeout_guard.v' '${ROOT}/rtl/perips/ecc_secded_32.v' '${ROOT}/rtl/perips/axi_ddr4_controller.v' \
+        '${ROOT}/rtl/axi/axi_read_timeout_guard.v' '${ROOT}/rtl/perips/ecc_secded_32.v' '${ROOT}/rtl/perips/ddr4_backing_mem_behavioral.v' '${ROOT}/rtl/perips/axi_ddr4_controller.v' \
         '${ROOT}/rtl/perips/axi_ddr_model.v' '${ROOT}/rtl/perips/axi_flash_image_model.v' '${ROOT}/rtl/perips/axi_spi_flash.v' \
         '${ROOT}/rtl/perips/axi_boot_rom.v' '${ROOT}/rtl/perips/qspi_cmd_behavioral.v' '${ROOT}/rtl/perips/qspi_axi_xip.v' \
         '${ROOT}/rtl/perips/qspi_retry_policy.v' '${ROOT}/rtl/perips/qspi_flash_quad_behavioral.v' \
-        '${ROOT}/rtl/cache/l2_cache.v' '${ROOT}/rtl/cache/l2_cache_wt.v' '${ROOT}/rtl/soc_memory_subsystem.v' \
+        '${ROOT}/rtl/cache/l2_cache.v' '${ROOT}/rtl/cache/sram_async_rd_wrapper.v' '${ROOT}/rtl/cache/l2_cache_wt.v' '${ROOT}/rtl/soc_memory_subsystem.v' \
         '${ROOT}/tb/unit/flash/tb_soc_memory_quad_xip.sv' -l compile.log &&
     timeout 60s ${EDA} ./simv -no_save ${CM} -cm_dir \"\${VDB_DIR}\" -cm_name soc_memory_quad_xip -l sim.log && grep -q 'REGRESSION_TEST_SUCCESS soc_memory_quad_xip' sim.log
 "
@@ -1314,7 +1314,7 @@ run_u xbar_d4_cov "+tree tb_xbar_d4_cov.u_xbar0\n+tree tb_xbar_d4_cov.u_xbar1" "
 "
 
 run_u xbar_ddr "+tree tb_xbar_ddr.dut\n+tree tb_xbar_ddr.u_ddr" "
-    ${EDA} vcs -j1 -full64 -sverilog -timescale=1ns/1ps +incdir+'${ROOT}/rtl/include' ${CM_COMP} -cm_dir \"\${VDB_DIR}\" -cm_hier \"\${HIER_CFG}\" '${ROOT}/rtl/axi/axi_crossbar.v' '${ROOT}/tb/unit/fabric/axi_mem_slave.v' '${ROOT}/rtl/perips/ecc_secded_32.v' '${ROOT}/rtl/perips/axi_ddr4_controller.v' '${ROOT}/tb/unit/fabric/tb_xbar_ddr.v' -top tb_xbar_ddr -l compile.log &&
+    ${EDA} vcs -j1 -full64 -sverilog -timescale=1ns/1ps +incdir+'${ROOT}/rtl/include' ${CM_COMP} -cm_dir \"\${VDB_DIR}\" -cm_hier \"\${HIER_CFG}\" '${ROOT}/rtl/axi/axi_crossbar.v' '${ROOT}/tb/unit/fabric/axi_mem_slave.v' '${ROOT}/rtl/perips/ecc_secded_32.v' '${ROOT}/rtl/perips/ddr4_backing_mem_behavioral.v' '${ROOT}/rtl/perips/axi_ddr4_controller.v' '${ROOT}/tb/unit/fabric/tb_xbar_ddr.v' -top tb_xbar_ddr -l compile.log &&
     ${EDA} ./simv -no_save ${CM} -cm_dir \"\${VDB_DIR}\" -cm_name xbar_ddr -l sim.log &&
     grep -q 'REGRESSION_TEST_SUCCESS xbar_ddr' sim.log
 "

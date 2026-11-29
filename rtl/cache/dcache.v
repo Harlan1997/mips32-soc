@@ -231,10 +231,10 @@ module dcache #(
 
     // SRAM arrays (4-way). tag entry = {valid[22], dirty[21], tag[20:0]}
     reg [TAG_BITS+1:0] tag_ram  [0:WAYS-1][0:SETS-1];
-    reg [255:0]        data_ram [0:WAYS-1][0:SETS-1];
     reg                tag_parity_ram [0:WAYS-1][0:SETS-1];
     reg                data_parity_ram [0:WAYS-1][0:SETS-1];
     reg [2:0]          plru_ram [0:SETS-1];   // tree-PLRU: b0=top, b1=left, b2=right
+    wire [255:0]       data_ram_c [0:WAYS-1];
 
 `ifdef DCACHE_ARRAY_TRACE
     // Diagnostic-only array write attribution.  The trace is deliberately
@@ -327,8 +327,8 @@ module dcache #(
                                 (req_buf_addr[31:5] == coh_snoop_addr_norm[31:5]));
 
     // Registered read-out of the indexed set
-    reg [TAG_BITS+1:0] tag_rdata  [0:WAYS-1];
-    reg [255:0]        data_rdata [0:WAYS-1];
+    reg  [TAG_BITS+1:0] tag_rdata  [0:WAYS-1];
+    wire [255:0]        data_rdata [0:WAYS-1];
     reg                tag_parity_rdata [0:WAYS-1];
     reg                data_parity_rdata [0:WAYS-1];
     reg [2:0]          plru_rdata;
@@ -460,8 +460,6 @@ module dcache #(
             for (ri=0; ri<WAYS; ri=ri+1) begin
                 tag_rdata[ri]  <= tag_ram[ri][((state == IDLE) && cache_op_valid) ?
                                                 cache_op_addr[10:5] : lookup_addr[10:5]];
-                data_rdata[ri] <= data_ram[ri][((state == IDLE) && cache_op_valid) ?
-                                                cache_op_addr[10:5] : lookup_addr[10:5]];
                 tag_parity_rdata[ri] <= tag_parity_ram[ri][((state == IDLE) && cache_op_valid) ?
                                                 cache_op_addr[10:5] : lookup_addr[10:5]] ^
                     (sim_parity_target && (sim_parity_inject_way == ri) &&
@@ -570,7 +568,6 @@ module dcache #(
                 plru_ram[si] <= 3'd0;
                 for (sw=0; sw<WAYS; sw=sw+1) begin
                     tag_ram[sw][si] <= {(TAG_BITS+2){1'b0}};
-                    data_ram[sw][si] <= 256'd0;
                     tag_parity_ram[sw][si] <= 1'b0;
                     data_parity_ram[sw][si] <= 1'b0;
                 end
@@ -633,8 +630,8 @@ module dcache #(
                                               maint_addr[31:5],
                                               tag_ram[maint_target_way][lookup_index],
                                               maint_tag_wdata[22:0],
-                                              data_ram[maint_target_way][lookup_index],
-                                              data_ram[maint_target_way][lookup_index]);
+                                              data_ram_c[maint_target_way],
+                                              data_ram_c[maint_target_way]);
 `endif
                             tag_ram[maint_target_way][lookup_index] <= maint_tag_wdata[22:0];
                             tag_parity_ram[maint_target_way][lookup_index] <= ^maint_tag_wdata[22:0];
@@ -649,8 +646,8 @@ module dcache #(
                                               {tag_ram[maint_target_way][lookup_index][TAG_BITS+1],
                                                1'b0,
                                                tag_ram[maint_target_way][lookup_index][TAG_BITS-1:0]},
-                                              data_ram[maint_target_way][lookup_index],
-                                              data_ram[maint_target_way][lookup_index]);
+                                              data_ram_c[maint_target_way],
+                                              data_ram_c[maint_target_way]);
 `endif
                             if (maint_clear_valid)
                                 tag_ram[maint_target_way][lookup_index][TAG_BITS+1] <= 1'b0;
@@ -746,17 +743,13 @@ module dcache #(
                                                       tag_ram[sw][req_buf_addr[10:5]],
                                                       {1'b1, 1'b0,
                                                        coh_store_addr[31:11]},
-                                                      data_ram[sw][req_buf_addr[10:5]],
-                                                      merge_coh_word(data_ram[sw][req_buf_addr[10:5]],
+                                                      data_ram_c[sw],
+                                                      merge_coh_word(data_ram_c[sw],
                                                                      req_buf_wdata, req_buf_be,
                                                                      req_buf_addr[4:2]));
 `endif
-                                    data_ram[sw][req_buf_addr[10:5]] <=
-                                        merge_coh_word(data_ram[sw][req_buf_addr[10:5]],
-                                                       req_buf_wdata, req_buf_be,
-                                                       req_buf_addr[4:2]);
                                     data_parity_ram[sw][req_buf_addr[10:5]] <=
-                                        ^merge_coh_word(data_ram[sw][req_buf_addr[10:5]],
+                                        ^merge_coh_word(data_ram_c[sw],
                                                         req_buf_wdata, req_buf_be,
                                                         req_buf_addr[4:2]);
                                     tag_ram[sw][req_buf_addr[10:5]] <=
@@ -785,10 +778,9 @@ module dcache #(
                                               lookup_addr[31:5],
                                               tag_ram[hit_way][lookup_index],
                                               {1'b1, 1'b1, lookup_tag},
-                                              data_ram[hit_way][lookup_index],
+                                              data_ram_c[hit_way],
                                               new_line);
 `endif
-                            data_ram[hit_way][lookup_index] <= new_line;
                             data_parity_ram[hit_way][lookup_index] <= ^new_line;
                             tag_ram[hit_way][lookup_index]  <= {1'b1, 1'b1, lookup_tag};
                             tag_parity_ram[hit_way][lookup_index] <=
@@ -862,10 +854,9 @@ module dcache #(
                                       lookup_addr[31:5],
                                       tag_ram[victim_way][lookup_index],
                                       {~coh_refill_collision, req_buf_we, lookup_tag},
-                                      data_ram[victim_way][lookup_index],
+                                      data_ram_c[victim_way],
                                       new_line);
 `endif
-                    data_ram[victim_way][lookup_index] <= new_line;
                     data_parity_ram[victim_way][lookup_index] <= ^new_line;
                     // A peer store may have arrived after the refill had
                     // already read the affected word. Do not publish this
@@ -885,8 +876,8 @@ module dcache #(
                                           {victim_tag_entry[TAG_BITS-1:0], lookup_index},
                                           tag_ram[victim_way][lookup_index],
                                           {(TAG_BITS+2){1'b0}},
-                                          data_ram[victim_way][lookup_index],
-                                          data_ram[victim_way][lookup_index]);
+                                          data_ram_c[victim_way],
+                                          data_ram_c[victim_way]);
 `endif
                     if (cache_error_pending)
                         tag_ram[victim_way][lookup_index] <= {(TAG_BITS+2){1'b0}};
@@ -897,6 +888,48 @@ module dcache #(
             endcase
         end
     end
+
+    // 4-way Data SRAM macro wrappers (16,384 bits per way)
+    wire [5:0] dcache_sram_raddr = ((state == IDLE) && cache_op_valid) ?
+                                   cache_op_addr[10:5] : lookup_addr[10:5];
+    wire [5:0] dcache_sram_caddr = (state == UC_WRESP) ?
+                                   req_buf_addr[10:5] : lookup_index;
+    genvar gw;
+    generate
+        for (gw = 0; gw < WAYS; gw = gw + 1) begin : g_data_sram
+            wire way_uc_coh_we = (state == UC_WRESP) && bready && bvalid &&
+                                 (bresp == 2'b00) && ENABLE_COHERENCY &&
+                                 tag_ram[gw][req_buf_addr[10:5]][TAG_BITS+1] &&
+                                 (tag_ram[gw][req_buf_addr[10:5]][TAG_BITS-1:0] ==
+                                  coh_store_addr[31:11]);
+            wire way_hit_store_we = (state == COMPARE) && !dcache_parity_error &&
+                                    cache_hit_for_request && req_buf_we &&
+                                    (hit_way == gw[1:0]);
+            wire way_refill_we = (state == WRITE_MERGE) && (victim_way == gw[1:0]);
+            wire way_we = way_uc_coh_we || way_hit_store_we || way_refill_we;
+            wire [5:0] way_waddr = way_uc_coh_we ? req_buf_addr[10:5] : lookup_index;
+            wire [255:0] way_wdata = way_uc_coh_we ?
+                merge_coh_word(data_ram_c[gw], req_buf_wdata, req_buf_be, req_buf_addr[4:2]) :
+                new_line;
+            sram_sp_wrapper #(
+                .DEPTH      (SETS),
+                .WIDTH      (256),
+                .ADDR_W     (6),
+                .RESET_ZERO (1)
+            ) u_data_ram (
+                .clk     (clk),
+                .rst_n   (rst_n),
+                .re      (sram_read_en),
+                .raddr   (dcache_sram_raddr),
+                .rdata   (data_rdata[gw]),
+                .we      (way_we),
+                .waddr   (way_waddr),
+                .wdata   (way_wdata),
+                .c_raddr (dcache_sram_caddr),
+                .c_rdata (data_ram_c[gw])
+            );
+        end
+    endgenerate
 
 `ifdef FORMAL
     reg f_past_valid = 1'b0;

@@ -120,23 +120,21 @@ module l2_cache_wt #(
     localparam TAG_BITS     = ADDR_WIDTH - INDEX_BITS - OFFSET_BITS;
 
     assign snoop_ack = snoop_valid;
-    // -------- Cache arrays --------
-    reg [TAG_BITS-1:0]   tag_ram   [NUM_SETS-1:0];
+    // -------- Cache arrays (tag_ram and data_ram via SRAM wrappers) --------
     reg                  valid_ram [NUM_SETS-1:0];
-    reg [DATA_WIDTH-1:0] data_ram  [NUM_SETS-1:0][WORDS_PER_LN-1:0];
 
     wire [INDEX_BITS-1:0] snoop_index = snoop_addr[OFFSET_BITS +: INDEX_BITS];
-    wire [TAG_BITS-1:0] snoop_tag = snoop_addr[ADDR_WIDTH-1 : INDEX_BITS+OFFSET_BITS];
-    wire snoop_line_hit = valid_ram[snoop_index] && (tag_ram[snoop_index] == snoop_tag);
+    wire [TAG_BITS-1:0]   snoop_tag   = snoop_addr[ADDR_WIDTH-1 : INDEX_BITS+OFFSET_BITS];
+    wire [TAG_BITS-1:0]   snoop_tag_rdata;
+    wire [TAG_BITS-1:0]   beat_tag_rdata;
+    wire [DATA_WIDTH-1:0] l2_data_rdata;
+    wire snoop_line_hit = valid_ram[snoop_index] && (snoop_tag_rdata == snoop_tag);
     assign snoop_hit = snoop_valid && snoop_line_hit;
 
-    integer i, j;
+    integer i;
     initial begin
         for (i = 0; i < NUM_SETS; i = i + 1) begin
             valid_ram[i] = 1'b0;
-            tag_ram[i]   = {TAG_BITS{1'b0}};
-            for (j = 0; j < WORDS_PER_LN; j = j + 1)
-                data_ram[i][j] = 32'h0;
         end
     end
 
@@ -180,7 +178,7 @@ module l2_cache_wt #(
     wire [INDEX_BITS-1:0] beat_index  = beat_addr[OFFSET_BITS +: INDEX_BITS];
     wire [TAG_BITS-1:0]   beat_tag    = beat_addr[ADDR_WIDTH-1 : INDEX_BITS+OFFSET_BITS];
     wire [WORD_BITS-1:0]  beat_wordoff = beat_addr[OFFSET_BITS-1:2];
-    wire hit = valid_ram[beat_index] && (tag_ram[beat_index] == beat_tag);
+    wire hit = valid_ram[beat_index] && (beat_tag_rdata == beat_tag);
     wire lookup_hit = hit && !(snoop_valid && (beat_index == snoop_index) &&
                                (beat_tag == snoop_tag));
     wire is_last_beat = (beat_cnt == req_len);
@@ -209,7 +207,7 @@ module l2_cache_wt #(
         s_rlast   = 1'b0;
         s_bid     = req_id;
         s_rid     = req_id;
-        s_rdata   = data_ram[beat_index][beat_wordoff];
+        s_rdata   = l2_data_rdata;
         s_rresp   = (state == ST_R_ERR_RESP) ? refill_error : 2'b00;
         s_bresp   = (state == ST_W_RESP) ? write_resp : 2'b00;
 
@@ -406,11 +404,9 @@ module l2_cache_wt #(
                     // slot in the line. On last beat, validate the line and go
                     // serve the upstream read from cache (ST_R_HIT_LOOP).
                     if (m_rvalid) begin
-                        data_ram[line_index][fill_idx] <= m_rdata;
                         if (m_rresp != 2'b00 && refill_error == 2'b00)
                             refill_error <= m_rresp;
                         if (m_rlast || (fill_idx == WORDS_PER_LN-1)) begin
-                            tag_ram[line_index]   <= line_tag;
                             if (refill_error != 2'b00 || m_rresp != 2'b00) begin
                                 // Do not install a poisoned line. Continue
                                 // draining the downstream burst, then return a
@@ -448,17 +444,6 @@ module l2_cache_wt #(
                         w_buf_strb  <= s_wstrb;
                         w_buf_last  <= s_wlast;
                         w_buf_valid <= 1'b1;
-                        // Write-through: update cache if hit at THIS beat's
-                        // address. (beat_cnt starts at 0 for first W.)
-                        if (!req_uncached && valid_ram[beat_index] &&
-                            (tag_ram[beat_index] == beat_tag)) begin
-                            data_ram[beat_index][beat_wordoff] <= {
-                                s_wstrb[3] ? s_wdata[31:24] : data_ram[beat_index][beat_wordoff][31:24],
-                                s_wstrb[2] ? s_wdata[23:16] : data_ram[beat_index][beat_wordoff][23:16],
-                                s_wstrb[1] ? s_wdata[15:8]  : data_ram[beat_index][beat_wordoff][15:8],
-                                s_wstrb[0] ? s_wdata[7:0]   : data_ram[beat_index][beat_wordoff][7:0]
-                            };
-                        end
                         // A full-line L1 writeback or uncached/atomic write
                         // (e.g. SC or kseg1 store) updates downstream memory
                         // directly. Retaining a matching cached L2 line would
@@ -467,7 +452,7 @@ module l2_cache_wt #(
                         // cacheable and uncached) so the next read refills
                         // from the durable downstream store.
                         if (valid_ram[beat_index] &&
-                            (tag_ram[beat_index] == beat_tag))
+                            (beat_tag_rdata == beat_tag))
                             valid_ram[beat_index] <= 1'b0;
                         // Forward AW exactly once per burst. Subsequent beats
                         // stream straight to the W-forward state; a second AW
@@ -516,5 +501,63 @@ module l2_cache_wt #(
             endcase
         end
     end
+
+    // -------- SRAM Macro Wrappers (Tag + Data Arrays) --------
+    wire l2_tag_we = (state == ST_R_MISS_R) && m_rvalid &&
+                     (m_rlast || (fill_idx == WORDS_PER_LN-1));
+
+    sram_async_rd_wrapper #(
+        .DEPTH      (NUM_SETS),
+        .WIDTH      (TAG_BITS),
+        .ADDR_W     (INDEX_BITS),
+        .RESET_ZERO (0),
+        .INIT_ZERO  (1),
+        .BYTE_EN    (0),
+        .STRB_W     (1)
+    ) u_tag_ram (
+        .clk    (clk),
+        .rst_n  (rst_n),
+        .we     (l2_tag_we),
+        .waddr  (line_index),
+        .wdata  (line_tag),
+        .wstrb  (1'b1),
+        .raddr0 (beat_index),
+        .rdata0 (beat_tag_rdata),
+        .raddr1 (snoop_index),
+        .rdata1 (snoop_tag_rdata)
+    );
+
+    wire l2_refill_data_we = (state == ST_R_MISS_R) && m_rvalid;
+    wire l2_wt_data_we     = (state == ST_W_ACCEPT) && s_wvalid && !w_buf_valid &&
+                             !req_uncached && valid_ram[beat_index] &&
+                             (beat_tag_rdata == beat_tag);
+    wire l2_data_we        = l2_refill_data_we || l2_wt_data_we;
+    wire [INDEX_BITS+WORD_BITS-1:0] l2_data_waddr =
+        l2_refill_data_we ? {line_index, fill_idx} : {beat_index, beat_wordoff};
+    wire [DATA_WIDTH-1:0] l2_data_wdata =
+        l2_refill_data_we ? m_rdata : s_wdata;
+    wire [3:0] l2_data_wstrb =
+        l2_refill_data_we ? 4'hF : s_wstrb;
+
+    sram_async_rd_wrapper #(
+        .DEPTH      (NUM_SETS * WORDS_PER_LN),
+        .WIDTH      (DATA_WIDTH),
+        .ADDR_W     (INDEX_BITS + WORD_BITS),
+        .RESET_ZERO (0),
+        .INIT_ZERO  (1),
+        .BYTE_EN    (1),
+        .STRB_W     (4)
+    ) u_data_ram (
+        .clk    (clk),
+        .rst_n  (rst_n),
+        .we     (l2_data_we),
+        .waddr  (l2_data_waddr),
+        .wdata  (l2_data_wdata),
+        .wstrb  (l2_data_wstrb),
+        .raddr0 ({beat_index, beat_wordoff}),
+        .rdata0 (l2_data_rdata),
+        .raddr1 ({(INDEX_BITS+WORD_BITS){1'b0}}),
+        .rdata1 ()
+    );
 
 endmodule

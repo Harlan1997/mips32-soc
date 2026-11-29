@@ -32,8 +32,8 @@ MODULES=(
     "mips_tlb|create_clock clk -period 10|create_reset rst_n -sense low||${ROOT_DIR}/rtl/cpu/mips_tlb.v"
     "mips_cp0|create_clock clk -period 10|create_reset rst_n -sense low||${ROOT_DIR}/rtl/cpu/mips_micro_tlb.v ${ROOT_DIR}/rtl/cpu/mips_tlb.v ${ROOT_DIR}/rtl/cpu/mips_cp0.v"
     "axi_crossbar|create_clock clk -period 10|create_reset rst_n -sense low||${ROOT_DIR}/rtl/axi/axi_crossbar.v"
-    "icache|create_clock clk -period 10|create_reset rst_n -sense low||${ROOT_DIR}/rtl/cache/icache.v"
-    "dcache|create_clock clk -period 10|create_reset rst_n -sense low||${ROOT_DIR}/rtl/cache/dcache.v"
+    "icache|create_clock clk -period 10|create_reset rst_n -sense low||${ROOT_DIR}/rtl/cache/sram_sp_wrapper.v ${ROOT_DIR}/rtl/cache/icache.v"
+    "dcache|create_clock clk -period 10|create_reset rst_n -sense low||${ROOT_DIR}/rtl/cache/sram_sp_wrapper.v ${ROOT_DIR}/rtl/cache/dcache.v"
     "l2_cache_nb|create_clock clk -period 10|create_reset rst_n -sense low|-pvalue+l2_cache_nb.NUM_WAYS=2 -pvalue+l2_cache_nb.NUM_SETS=4|${ROOT_DIR}/rtl/cache/l2_cache_nb.v"
 )
 

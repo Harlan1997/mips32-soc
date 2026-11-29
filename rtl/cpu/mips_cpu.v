@@ -1306,24 +1306,37 @@ module mips_cpu #(
     wire [31:0] fpu_c = fpr[fpu_c_index];
     wire [63:0] fpu_c_double = {fpu_double_high_word(fpu_c_index),
                                 fpr[fpu_c_index]};
-    mips_fpu u_mips_fpu (
-        .op           (fpu_op),
-        .a            (fpr[fpu_a_index]),
-        .b            (fpr[fpu_b_index]),
-        .result       (fpu_result),
-        .compare_true (fpu_compare_true),
-        .compare_condition(fpu_compare_condition),
-        .fmt_double   (fpu_id_double),
-        .rounding_mode(fcsr[1:0]),
-        .flush_subnormals(fcsr[24]),
-        .a_double     (fpu_a_double),
-        .b_double     (fpu_b_double),
-        .c            (fpu_c),
-        .c_double     (fpu_c_double),
-        .result_double(fpu_result_double),
-        .result_word  (fpu_result_word),
-        .exception_flags(fpu_exception_flags)
-    );
+    // Product boundary: mips_fpu is an opt-in simulation-only IEEE-754 model
+    // (uses $shortrealtobits). Exclude it from elaboration when SOC_FPU_ENABLE=0
+    // so the default product configuration is 100% synthesizable.
+    generate
+        if (`SOC_FPU_ENABLE != 0) begin : g_fpu
+            mips_fpu u_mips_fpu (
+                .op               (fpu_op),
+                .a                (fpr[fpu_a_index]),
+                .b                (fpr[fpu_b_index]),
+                .result           (fpu_result),
+                .compare_true     (fpu_compare_true),
+                .compare_condition(fpu_compare_condition),
+                .fmt_double       (fpu_id_double),
+                .rounding_mode    (fcsr[1:0]),
+                .flush_subnormals (fcsr[24]),
+                .a_double         (fpu_a_double),
+                .b_double         (fpu_b_double),
+                .c                (fpu_c),
+                .c_double         (fpu_c_double),
+                .result_double    (fpu_result_double),
+                .result_word      (fpu_result_word),
+                .exception_flags  (fpu_exception_flags)
+            );
+        end else begin : g_no_fpu
+            assign fpu_result          = 32'd0;
+            assign fpu_compare_true    = 1'b0;
+            assign fpu_result_double   = 64'd0;
+            assign fpu_result_word     = 32'd0;
+            assign fpu_exception_flags = 5'd0;
+        end
+    endgenerate
     wire older_except_pending = ex_except_req_out || mem_except_req_out ||
                                 exception_flush || ctx_restore_req;
     wire fpu_id_commit = fpu_id_valid && !global_stall && !stall_req_id &&

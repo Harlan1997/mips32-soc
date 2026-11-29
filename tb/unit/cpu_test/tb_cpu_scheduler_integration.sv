@@ -122,8 +122,8 @@ module tb_cpu_scheduler_integration;
     u_sched.gpr_bank[1] = 1024'd0;
     u_sched.gpr_bank[1][32 +: 32] = 32'h2222_0002;
 `ifdef SRS_CONTEXT_TEST
-    u_sched.srs_gpr_bank[1][33*32 +: 32] = 32'h2222_0002;
-    u_sched.srs_gpr_bank[1][65*32 +: 32] = 32'h2222_5002;
+    u_sched.u_srs_gpr_bank.mem[1][33*32 +: 32] = 32'h2222_0002;
+    u_sched.u_srs_gpr_bank.mem[1][65*32 +: 32] = 32'h2222_5002;
     u_sched.srsctl_bank[1] = 32'h0000_1041;
 `endif
     u_sched.fpr_bank[1][32 +: 32] = 32'h2222_f002;
@@ -162,7 +162,7 @@ module tb_cpu_scheduler_integration;
 `endif
     if (u_sched.gpr_bank[0][32 +: 32] !== 32'h1111_0001) errors = errors + 1;
 `ifdef SRS_CONTEXT_TEST
-    if (u_sched.srs_gpr_bank[0][33*32 +: 32] !== 32'h1111_5001) errors = errors + 1;
+    if (u_sched.u_srs_gpr_bank.mem[0][33*32 +: 32] !== 32'h1111_5001) errors = errors + 1;
 `endif
     if (u_sched.fpr_bank[0][32 +: 32] !== 32'h1111_f001) errors = errors + 1;
     if (u_sched.fpr_bank[0][64 +: 32] !== 32'h1111_f002) errors = errors + 1;
