@@ -1353,6 +1353,11 @@ jtag-cdc-sweep-gate:
 	RUN_ROOT=$(BUILD_DIR)/unit_tb/jtag_cdc_sweep tb/unit/jtag/run_cdc_sweep_gate.sh
 .PHONY: jtag-cdc-sweep-gate
 
+ddr-dfi-protocol-gate:
+	chmod +x tb/unit/ddr/run_dfi_gate.sh
+	RUN_ROOT=$(BUILD_DIR)/unit_tb/ddr_dfi_protocol tb/unit/ddr/run_dfi_gate.sh
+.PHONY: ddr-dfi-protocol-gate
+
 vc-formal-gate:
 	chmod +x scripts/run_vc_formal_gate.sh
 	RUN_ROOT=$(BUILD_DIR)/vc_formal scripts/run_vc_formal_gate.sh

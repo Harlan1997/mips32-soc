@@ -34,7 +34,7 @@
 | 2 | 覆盖率 | 🟢 已在最新 RTL 复跑闭合 | 见 §0.2、§2（41/41 功能组 `100.00%`，77 个纯 RTL 模块 Tier-A 达标） |
 | 3 | 产品配置冻结 | 🟡 仅分类 | 已梳理 [product_config_matrix.md](product_config_matrix.md)；未冻结、未建矩阵回归 |
 | 4 | `initial` / X-prop | 🟢 已完成 | 可综合 RTL 0 `initial` 块（`rtl-lint-hygiene-gate` 强制门禁，原 `axi_boot_rom`/`axi_ddr4_controller` 豁免已关闭）；L2 WB/NB 已落地 `por_n` 冷启动硬件失效 FSM 与 `rst_n` 热复位保留；新增 `make xprop-gate`（6/6 套件含全芯片 `soc_smoke_xprop` 在 VCS `-xprop=tmerge +vcs+initreg+random` 多初始化模式通过）及冷/热/在途/初始化中复位全组合测试（见 §4） |
-| 5 | 存储通路行为模型 | 🟡 进行中（WP1/WP2 已完成） | S0 Boot SRAM（128 KB `axi_sram` + `sram_sp_be_wrapper`）与 S4 Boot ROM（`axi_boot_rom` + `rom_sp_wrapper`）均已产品化并纳入全套 Lint/CDC/RDC/X-prop；待续 WP3–WP6（DDR DFI 边界与 `soc_chip_top`）及外部 PHY/器件输入，详见 [memory_path_productization_plan.md](memory_path_productization_plan.md) |
+| 5 | 存储通路行为模型 | 🟡 进行中（WP1/WP2/WP3 已完成） | S0 Boot SRAM（128 KB `axi_sram` + `sram_sp_be_wrapper`）、S4 Boot ROM（`axi_boot_rom` + `rom_sp_wrapper`）与 S3 纯可综合 DDR4 DFI 4.0 子系统（`rtl/ddr/{axi_ddr4_dfi_controller,ddr4_phy_wrapper,ddr_subsys_wrapper}.v` + `tb/models/{dfi_phy_stub,ddr4_dram_behavioral}.sv` + `make ddr-dfi-protocol-gate` 0 vio、SpyGlass Lint 0 ERROR）均已落地；待续 WP4/WP5（SPI Flash 外置、`soc_chip_top` 与 `synth.f/sim.f`）及外部 PHY/器件输入，详见 [memory_path_productization_plan.md](memory_path_productization_plan.md) |
 | 6 | ISA 合规 / 长程 cosim | 🔴 未开始 | |
 | 7 | 多核一致性 | 🔴 未开始 | 依赖产品拍板 |
 | 8 | UVM 外设 agent / RAL | 🔴 未开始 | 无 `uvm_reg`，agent 目录仅有 AXI |

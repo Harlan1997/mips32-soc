@@ -26,13 +26,14 @@ set_option y [list \
     "${root_dir}/rtl/cpu" \
     "${root_dir}/rtl/axi" \
     "${root_dir}/rtl/cache" \
+    "${root_dir}/rtl/ddr" \
     "${root_dir}/rtl/perips" \
 ]
 set_option libext [list .v .sv]
 set_option mthresh 16384
 set_option sgsyn_loop_limit 4096
 set_parameter handle_large_bus yes
-set_option stop {axi_ddr_model axi_ddr_behavioral axi_flash_image_model rom_sp_wrapper ddr4_backing_mem_behavioral sram_sp_wrapper sram_sp_be_wrapper sram_async_rd_wrapper}
+set_option stop {axi_ddr_model axi_ddr_behavioral axi_flash_image_model rom_sp_wrapper ddr4_backing_mem_behavioral ddr4_phy_wrapper sram_sp_wrapper sram_sp_be_wrapper sram_async_rd_wrapper}
 
 read_file -type verilog "${root_dir}/rtl/soc_top.v"
 

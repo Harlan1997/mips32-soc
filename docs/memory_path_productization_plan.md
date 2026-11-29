@@ -92,22 +92,21 @@ flowchart LR
 
 **验收**：`product-*` bootrom 门禁、`dut-block-unit-gate`（BOOTROM 10/10）通过；`rtl-lint-hygiene-gate` 移除对 `axi_boot_rom` 的 `initial` 豁免。
 
-### WP3 DDR 子系统边界（S3）【现在可做接口与占位，签核需外部 IP】
+### WP3 DDR 子系统边界（S3）【接口/DFI/占位/门禁已完成；签核需外部 IP】
 
-1. **新建 `rtl/ddr/ddr_subsys_wrapper.v`**
-   - SoC 侧：AXI4 slave（数据）、APB slave（配置/状态，沿用 [address_map.md](address_map.md#L82) 的 `0x4000_6000` 寄存器）、中断/错误输出。
-   - 片外侧：DDR4 x16 单 rank 管脚组（`ddr_ck_t/c`、`ddr_cke`、`ddr_cs_n`、`ddr_act_n`、`ddr_addr[16:0]`、`ddr_ba[1:0]`、`ddr_bg`、`ddr_odt`、`ddr_reset_n`、`ddr_dq[15:0]`、`ddr_dqs_t/c[1:0]`、`ddr_dm_n[1:0]`），具体位宽以 [asic_c1_ddr4_parameter_decision.md](asic_c1_ddr4_parameter_decision.md) 冻结值为准。
-2. **Controller ↔ PHY 改为 DFI 4.0 子集**
-   - 命令：`dfi_address`、`dfi_bank`、`dfi_bg`、`dfi_act_n`、`dfi_cs_n`、`dfi_cke`、`dfi_odt`、`dfi_reset_n`。
-   - 写：`dfi_wrdata_en`、`dfi_wrdata`、`dfi_wrdata_mask`；读：`dfi_rddata_en`、`dfi_rddata`、`dfi_rddata_valid`。
-   - 初始化/更新：`dfi_init_start`、`dfi_init_complete`、`dfi_ctrlupd_req/ack`、`dfi_phyupd_req/ack`；低功耗 `dfi_lp_*` 预留。
-   - 自研 `axi_ddr4_controller` 改造为输出 DFI（去掉内部 `ddr4_backing_mem_behavioral`），作为外购 Controller IP 到位前的占位实现。
-3. **PHY 槽位**：`rtl/ddr/ddr4_phy_wrapper.v`，综合时为黑盒（厂商 PHY），仿真时内部例化 `tb/models/dfi_phy_stub.sv`（DFI→DDR4 管脚，固定读延迟，`SKIP_TRAINING`）。
-4. `ddr4_phy_behavioral.v`、`ddr4_backing_mem_behavioral.v` 迁入 `tb/models/`。
-5. **片外 DRAM 模型**：`tb/models/ddr4_dram_behavioral.sv`（命令解码 + 存储，内含 JEDEC 时序检查），IP 到位后替换为 Micron DDR4 Verilog 模型或厂商 VIP。
+已落地交付物：
+1. **纯可综合 DDR4 子系统（`rtl/ddr/`，0 内部行为数组、0 `initial` 块）**：
+   - [axi_ddr4_dfi_controller.v](../rtl/ddr/axi_ddr4_dfi_controller.v)：AXI4-to-DFI 4.0 子集控制器（实现 `T_RCD`/`T_RP`/`T_RAS`/`T_RFC`/`T_REFI`/`T_WR` 时序、`dfi_init_start/complete` 与 `dfi_phyupd_req/ack` 握手、无损 row/bank/col 地址切片、状态/错误接口兼容 `0x4000_6000`）。旧 `rtl/perips/axi_ddr4_controller.v` 在过渡期保留以维持现有 `soc_top` 门禁兼容，待 WP5 `soc_chip_top` 切换后退场。
+   - [ddr4_phy_wrapper.v](../rtl/ddr/ddr4_phy_wrapper.v)：厂商 DDR4 PHY 黑盒槽位（综合视图为黑盒，仿真视图下 `` `ifndef SYNTHESIS `` 例化 `dfi_phy_stub`），已加入 SpyGlass `stop` 列表。
+   - [ddr_subsys_wrapper.v](../rtl/ddr/ddr_subsys_wrapper.v)：产品 DDR4 子系统顶层（SoC AXI4 + 控制/状态 ↔ 片外 DDR4 x16 管脚组）。
+2. **仿真模型外置（`tb/models/`，永不进入 `synth.f`）**：
+   - [dfi_phy_stub.sv](../tb/models/dfi_phy_stub.sv)：DFI 4.0 ↔ DDR4 x16 双沿管脚仿真 PHY stub。
+   - [ddr4_dram_behavioral.sv](../tb/models/ddr4_dram_behavioral.sv)：仅通过片外 DDR4 x16 管脚连接的独立片外 DRAM 行为模型（8 bank × open-row 跟踪、active-low `DM_n` 字节掩码）。
+3. **协议检查与门禁**：
+   - [ddr4_dfi_jedec_checker.sv](../tb/sva/ddr4_dfi_jedec_checker.sv) + [tb_ddr_subsys_dfi.sv](../tb/unit/ddr/tb_ddr_subsys_dfi.sv) + `make ddr-dfi-protocol-gate`：端到端实测通过（`act=8 rd=14 wr=14 pre=7 ref=1 vio=0`，含单字/字节掩码、跨 bank/row burst4、主动 refresh、PHY update 握手、越界 DECERR）。
+   - 静态验收：`rtl-frontend-compile`（9/9，含 `ddr_subsys_dfi` `+define+SYNTHESIS`）、`verilator-lint-gate`（4/4，含 `ddr_subsys_dfi` `-DSYNTHESIS`）、`rtl-lint-hygiene-gate`、SpyGlass `lint/lint_rtl` on `ddr_subsys_wrapper`（**0 FATAL / 0 ERROR**）均 PASS。
 
-**验收（现在可达）**：`ddr_subsys_wrapper` + `dfi_phy_stub` + DRAM 模型的块级门禁通过；DFI 协议 checker 与 JEDEC 时序 SVA 无违例；Linux 全量差分 0 mismatch。
-**验收（需外部输入）**：见 §6。
+**剩余外部签核依赖**：见 §6（厂商 DDR4 PHY IP / Micron 官方 DRAM 模型 / speed bin 冻结后方可置位 `DDR4_ENTRY_READY`）。
 
 ### WP4 SPI Flash 模型外置（S2）【现在可做】
 

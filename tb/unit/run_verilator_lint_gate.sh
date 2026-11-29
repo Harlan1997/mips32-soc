@@ -55,6 +55,33 @@ run_verilator_cfg() {
     echo "${name}: PASS (0 errors, 0 LATCH/MULTIDRIVEN/CASEINCOMPLETE/PINMISSING)"
 }
 
+run_verilator_ddr_dfi() {
+    local name="ddr_subsys_dfi"
+    local log="${RUN_ROOT}/${name}.log"
+    echo "--- Verilator lint: ${name} (pure-synth -DSYNTHESIS) ---"
+    verilator --lint-only -Wall --no-std \
+        -Wno-DECLFILENAME -Wno-BLKLOOPINIT -Wno-fatal \
+        -DSYNTHESIS \
+        --top-module ddr_subsys_wrapper \
+        -I"${ROOT_DIR}/rtl/include" \
+        -y "${ROOT_DIR}/rtl/ddr" \
+        "${ROOT_DIR}/rtl/ddr/ddr_subsys_wrapper.v" >"${log}" 2>&1 || true
+
+    local errs high_sev
+    errs=$(grep -c '^%Error' "${log}" || true)
+    high_sev=$(grep -cE '^%Warning-(LATCH|MULTIDRIVEN|CASEINCOMPLETE|PINMISSING):' "${log}" || true)
+
+    echo "Summary (${name}):"
+    grep -oE '^%(Error|Warning-[A-Z0-9_]+)' "${log}" | sort | uniq -c | sort -rn || true
+
+    if [ "${errs}" -ne 0 ] || [ "${high_sev}" -ne 0 ]; then
+        echo "FAIL (${name}): errors=${errs}, high_severity=${high_sev}" >&2
+        grep -E '^%Error|^%Warning-(LATCH|MULTIDRIVEN|CASEINCOMPLETE|PINMISSING):' "${log}" | head -30 >&2
+        exit 1
+    fi
+    echo "${name}: PASS (0 errors, 0 LATCH/MULTIDRIVEN/CASEINCOMPLETE/PINMISSING)"
+}
+
 run_verilator_cfg default
 run_verilator_cfg product_mmu -DSOC_PRODUCT_BOOT_ENABLE=1 -DSOC_MMU_ENABLE=1 -DSOC_MICRO_TLB_ENABLE=1
 run_verilator_cfg nb_fpu_mmu \
@@ -64,5 +91,6 @@ run_verilator_cfg nb_fpu_mmu \
     -DSOC_L2_NONBLOCKING=1 \
     -DSOC_FPU_ENABLE=1 \
     -DSOC_MMU_ENABLE=1
+run_verilator_ddr_dfi
 
-echo "Verilator RTL lint gate: PASS (3/3 configs)"
+echo "Verilator RTL lint gate: PASS (4/4 configs)"
