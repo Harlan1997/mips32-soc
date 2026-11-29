@@ -17,8 +17,13 @@
     {"vplan_id": "1.4-EJTAG",    "feature": "MIPS32 EJTAG 4.10 Debug Unit (SDBBP/DERET/IBP/DBP)", "gates": ["ejtag-debug-gate"], "fw_tests": ["ejtag_debug_e2e"]},
     {"vplan_id": "1.4-DDR4-DFI", "feature": "DDR4 DFI 4.0, JEDEC Timing, ECC & Memtest", "gates": ["ddr-dfi-protocol-gate", "ddr4-jedec-timing-gate", "ddr4-ecc-inject-gate", "ddr4-memtest-gate"], "fw_tests": []},
     {"vplan_id": "1.5-LINT-HYG", "feature": "Static Lint & Zero-initial Hygiene","gates": ["rtl-lint-hygiene-gate", "verilator-lint-gate", "spyglass-lint-gate"], "fw_tests": []},
-    {"vplan_id": "1.5-CFG-MAT",  "feature": "Frozen Product Config Matrix (P0/P1/P2)", "gates": ["product-config-matrix-gate"], "fw_tests": ["soc_smoke"]},
+    {"vplan_id": "1.5-CFG-MAT",  "feature": "Frozen Product Config Matrix (P0/P1/P2/P3)", "gates": ["product-config-matrix-gate"], "fw_tests": ["soc_smoke"]},
     {"vplan_id": "1.5-RAS-FLT",  "feature": "SoC-Wide RAS & Fault Injection Matrix",   "gates": ["ras-fault-injection-gate"], "fw_tests": []},
-    {"vplan_id": "1.5-PERF",     "feature": "Dhrystone / CoreMark / STREAM / memcpy", "gates": ["perf-benchmark-baseline-gate", "perf-stream-memcpy-gate"], "fw_tests": ["stream_memcpy", "perf_workloads"]}
+    {"vplan_id": "1.5-PERF",     "feature": "Dhrystone / CoreMark / STREAM / memcpy", "gates": ["perf-benchmark-baseline-gate", "perf-stream-memcpy-gate"], "fw_tests": ["stream_memcpy", "perf_workloads"]},
+    {"vplan_id": "2.1-SCU-MESI", "feature": "Dual-Core SCU MESI Coherency & Global LL/SC", "gates": ["coherency-litmus-gate", "scu-mesi-formal-gate", "dual-core-soc-gate"], "fw_tests": ["dual_core_ipi"]},
+    {"vplan_id": "2.2-SMP-SYS",  "feature": "SMP Spin-Table Boot, 8-ch IPI Mailbox & IRQ Affinity", "gates": ["smp-boot-gate"], "fw_tests": []},
+    {"vplan_id": "2.3-BUS-CDC",  "feature": "AXI R/W Timeout Guard, Async CDC Bridges & Q-Channel", "gates": ["axi-timeout-gate", "async-bridge-gate"], "fw_tests": []},
+    {"vplan_id": "2.4-DDR4-CSR", "feature": "DDR4 Programmable CSR Timing, FR-FCFS & Self-Refresh", "gates": ["ddr4-selfrefresh-gate"], "fw_tests": []},
+    {"vplan_id": "2.5-GW-PERIP", "feature": "Gateway Peripherals (I2C ocores + ETH MAC ethoc RMII SG-DMA)", "gates": ["i2c-unit-gate", "eth-loopback-gate", "gateway-smp-e2e-gate"], "fw_tests": []}
   ]
 }

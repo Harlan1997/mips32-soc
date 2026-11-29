@@ -1676,6 +1676,9 @@ i2c-unit-gate:
 eth-loopback-gate:
 	RUN_DIR=$(BUILD_DIR)/unit_tb/eth_mac tb/unit/eth/run_eth_gate.sh
 
+gateway-smp-e2e-gate:
+	scripts/run_gateway_smp_e2e_gate.sh
+
 cache-concurrency-gate:
 	RUN_DIR=$(BUILD_DIR)/unit_tb/cache_concurrency tb/unit/cache/run_concurrency_gate.sh
 
