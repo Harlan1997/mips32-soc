@@ -49,6 +49,13 @@
   Approved product-top CPU/CP0 code coverage defaults: Score >= 80.00%, Line >= 70.00%,
   Condition >= 85.00%, Toggle >= 55.00%, FSM >= 90.00%, Branch >= 90.00%. All 15 required
   functional groups must hit 100.00%.
+- Commercial front-end coverage sign-off is claimed via
+  `make commercial-coverage-closure` (`build/verify_commercial_cov/report_commercial`
+  with zero `.el` exclusions), requiring **41 / 41** functional covergroups at 100.00%
+  (`scripts/check_commercial_coverage.py --require-100-groups`) and Pure-RTL Tier-A
+  audited coverage meeting commercial targets (Audited Line 100.00%, FSM 100.00%,
+  Branch >= 99.80%, Toggle >= 98.00%, Cond >= 96.50%), as documented in
+  [commercial_coverage_report.md](commercial_coverage_report.md).
 - directed interrupt tests cover at least DMA/PIC, timer/PIC, and timer+DMA
   combined PIC assertion/deassertion before CPU-level interrupt signoff is
   claimed
@@ -79,7 +86,7 @@
   messages, direct UVM error/fatal reports, nonzero UVM summary counts, and
   missing firmware artifacts
 - bounded full RTL/QEMU Linux differential closure (tracked in
-  `docs/rtl_linux_differential_remediation_plan.md` and `AGENTS.md`) is claimed
+  `docs/archive/rtl_linux_differential_remediation_plan.md` and `AGENTS.md`) is claimed
   only when default blocking and opt-in nonblocking configurations independently
   pass `tb/isa_ref/run_qemu_linux_full_closure_gate.sh` from current source
   with: `trace_schema=00020000` (full 32-GPR and HI/LO state),

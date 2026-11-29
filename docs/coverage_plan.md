@@ -307,6 +307,24 @@ all compatible UVM VDBs into `build/signoff/current_contract/coverage/merged.vdb
 verifies all 15 required functional coverage groups at 100.00%, checks code coverage
 thresholds (merged UVM: Score 75.00%, Line 70.00%, Condition 80.00%, Toggle 60.00%, FSM 85.00%, Branch 70.00%; product-top CPU/CP0: Score 80.00%, Line 70.00%, Condition 85.00%, Toggle 55.00%, FSM 90.00%, Branch 90.00%), scans logs, and generates `current_contract_signoff_report.md`.
 
+## Commercial Front-End Coverage Closure (`make commercial-coverage-closure`)
+
+Beyond the historical UVM current-contract baseline above, unified commercial front-end
+coverage closure is executed via `make commercial-coverage-closure`
+(`scripts/run_commercial_coverage_closure.sh`), which merges all compatible VDBs across
+Stage A/B UVM (`uvm_blk_commercial`, `uvm_nb_commercial`), Stage C curated unit/config
+matrices, and Stage D Wave E benches into `build/verify_commercial_cov/report_commercial`
+with zero `.el` exclusions and verifies:
+
+- **41 / 41 required functional covergroups at 100.00%** (15 legacy UVM contract + 26
+  `soc_func_cov_pkg` subsystem covergroups) checked by
+  `scripts/check_commercial_coverage.py --require-100-groups`.
+- **77 Pure RTL modules audited against Tier-A mathematical unreachability**:
+  Audited Line `100.00%`, FSM `100.00%`, Branch `99.97% >= 99.80%`,
+  Toggle `98.04% >= 98.00%`, Cond `97.25% >= 96.50%`.
+- Full methodology, exact raw/audited numbers, and exposed RTL observations are
+  recorded in [commercial_coverage_report.md](commercial_coverage_report.md).
+
 ## Deferred Beyond Phase 2
 
 - AXI ID coverage is started with directed traffic and an overlap-generation

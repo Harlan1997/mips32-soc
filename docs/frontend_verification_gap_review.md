@@ -1,77 +1,132 @@
 # mips32-soc 前端 RTL 验证缺口评审（商用 SoC 视角）
 
-> 评审对象：`master` @ `6013a54`（2026-11-27），工作区干净。最近一次 RTL 改动是 `cedd1fa`（cache/CPU/FPU hazard 加固）。本文是整体缺口分析，不是逐行 diff 评审。
-> 本次没有跑任何仿真，下文结论全部来自静态检查仓库内容。
+> 评审对象：`master` @ `b55a5f0`（RTL 基线） / `84c2525`（验证门禁） / `frontend-baseline-20261129`（2026-11-29 全量复跑并提交冻结基线）。
+> 复核方法：静态检查仓库内容 + 本轮会话中实际跑过的门禁结果。**不是逐行 diff 评审。**
+> 边界：下文凡标注"已通过"的门禁，均指本轮在最新 RTL 上实测通过的结果；其余长期项见 §0.3 与 §1–§5。
 
 ## 0. 现状评价
 
-做得好的部分值得先肯定：
+### 0.1 做得好的部分
 
-- **QEMU 差分体系完整**：有 retire trace、IRQ/Count/Random/Cycle/UART 回放、严格 manifest。blocking 和 nonblocking 两种配置都在 `39e60a8` 上完成了 Linux 终端负载闭环，各约 6.6e7 条指令、0 mismatch（见 [functional_evidence_registry.md](functional_evidence_registry.md#L2-L3)）。
-- 有随机 ISG（[gen_random_mips_isa_test.py](../scripts/gen_random_mips_isa_test.py)），覆盖异常和 FPU。块级 unit tb、产品固件 gate 都比较齐全（`tb/unit`、`tb/soc_test/fw/tests` 下有 90 多个用例）。
-- 证据纪律好：每项结论都绑定 commit、命令和产物，并明确写出 non-claim。
+- **QEMU 差分体系完整**：有 retire trace、IRQ/Count/Random/Cycle/UART 回放、严格 manifest。blocking 与 nonblocking 两种配置均已在最新 RTL 上完成 Linux 终端负载全量差分闭环（`65,203,337` / `66,781,996` 条指令、`0` mismatch，见 [functional_evidence_registry.md](functional_evidence_registry.md#L2-L5)）。
+- 随机 ISG（[gen_random_mips_isa_test.py](../scripts/gen_random_mips_isa_test.py)）覆盖异常与 FPU；`tb/soc_test/fw/tests` 下 85 个固件用例、`tb/unit` 下 24 个目录；Makefile 中 `*-gate` 目标共 297 个。
+- 证据纪律好：每项结论绑定 commit、命令、产物，并写明 non-claim。
+- **本轮新增并已跑通的静态/形式化/覆盖率手段**：Verilator Lint（3/3）、SpyGlass `lint/lint_rtl`、RTL 卫生门禁、VC Formal（12/12 模块、`proven=133`、`covered=42`、`falsified=0`）、商用覆盖率从头全量闭合（`REUSE_EXISTING=0 make commercial-coverage-closure`，41/41 功能组 `100.00%`；77 个纯 RTL 模块 Raw `94.15%`、Tier-A 审计达标，见 [commercial_coverage_report.md](commercial_coverage_report.md)）。
 
-不过，按商用前端签核（Gate A–F）的标准看，**动态仿真的"深度"做得不错，"广度"和"正交手段"缺得很多**。[frontend_signoff_checklist.md](frontend_signoff_checklist.md) 中 Gate A/C/D/E/F 都还是 ⬜ pending。
+### 0.2 验证新鲜度：最新 RTL 复跑收口情况
+
+本轮先后做了 Lint 修复、JTAG CDC 重写、`reset_sync` 插入及 `axi_crossbar` `!rst_n` 门控修复。所有高优先复跑项均已在最新 RTL 上完成实测验证：
+
+| 结果 | 最新状态 | 说明 |
+|---|---|---|
+| 商用覆盖率（Raw/Tier-A、41/41） | **已复跑通过**（最新 RTL） | `REUSE_EXISTING=0 make commercial-coverage-closure` 从头全量重跑通过（含 `reset_sync`/`sync_2ff` 与 `axi_crossbar` `!rst_n` 门控修复），77 个纯 RTL 模块、41/41 功能组 `100.00%` |
+| VC Formal（FPV） | **已复跑通过**（最新 RTL） | `make vc-formal-gate` 已在最新 RTL 上复跑通过（12/12 模块、`proven=133`、`covered=42`、`falsified=0`） |
+| Linux blocking/nonblocking 全量差分 | **已复跑通过**（最新 RTL） | 已在最新 RTL 上重跑 `qemu-system-linux-full-differential-gate`（Blocking `65,203,337` 条记录）与 `qemu-system-linux-full-differential-nonblocking-gate`（Nonblocking `66,781,996` 条记录），均 `0` mismatch、`LINUX_DIFFERENTIAL_MANIFEST_PASS`；独立多随机种子 FPU/ISG 差分可作为后续抽检 |
+| `make frontend-baseline-gate` | **已整链跑通**（`PASS`） | 已在最新 RTL 上端到端单命令跑通全部 10 项基线门禁及 `check_commercial_coverage.py --require-100-groups` |
+
+---
+
+## 0.3 17 项缺口状态总表
+
+| # | 项 | 状态 | 说明 |
+|---|---|---|---|
+| 1 | 静态验证（Lint/CDC/RDC/Formal） | 🟡 部分 | Lint 与 Formal 已落地；CDC/RDC 工具扫描受 License 阻塞；Lint 有盲区（见 §1） |
+| 2 | 覆盖率 | 🟢 已在最新 RTL 复跑闭合 | 见 §0.2、§2（41/41 功能组 `100.00%`，77 个纯 RTL 模块 Tier-A 达标） |
+| 3 | 产品配置冻结 | 🟡 仅分类 | 已梳理 [product_config_matrix.md](product_config_matrix.md)；未冻结、未建矩阵回归 |
+| 4 | `initial` / X-prop | 🔴 未开始 | 见 §4 |
+| 5 | 存储通路行为模型 | 🔴 未开始 | 外部输入阻塞 |
+| 6 | ISA 合规 / 长程 cosim | 🔴 未开始 | |
+| 7 | 多核一致性 | 🔴 未开始 | 依赖产品拍板 |
+| 8 | UVM 外设 agent / RAL | 🔴 未开始 | 无 `uvm_reg`，agent 目录仅有 AXI |
+| 9 | EJTAG / 调试架构 | 🔴 未开始 | `mips_cp0.v:351` 中 `EP=0` |
+| 10 | RAS / 故障注入 | 🔴 未开始 | |
+| 11 | 多时钟/低功耗 | 🔴 未开始 | 见 §1 时钟库使用情况 |
+| 12 | AXI 合规 | 🟡 部分 | 自研 checker 已扩展；无商用 VIP |
+| 13 | 性能 | 🟡 部分 | Dhrystone/CoreMark 已建档；STREAM/memcpy/命中率未做 |
+| 14 | 外设范围 | 🔴 待产品拍板 | |
+| 15 | 回归基础设施 | 🟡 部分 | 有统一入口；无 CI、无多种子管理 |
+| 16 | 文档口径 | 🟢 基本完成 | 临时/过程文档已归档；仍缺 SHA 冻结的 release 包 |
+| 17 | 产品 RTL 卫生 | 🟡 部分 | 调试/注错宏已受门禁；仍有遗留项（见 §1.4、§4） |
 
 ---
 
 ## P0 — 不补就不能宣称商用前端签核
 
-### 1. 静态验证基本空白：Lint / CDC / RDC / Formal
+### 1. 静态验证
 
 | 项 | 现状 | 证据 |
 |---|---|---|
-| Lint | 只有自研的 `rtl-lint-hygiene-gate`（脚本审计），尚未接入 SpyGlass/Ascent/Verilator lint 门禁 | [Makefile](../Makefile#L1328-L1329) |
-| CDC/RDC | 没有工具，waiver 清单为空 | [cdc_waivers.md](cdc_waivers.md) |
-| Formal | 只有 property 脚手架和"能编译"的 gate，没有引擎，也就没有任何 proven/bounded 结果 | [tb/formal/README.md](../tb/formal/README.md) |
+| Lint | `rtl-lint-hygiene-gate`、`verilator-lint-gate`（3/3，0 error/latch/multidrive）、`spyglass-lint-gate` 已落地 | [Makefile](../Makefile) |
+| CDC/RDC | `spyglass-cdc-gate` 已接入，但本地 License 缺少 `cdc_adv_checker` feature，CDC 规则未实际运行；waiver 清单为空 | [cdc_waivers.md](cdc_waivers.md) |
+| Formal | `make vc-formal-gate`（VC Formal FPV，`falsified=0`）已落地；受 3 GiB 内存与 `45S` 时间窗限制，部分属性仍为 `undetermined`（如 `axi_crossbar` 37 条） | [RELEASE_BASELINE.md](RELEASE_BASELINE.md) |
 
-已经能看到的**真实 CDC/RDC 风险**：
+#### 1.1 本轮已修复的 CDC/复位问题（RTL 侧）
 
-- **JTAG `tck` → `clk` 跨域是"演示级"实现**。RTL 注释原文是 *"Very simple CDC for demonstration (real JTAG needs proper async FIFOs)"*。目前只对 req 电平打 3 拍同步，32 位的 `axi_addr`/`axi_wdata` 多比特总线直接在 `clk` 域采样，回程的 `axi_rdata_sync` 也一样。见 [jtag_debug_top.v](../rtl/perips/jtag_debug_top.v#L209-L250)。
-- **复位**：`soc_rst_n = rst_n & ~wdt_reset` 是组合逻辑生成的异步复位，没有同步释放。`rtl/clock/` 下的 `reset_sync`、`reset_agg`、`async_fifo`、`handshake_sync`、`clkgate_icg`、`pll_wrapper` **全部没有在 SoC 中例化**。见 [mips_soc_impl.v](../rtl/mips_soc_impl.v#L539-L547)。另外同一文件 L747 还在直接使用原始 `rst_n`，复位域不一致。
+- **JTAG `tck` ↔ `clk`**：[jtag_debug_top.v](../rtl/perips/jtag_debug_top.v) 已由演示级采样改为基于 `sync_2ff` 的请求/应答 toggle 握手；请求载荷在 `tck` 域保持，经同步后的 toggle 边沿触发 `clk` 域锁存。
+- **SoC 主复位**：[mips_soc_impl.v](../rtl/mips_soc_impl.v) 已例化 3 级 `reset_sync`（异步断言/同步释放）生成 `soc_rst_n`。
+
+#### 1.2 本轮复核发现的遗留风险
+
+1. **CDC 工具侧无任何签核**：以上修复只经过 `soc-smoke`、`dut-block-unit-gate`、`coverage-strict-clean-gate` 的功能回归，**没有经过 CDC 工具，也没有专门的跨时钟比例测试**。
+2. **JTAG 握手无 overrun 保护**：请求侧没有 busy/ack 反压。若两次 `UPDATE_DR` 的间隔短于约 3 个 `clk` 周期（即 `tck` 过快），第二次 toggle 会被吞掉。需要在文档中明确 `f_tck` 与 `f_clk` 的比例约束，并补扫频测试。
+3. **复位域仍不统一**：`u_peripheral_subsystem` 的 `.rst_n` 仍直接接原始 `rst_n`，其余子系统接 `soc_rst_n`；`wdt_reset` 仍经组合逻辑（`rst_n & ~wdt_reset`）进入 `reset_sync` 的异步端。需评估 WDT 复位对外设子系统的覆盖是否符合预期，并补复位释放时序测试。
+4. **`rtl/clock/` 库大部分未使用**：10 个模块中，当前只有 `sync_2ff`（`jtag_debug_top`）与 `reset_sync`（`mips_soc_impl`）被 SoC 例化；`async_fifo`、`gray_counter`、`handshake_sync`、`pulse_sync`、`mux_sync`、`reset_agg`、`clkgate_icg`、`pll_wrapper` 均无外部实例。它们虽有 Formal 或单元验证，但没有集成验证。
+
+#### 1.3 SpyGlass Lint 的盲区与未清项（以 `lint_summary.rpt` 为准）
+
+- **被黑盒化的模块未被真正 lint**：`icache`、`dcache`、`l2_cache_wt`、`cpu_scheduler`、`mips_fpu`、`axi_ddr4_controller` 共 6 个模块报 `ErrorAnalyzeBBox`（大数组超过 `mthresh` 或含不可综合构造）。这意味着"0 Fatal"**不包含这 6 个模块的内部**，其中 4 个是核心 L1/L2/调度模块，盲区不小。`mthresh` 的取值需要重新校准（目前 `tb/lint/spyglass_lint.tcl` 为 16384，尚未验证是否足够）。
+- **`mips_fpu` 不可综合**：SpyGlass 报 `ELAB_6312`（`mips_fpu.v:334` 的 `$shortrealtobits`），Verilator 同时有 18 条 `SHORTREAL` 警告。FPU 以 `real/shortreal` 行为级算术实现，**当前 FPU 的覆盖率与 QEMU 差分结论都建立在一个仿真专用模型上**。默认配置 `SOC_FPU_ENABLE=0` 不受影响，但只要 FPU 进入产品范围，就需要可综合的 FPU 实现及等价性验证。
+- **`axi_ddr4_controller` 内嵌行为存储**：SpyGlass 报 `SYNTH_5281`（声明宽度过大），说明控制器内部带有按字展开的 `ram`/`ecc_ram` 后备存储，与 §5 一致。
+- **`mips_cpu` 默认配置下存在未驱动信号**：`rob_busy`、`rob_retire_tag` 报 `UndrivenInTerm-ML` 与 `W123`。它们只在 ROB FIFO 路径下被驱动，默认配置下却被 nonblocking load 记分板逻辑读取。需确认默认配置下该逻辑是否被配置宏完全旁路，否则应显式 tie-off。
+- **仍存 5 条 `InferLatch`**：`mips_cp0.v`（`cp0_status`/`cp0_cause` 保留位、`cp0_srs_map`）与 `mips_page_table_walker.v`（`pte_update_addr`/`pte_update_data`）。多数是同步 `always` 内未赋值分支，需逐条判断是真锁存还是工具误报。
+- **204 条 `CombLoop`**：来自 `mips_cpu` 与 `mips_mmu` 展开后的组合反馈环（例如 `exception_flush → mmu_i_ok`、`fw_wb_we_selected → stall_req_id_raw`）。与 Verilator 的 `UNOPTFLAT` 对应，涉及流水线架构，未做修改。
+
+#### 1.4 产品 RTL 卫生遗留
+
+- `TB_LINUX_DIFF_UART_TIMING`（测试平台命名的宏）出现在可综合 RTL [apb_uart_16550.v](../rtl/perips/apb_uart_16550.v#L467) 中，且该宏被 [AGENTS.md](../AGENTS.md) 列为 Linux 闭环的必备 define。应更名并移出产品配置，或明确归入配置矩阵的"非产品"类。
 
 **需要补的**：
 
-- 引入商用或开源 lint（如 Verilator/Verible）及商用 CDC、RDC 工具，做到 0 violation，waiver 必须有依据。
-- 用 formal 证明以下内容：fabric 仲裁的 liveness 和无死锁、TLB、异常优先级、VIC 编码器、L1/L2 MSHR 计数不变量（至少 bounded）、ROB/nonblocking 的 ID 保序。
+- 补齐 CDC/RDC 工具扫描（License）并签 waiver；对 JTAG CDC 补扫频测试。
+- 校准 SpyGlass `mthresh`，让 L1/L2/调度模块真正被 lint；FPU 可综合化需先拍板是否进入产品。
+- Formal：fabric 仲裁 liveness 与无死锁、异常优先级、L1/L2 MSHR 计数不变量（至少 bounded）、ROB/nonblocking ID 保序；放宽 VC Formal 时间窗并补辅助不变式。
 
-### 2. 覆盖率离商用门槛差距很大
+### 2. 覆盖率
 
-- `urgReport/dashboard.html`（2026-11-24，349 个 test 合并）的 **Total** 结果：Score 38.83 / Line 41.06 / Cond 32.45 / **Toggle 10.78 / FSM 17.93** / Branch 30.73。
-- 模块级（modlist）看，以下模块的 toggle 或 FSM 明显偏低：`qspi_axi_xip`、`mips_soc_impl`、`axi_ddr4_controller`、`apb_axi_dma`、`l1_cache_nb_cpu_axi`、`mips_cp0`、`axi_crossbar`、`mips_mdu`。
-- 现行签核阈值只有 Score ≥ 75 / Toggle ≥ 60 / FSM ≥ 85（见 [signoff_criteria.md](signoff_criteria.md#L47-L51)），vPlan 目标是 99%，两者口径冲突。
-- **功能覆盖面太窄**：全仓库约 20 个 covergroup，基本都集中在总线和 IRQ 上（`bus_contract_cg`、`pic_*`、`timer_*`、`uart_irq_*`……）。所谓"GROUP 100%"只说明这 15 个组打满了，不代表功能覆盖完整。下列维度**完全没有功能覆盖**：
-  - CPU：指令类型 × 流水级冒险 × 前递路径，异常类型 × BD × EXL/ERL × 中断时机，分支预测命中/误预测 × 延迟槽
-  - MMU/TLB：页尺寸 × hit/miss/invalid/modified × ASID × wired/random
-  - Cache：line 状态转换、MSHR 占用深度、hit-under-miss、secondary-miss 合并、维护指令 × 脏行
-  - FPU：运算 × 舍入模式 × 异常标志 × 特殊值（NaN/Inf/denorm）
-  - DDR、QSPI、DMA 的协议状态与错误组合
-- 随机回归基本是单种子（例如 `run_real_coverage_closure.sh` 固定 `+ntb_random_seed=1`）。
+- 历史基线快照（`urgReport/dashboard.html`，2026-11-24，349 个 test 合并）为 Score 38.83 / Line 41.06 / Cond 32.45 / **Toggle 10.78 / FSM 17.93** / Branch 30.73。
+- **功能覆盖**：当前仓库共 41 个 `covergroup`（15 项 UVM 契约 + 26 项 `soc_func_cov_pkg`），覆盖 CPU、MMU/TLB、Cache、FPU、Fabric/DDR4/QSPI/DMA/VIC/WDT/UART；早期评审中"完全没有功能覆盖"的各维度已补齐。
+- **代码覆盖（Tier-A 审计口径，77 个纯 RTL 模块）**：Line 100.00% / FSM 100.00% / Branch 99.97% / Toggle 98.04% / Cond 97.25%；Raw 总分 94.15%（Line 98.75% / Cond 92.84% / Toggle 93.95% / FSM 90.24% / Branch 94.96%）。已在最新 RTL 上通过 `REUSE_EXISTING=0 make commercial-coverage-closure` 从头全量复跑通过。
+- **口径说明（必须保留）**：Tier-A 是"数学/结构不可达"的人工审计分类，**不等同于**零排除的 Raw 覆盖率；Cond 仍有 447 项、Toggle 仍有 9,224 项 Tier-B 残差，Raw 总分只有 94.15%。对外宣称"商用门槛"时必须同时给出两组数字。
+- 模块级 Raw 仍偏低的有：`qspi_axi_xip`、`mips_soc_impl`、`axi_ddr4_controller`、`apb_axi_dma`、`mips_mmu`（Branch 58.73%）、`l1_cache_nb_cpu_axi`。
+- 现行签核阈值只有 Score ≥ 75 / Toggle ≥ 60 / FSM ≥ 85（[signoff_criteria.md](signoff_criteria.md)），商用阈值另立于 [commercial_coverage_report.md](commercial_coverage_report.md)，两套口径并存，需在签核文档中明确以哪套为准。
+- **随机回归基本是单种子**：[run_real_coverage_closure.sh](../scripts/run_real_coverage_closure.sh) 多数用例固定 `+ntb_random_seed=1`（仅 `soc_bus_stress_test` 使用变量种子）。
+- 覆盖闭合过程中暴露的 4 项 RTL 观察点（`qspi_axi_xip` retry 拍差、`apb_axi_dma` ch3 CSR 地址阴影、`mips_cpu` 非阻塞延迟槽 stall 下 `id_bd_r` 竞争、`axi_crossbar` Linux 128 KiB 窗口包含关系）尚未做 RTL 决策，详见 [commercial_coverage_report.md](commercial_coverage_report.md#L76-L83)。
 
 ### 3. "被验证的配置"不等于"产品配置"
 
-- RTL 里大约有 30 个 `` `define `` 开关，而且其中一部分会**改变 CPU/CP0/MMU/crossbar 的架构行为**，例如 `SOC_LINUX_BOOT_ENABLE`、`SOC_LINUX_GUEST_ENABLE`、`SOC_DELAY_SLOT_ROLLBACK_ENABLE`、`SOC_DISABLE_LINUX_IRQ_RESTART_HAZARD`。
-- 默认配置是：`SOC_LINUX_BOOT_ENABLE=0`、`SOC_FPU_ENABLE=0`、`SOC_PRODUCT_BOOT_ENABLE=0`，nonblocking cache/CPU 和 L2 WB 都要手动 opt-in（见 [soc_config.vh](../rtl/include/soc_config.vh#L78-L117)）。而 Linux 闭环是在另一套 define 组合下跑出来的。
-- `*_HAZARD_*`、`*_ROLLBACK_*` 这类开关看起来是针对 Linux 问题打的定点补丁（例如 `MEM PC = WB PC + 12` 推断 BD 的修复），需要做根因级验证（formal 或定向随机），不能只靠单一负载覆盖。
-
-**需要补的**：
-
-- 冻结**唯一的产品配置**，把只服务于仿真或调试的开关从产品 RTL 中移出。
-- 对剩下的合法配置建立 config matrix 回归，每个配置都要跑 smoke、ISG 和 coverage。
+- `rtl` 中仍有大量编译期开关，部分会改变 CPU/CP0/MMU/crossbar 的架构行为，如 `SOC_LINUX_BOOT_ENABLE`（7 处 `ifdef`，6 个文件）、`SOC_LINUX_GUEST_ENABLE`、`SOC_DELAY_SLOT_ROLLBACK_ENABLE`、`SOC_DISABLE_LINUX_IRQ_RESTART_HAZARD`。
+- 默认配置：`SOC_LINUX_BOOT_ENABLE=0`、`SOC_FPU_ENABLE=0`、`SOC_PRODUCT_BOOT_ENABLE=0`，nonblocking cache/CPU 与 L2 WB 需手动 opt-in（[soc_config.vh](../rtl/include/soc_config.vh#L78-L117)）。Linux 闭环是在另一套 define 组合下取得的。
+- **进展**：已将全部宏分类为固定常量/合法特性/非产品开关，见 [product_config_matrix.md](product_config_matrix.md)。
+- **未完成**：没有拍板"唯一产品配置"；没有对合法配置建立 smoke + ISG + coverage 的矩阵回归；`*_HAZARD_*`、`*_ROLLBACK_*` 这类针对 Linux 的定点补丁开关仍缺根因级验证（formal 或定向随机）。
 
 ### 4. 仿真专用初始化语义混在可综合 RTL 里
 
-- `l2_cache_caching` 的 valid/dirty/plru 阵列依赖 `initial` 完成"冷启动初始化"，以此实现"warm reset 保留内容"（[l2_cache_caching.v](../rtl/cache/l2_cache_caching.v#L157-L159)）。`l2_cache_nb.v` 和 `axi_ddr4_controller.v` 也有 `initial`。**综合会忽略 `initial`，硅片上电后 valid 位是 X**，仿真通过并不能说明硅上正确。
-- 要补的验证：
-  - X-propagation 仿真（例如 VCS `-xprop`），以及"去掉 `initial`、随机初始化"的回归。
-  - 硬件 cache 初始化/失效 FSM 及对应测试。
-  - 明确 warm/cold reset 的规格（哪些阵列保留、哪些清零），并做复位场景的全组合测试（checklist F.8）。
-- `l2_cache_wt` 在异步复位里循环清零 `valid_ram`（[l2_cache_wt.v](../rtl/cache/l2_cache_wt.v#L323-L324)）。功能上没问题，但需要和后端确认 flop 数量和实现方式。
+本轮复核实测，`rtl` 中（排除 `*_behavioral.v` 与 `*_model.v`）共有 7 个文件含 `initial`：
+
+| 文件 | `initial` 的作用 | 风险 |
+|---|---|---|
+| [l2_cache_caching.v](../rtl/cache/l2_cache_caching.v#L159)、[l2_cache_nb.v](../rtl/cache/l2_cache_nb.v#L146) | 清零 `valid_ram`/`dirty_ram`/`plru_ram`，用于"warm reset 保留内容" | **高**：综合忽略 `initial`，上电后 valid 位为 X |
+| [l2_cache_wt.v](../rtl/cache/l2_cache_wt.v#L134) | 清零 `valid_ram`/`tag_ram`/`data_ram` | 中：该文件同时在异步复位中清 `valid_ram`，但 flop 数量需与后端确认 |
+| [axi_sram.v](../rtl/perips/axi_sram.v#L58)、[axi_ddr4_controller.v](../rtl/perips/axi_ddr4_controller.v#L216)、[axi_boot_rom.v](../rtl/perips/axi_boot_rom.v#L69) | 存储阵列清零/镜像预加载 | 中：存储宏本身不需要清零，但清零会掩盖"读未初始化"类缺陷 |
+| [dcache.v](../rtl/cache/dcache.v#L255) | trace 变量初始化，位于 `DCACHE_ARRAY_TRACE` 保护内 | 低（已被卫生门禁覆盖） |
+
+- 要补的验证：VCS `-xprop` 与"去掉 `initial`、随机初始化"的回归；硬件 cache 初始化/失效 FSM 及测试；明确 warm/cold reset 规格并做复位场景全组合测试（checklist F.8）。
+- 当前**没有**对应的 `-xprop` 门禁。
 
 ### 5. 存储通路仍是行为模型
 
-- 产品 `soc_memory_subsystem` 的后端存储是 `axi_ddr_model`（行为模型，见 [soc_memory_subsystem.v](../rtl/soc_memory_subsystem.v#L196-L290)）。`soc_top` 没有任何 DDR 管脚。DDR4 控制器配的是 `ddr4_phy_behavioral`：没有 DFI 接口，没有 JEDEC 合规的 DRAM 模型（例如 Micron DDR4 model），也没有 timing SVA（tRCD/tRP/tRAS/tFAW/tREFI……）。
-- checklist D.3 全部未勾，文档自己也写明 `DDR4_ENTRY_READY` 尚未置位。
+- 产品 `soc_memory_subsystem` 的后端存储是 `axi_ddr_model`（行为模型）；`soc_top` 没有任何 DDR 管脚（端口只有 `clk`、`rst_n`、GPIO、UART、SPI/QSPI、JTAG）。DDR4 控制器配的是 `ddr4_phy_behavioral`：没有 DFI 接口、没有 JEDEC 合规的 DRAM 模型、也没有 timing SVA（tRCD/tRP/tRAS/tFAW/tREFI……）。
+- checklist D.3 全部未勾，`DDR4_ENTRY_READY` 未置位；`make ddr-contract-entry-audit` 的结论是"BLOCKED（预期）"，外部输入（PHY/IP、DRAM 型号、板级时序）缺失。
 
 ---
 
@@ -79,25 +134,21 @@
 
 | # | 缺口 | 现状 / 证据 | 需要补的 |
 |---|---|---|---|
-| 6 | ISA 合规与长程 cosim | 没有官方或第三方 compliance suite；Linux 差分约 6.6e7 条指令，单一负载 | 引入 MIPS32 R2 compliance（含特权态），完成 ≥1e9 条指令、多种子、多负载（busybox/LTP/stress-ng/FPU 用例）的 cosim，并纳入夜间回归（F.4/F.5） |
-| 7 | 多核一致性 | 有 `dual_core_axi_subsystem`、IPI、TLB shootdown 切片；MESI/directory 标为 deferred | 如果双核在产品范围内：做内存一致性随机测试、litmus 测试（MP/SB/LB），LL/SC 跨核竞争，snoop 与 eviction 交叉 |
-| 8 | UVM 环境只覆盖总线 | 只有 AXI master/slave agent；**没有** APB/UART/QSPI/JTAG/GPIO/DDR agent；全仓库**没有 `uvm_reg`（RAL）** | 建 RAL，自动跑复位值、bit-bash、access policy（RO/W1C/RC）测试（vPlan Gate D 要求 RAL 100%）；补外设协议 agent 和 scoreboard |
-| 9 | 调试架构 | 没有 EJTAG（`Config` 的 EP=0），没有 SDBBP/DERET/DEPC、硬件断点、trace；JTAG 只是一个自定义 AXI master | 商用 MIPS 需要 EJTAG 或等价的 debug spec，才能接 OpenOCD/GDB；要验证 debug mode 进出、单步、断点 × 异常交互 |
-| 10 | RAS / 故障注入 | 有 `ecc_secded_32` 模块和 cache parity gate，但 F.8 全部未勾 | SRAM/DDR ECC 单/双比特注入、AXI SLVERR/DECERR 在各个 master 上的传播矩阵、WDT 复位 × 在途事务、复位场景全组合 |
-| 11 | 时钟/复位/低功耗架构 | 单时钟、单复位输入；ICG/PLL 没接；没有复位时序 FSM（E.2 未勾） | 如果产品有多个时钟域或时钟门控：补多域集成、CDC，以及 clock-gating 下的功能仿真；如果有电源域：UPF power-aware 仿真 |
-| 12 | AXI 合规 | 自研 `axi_protocol_checker`；只支持 INCR、word size；没有 VIP | 用商用 AXI VIP 做 compliance，或者把自研 checker 扩展到全规范；明确 FIXED/WRAP/窄传输的支持边界或 SLVERR 策略 |
+| 6 | ISA 合规与长程 cosim | 没有官方或第三方 compliance suite；Linux 差分约 6.6e7 条指令，单一负载；随机 ISG 有 15 个种子 | MIPS32 R2 compliance（含特权态），≥1e9 条指令、多种子、多负载（busybox/LTP/stress-ng/FPU）cosim，并纳入夜间回归 |
+| 7 | 多核一致性 | 有 `dual_core_axi_subsystem`、IPI、TLB shootdown 切片；MESI/directory 标为 deferred | 若双核进产品：一致性随机测试、litmus（MP/SB/LB）、LL/SC 跨核竞争、snoop × eviction |
+| 8 | UVM 环境只覆盖总线 | `tb/uvm_tb/agents` 只有 AXI master/slave agent；**全仓库没有 `uvm_reg`（RAL）** | RAL + 复位值/bit-bash/access policy 自动测试；补 APB/UART/QSPI/JTAG/GPIO/DDR agent 与 scoreboard |
+| 9 | 调试架构 | 没有 EJTAG（`mips_cp0.v:351` 的 EP=0），没有 SDBBP/DERET/DEPC、硬件断点、trace；JTAG 只是自定义 AXI master | EJTAG 或等价 debug spec，才能接 OpenOCD/GDB；验证 debug mode 进出、单步、断点 × 异常交互 |
+| 10 | RAS / 故障注入 | 有 `ecc_secded_32`（仅被 `axi_ddr4_controller` 使用）与 cache parity gate，F.8 全部未勾 | SRAM/DDR ECC 单/双比特注入、AXI SLVERR/DECERR 传播矩阵、WDT 复位 × 在途事务、复位场景全组合 |
+| 11 | 时钟/复位/低功耗 | 单时钟、单复位输入；ICG/PLL 未接（见 §1.2 第 4 点）；E.2 未勾 | 多时钟域集成与 CDC、clock-gating 下的功能仿真；若有电源域则 UPF power-aware 仿真 |
+| 12 | AXI 合规 | 自研 [axi_protocol_checker.sv](../tb/uvm_tb/checkers/axi_protocol_checker.sv) 已扩展：保留 burst、位宽越界、WRAP 长度/对齐、INCR 跨 4KB；仅在 UVM/覆盖率流程中通过，尚无针对负例的专门自检 | 为扩展检查补负例用例以证明检查器本身有效；多 outstanding/EXOKAY 语义；或接入商用 VIP |
 
 ## P2 — 签核闭环和工程化
 
-13. **性能验证**：CoreMark、STREAM、memcpy 都还没建档，BPU 命中率和 L2 命中率目标也没有验证（B.6/C.2/F.7）。
-14. **外设范围**：I2C、SPI master、SD/eMMC、Ethernet、USB、PWM、RTC、eFuse/OTP、secure boot、GPIO 边沿中断目前都没有 RTL。需要先由产品定义确定范围，再进入 vPlan。
-15. **回归基础设施**：没有 CI/夜间回归配置，没有多种子管理，没有回归看板，也没有 test ↔ vPlan 条目的自动追溯。
-16. **文档口径冲突**：
-    - [frontend_signoff_checklist.md](frontend_signoff_checklist.md) 基本还是 7 月的快照：FPU 写的是 N/A，但 RTL 已有 2.5k 行 FPU；UART D.1 未勾，但另一份文档已标 CLOSED。
-    - [vplan.md](vplan.md#L189-L202) 的工具表仍写 QEMU/U-Boot/Linux 为 ✗。
-    - vPlan 的 99% 覆盖率目标与 signoff_criteria 的 75% 阈值不一致。
-    - 需要合并成一份单一事实源的 signoff tracker，并建立 release 包（RTL 冻结 SHA、命令、报告、未决风险）。
-17. **产品 RTL 卫生**：`DCACHE_ARRAY_TRACE`、`L1_NB_DEBUG`、`DEBUG_*`、`SOC_AXI_RESP_ERROR_INJECT_*` 等调试和注错逻辑仍在产品 RTL 中，需要确认产品配置下这些逻辑被完全裁掉（lint/综合报告中可见）。
+13. **性能验证（部分）**：`make perf-benchmark-baseline-gate` 实测通过——Dhrystone 2.1（100 runs）`96,046` cycles；CoreMark（`ITERATIONS=1`）`572,591` ticks，`seedcrc=0xe9f5`。二者均为裸机 RTL 执行与校验基线，**不是**归一化的 DMIPS/MHz 或 CoreMark/MHz 分数。STREAM、memcpy 及 BPU/L2 命中率目标仍待补。
+14. **外设范围**：I2C、SPI master、SD/eMMC、Ethernet、USB、PWM、RTC、eFuse/OTP、secure boot、GPIO 边沿中断目前都没有 RTL，需产品定义后再进入 vPlan。
+15. **回归基础设施（部分）**：`make frontend-baseline-gate` 已作为统一入口（含 `perf-benchmark-baseline-gate`）；仓库中**没有任何 CI 配置**，没有夜间回归、多种子管理、回归看板，也没有 test ↔ vPlan 的自动追溯。
+16. **文档口径（基本完成）**：[RELEASE_BASELINE.md](RELEASE_BASELINE.md)、[coverage_plan.md](coverage_plan.md)、[signoff_criteria.md](signoff_criteria.md)、[frontend_signoff_checklist.md](frontend_signoff_checklist.md)、[vplan.md](vplan.md)（v0.2）已对齐；临时/过程文档已归档至 `docs/tmp/` 与 `docs/archive/`。仍缺**绑定到具体 commit SHA** 的 release 包（命令、报告、未决风险）。
+17. **产品 RTL 卫生（部分）**：`DCACHE_ARRAY_TRACE`、`L1_NB_DEBUG`、`ROB_FIFO_DEBUG`、`DEBUG_DIRECT_JAL`、`DEBUG_BRANCH_LIKELY` 已受 `ifdef` 隔离，`SOC_AXI_RESP_ERROR_INJECT_*` 默认值为 `0`，并由 [run_rtl_synth_hygiene_audit.sh](../tb/unit/run_rtl_synth_hygiene_audit.sh)（`make rtl-lint-hygiene-gate`）做静态与 `-DSYNTHESIS` 预处理校验。遗留项见 §1.4 与 §4。注意：门禁中对 `axi_boot_rom`、`axi_ddr4_controller` 的预加载 `initial` 块做了**豁免**，该豁免随 §4 一并关闭。
 
 ---
 
@@ -105,14 +156,18 @@
 
 ```mermaid
 flowchart LR
-  A["冻结产品配置<br/>清理 sim-only 语义"] --> B["Lint + CDC/RDC<br/>修 JTAG CDC / 复位同步"]
-  B --> C["X-prop + 随机初始化回归"]
-  C --> D["功能覆盖模型扩展<br/>CPU/MMU/Cache/FPU/DDR"]
-  D --> E["多种子回归 + RAL<br/>覆盖率冲到 99%"]
-  E --> F["Formal 关键块<br/>ISA compliance + 1e9 cosim"]
-  F --> G["DDR 真实模型 / EJTAG / RAS<br/>（按产品范围）"]
-  G --> H["Gate F 签核 + Release 包"]
+  A["复跑全部门禁<br/>提交并冻结基线 SHA"] --> B["补 CDC 工具扫描<br/>JTAG 扫频/复位释放测试"]
+  B --> C["SpyGlass mthresh 校准<br/>清 InferLatch / 未驱动信号"]
+  C --> D["清 initial + X-prop 回归"]
+  D --> E["冻结产品配置<br/>+ 配置矩阵回归"]
+  E --> F["多种子回归 + RAL<br/>放宽 Formal 时间窗"]
+  F --> G["ISA compliance + 1e9 cosim"]
+  G --> H["DDR 真实模型 / EJTAG / RAS / FPU 可综合化<br/>（按产品范围）"]
+  H --> I["Gate F 签核 + Release 包"]
 ```
 
 > [!IMPORTANT]
-> 有几项需要先由产品定义拍板，否则验证范围无法收敛：双核是否进入产品、DDR4 PHY 的选型、是否需要 EJTAG、外设清单、时钟和电源域规划。
+> §0.2 的核心复跑项（41/41 商用覆盖率、VC Formal 12/12、`frontend-baseline-gate` 整链、Blocking 与 Nonblocking 两路 Linux 全量差分）均已在最新 RTL 上完成实测通过，具备提交并冻结当前前端验证基线 SHA 的条件。
+
+> [!IMPORTANT]
+> 以下几项需要产品定义先拍板，否则验证范围无法收敛：双核是否进入产品、DDR4 PHY 选型、是否需要 EJTAG、FPU 是否进入产品（决定是否要做可综合化）、外设清单、时钟与电源域规划。

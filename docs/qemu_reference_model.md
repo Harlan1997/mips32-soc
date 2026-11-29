@@ -246,5 +246,5 @@ bounded RTL/QEMU live-FIFO differential closure uses
 `tb/isa_ref/run_qemu_linux_full_closure_gate.sh`
 (`make qemu-system-linux-full-differential-gate`) and is governed by the
 acceptance and audit criteria in
-[`docs/rtl_linux_differential_remediation_plan.md`](rtl_linux_differential_remediation_plan.md)
+[`docs/archive/rtl_linux_differential_remediation_plan.md`](archive/rtl_linux_differential_remediation_plan.md)
 and [`AGENTS.md`](../AGENTS.md).

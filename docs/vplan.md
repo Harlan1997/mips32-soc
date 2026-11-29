@@ -16,11 +16,11 @@
 | **SoC UVM** | 同上 (`tb/uvm_tb/tests/`) | 端到端 test | 集成 + 契约 |
 | **Firmware 回归** | `tb/soc_test/` MIPS 交叉编译 | .hex 固件 + 观测 | ISA / 中断 / DMA 场景 |
 | **SVA 断言** | bind 挂 (`tb/uvm_tb/checkers/`) | 属性文件 | 协议 + 局部时序 |
-| **Formal** | VC-Formal / JasperGold FPV | 属性 + 约束 + 报告 | 关键 FSM / arbitration / TLB |
-| **ISA-Ref 联合仿真** | QEMU-MIPS (`tb/isa_ref/`) | retire differential harness | QEMU plugin + one-insn CPU snapshots + RTL JSONL compare；完整 SoC/长期 ISA signoff 仍未闭合 |
+| **Formal** | Synopsys VC Formal (`make vc-formal-gate`, `falsified=0`)；深度扩展（后续） | 属性 + 约束 + 报告 | 关键 FSM / arbitration / TLB |
+| **ISA-Ref 联合仿真** | QEMU-MIPS (`tb/isa_ref/`) | retire differential harness | blocking & nonblocking Linux 差分闭环（~6.6e7 insns, 0 mismatch）已通过；`>=1e9` 多负载长程 cosim 仍待补 |
 | **ISA Compliance** | MIPS compliance suite | pass/fail 报告 | ISA 合规 |
-| **Linux Boot 回归** | U-Boot + kernel + rootfs (`tb/linux_boot/`) | 日志 + shell 提示符检测 | 端到端功能 |
-| **Lint** | SpyGlass Lint 或 Ascent Lint | 报告 + waiver | 编码规范强制 |
+| **Linux Boot 回归** | Linux kernel + rootfs (`tb/linux_boot/`) | 日志 + shell 提示符检测 | 端到端终端闭环已通过（U-Boot 仍待后续） |
+| **Lint** | Verilator RTL lint (`make verilator-lint-gate`, 3/3 PASS) + SpyGlass `lint/lint_rtl` (`make spyglass-lint-gate`) | 报告 + waiver | 编码规范强制 |
 | **CDC / RDC** | VC-CDC / SpyGlass CDC / Meridian | 报告 + waiver | 跨域收敛 |
 | **性能基准** | CoreMark / Dhrystone / STREAM (`tb/perf/`) | CPI + 带宽指标 | 微架构目标验证 |
 | **Fault Injection** | UVM sequence + SVA | 报告 | 错误恢复路径 |
@@ -45,7 +45,7 @@
 | Count/Compare 定时器 | ✓ | ✓ | ✓ | ✓ | | | | CPU-DV | `cp0_spec.md` §9 | Phase B |
 | 分支预测 (BTB + 2-bit) | ✓ | ~ | ✓ | ✓ | ~ | | | CPU-DV | `block_specs/bpu_spec.md` | 已有有限切片 |
 | MDU 多周期 FSM | ✓ | ~ | ✓ | ✓ | ✓ | ✓ | | CPU-DV | `block_specs/mdu_spec.md` | 当前合同已闭合 |
-| FPU CP1 (可选) | | | | | | | | CPU-DV | 未建立 spec | 后续可选 |
+| FPU CP1 (IEEE-754) | ✓ | ✓ | ✓ | ✓ | | ✓ | | CPU-DV | `rtl/cpu/mips_fpu.v` | 已实现单/双精度 FPU（`SOC_FPU_ENABLE`）及覆盖率/差分闭环；compliance 待补 |
 | LL/SC 原子 | ~ | ~ | ✓ | ✓ | ✓ | | | CPU-DV | `cp0_spec.md` §1 LLAddr | Phase B (opt) |
 
 ### 1.2 缓存与总线
@@ -173,16 +173,17 @@ The block specs listed in the matrix are now present under
 `docs/block_specs/`. Their presence does not imply that every planned feature
 is implemented: each spec records its current RTL boundary and deferred work.
 
-Current contract work is tracked by the functional completeness plan and
-evidence registry. The following remain future work or optional scope:
+Current contract work is tracked by the functional completeness plan,
+evidence registry, and commercial coverage report. The following remain future work or optional scope:
 
-- FPU/CP1 and full ISA compliance.
+- Full MIPS32 R2 ISA compliance suite and `>= 1e9` multi-workload cosim.
 - Multi-outstanding AXI/QoS beyond the current single-outstanding contract.
-- Full Linux/OS boot, production boot policy, and long-duration stress.
-- Lint, CDC/RDC, formal proof, and final release packaging.
+- Production boot policy (U-Boot handoff), EJTAG, and long-duration RAS/stress.
+- Commercial CDC/RDC (SpyGlass/VC-CDC), deeper formal bounds/liveness, real DDR4 DFI/JEDEC PHY model, and final release packaging.
 
-Do not add a new block spec to this list unless the corresponding module is
-actually in project scope. Optional FPU work has no spec in the current tree.
+Note: IEEE-754 FPU (`SOC_FPU_ENABLE`), Linux terminal differential closures (`39e60a8` and current frontend-hardened baseline),
+`make verilator-lint-gate` (3/3 configs), `make vc-formal-gate` (VC Formal FPV),
+and `make commercial-coverage-closure` (41/41 groups, Tier-A Pure-RTL audit PASS) are now implemented and verified.
 
 ---
 
@@ -193,13 +194,14 @@ actually in project scope. Optional FPU work has no spec in the current tree.
 | VCS | ✓ | 保持 |
 | UVM 1.2 | ✓ | 保持 |
 | MIPS 交叉编译 (gcc-mips) | ✓ | 保持 |
-| SpyGlass Lint 或 Ascent Lint | ✗ | Phase A |
-| VC-CDC / SpyGlass CDC | ✗ | Phase E |
-| VC-Formal 或 JasperGold FPV | ✗ | Phase B/F |
-| QEMU-MIPS (build for co-sim) | ✗ | Phase B |
+| Verilator RTL Lint (`make verilator-lint-gate`) | ✓ | 保持（3/3 配置 0 error） |
+| SpyGlass Lint (`make spyglass-lint-gate`) | ✓ | 已接入（0 Fatal；后续清理 `CombLoop`） |
+| VC-CDC / SpyGlass CDC / RDC (`make spyglass-cdc-gate`) | ✗ | Phase E（本地缺少 `cdc_adv_checker` license feature） |
+| VC Formal FPV (`make vc-formal-gate`) | ✓ | 已接入（`falsified=0`；后续放宽时间窗） |
+| QEMU-MIPS (co-sim) | ✓ | 已用于 Linux/FPU/异常差分闭环 |
 | MIPS Compliance Suite | ✗ | Phase B |
 | U-Boot MIPS port | ✗ | Phase F |
-| Linux kernel + busybox rootfs | ✗ | Phase F |
+| Linux kernel + busybox/rootfs | ✓ | 已完成 blocking/nonblocking 终端闭环 |
 
 工具环境和 EDA module 加载约定见仓库根目录 `AGENTS.md`。
 
@@ -208,4 +210,5 @@ actually in project scope. Optional FPU work has no spec in the current tree.
 ## 版本记录
 
 - v0 (2026-07-26)：初版战略级 vPlan。
-- 2026-08-08：标注当前合同来源，移除已完成 spec 的“待写”表述，明确后续产品范围。
+- v0.1 (2026-08-08)：标注当前合同来源，移除已完成 spec 的“待写”表述，明确后续产品范围。
+- v0.2 (2026-11-28)：对齐 Verilator Lint、VC Formal、QEMU-MIPS Linux 闭环、FPU 与商用覆盖率闭合现状（P2-#16 收口）。

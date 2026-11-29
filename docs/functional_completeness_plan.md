@@ -1,5 +1,12 @@
 # SoC 功能完整性计划
 
+### 2026-11-29 Frontend-hardened baseline blocking and nonblocking Linux full closures
+
+Following the SpyGlass Lint cleanup, JTAG toggle-handshake CDC rewrite, `reset_sync` insertion, and `axi_crossbar` `!rst_n` arbitration-gating fix, both **blocking** and **nonblocking** full Linux terminal differential closures re-passed end-to-end against `vmlinux` (`current-source-full-20261114`) and `head-4a2759b-image-20261121` (`QEMU_TERMINAL_DRAIN_RECORDS=43`):
+
+- **Blocking** (`qemu-system-linux-full-differential-gate`): `PASS`, `65,203,337` strictly compared records (`RTL=65,203,378`, `QEMU=65,203,337`, `aligned=41/0`, `0` mismatches, `976` IRQs, `944` `Cause.TI`, `9,649` Count, `128` Random, `16,700` UART APB, `12/12` markers), `LINUX_DIFFERENTIAL_MANIFEST_PASS` (`sha256=54426f88d44b3dac41c8c9351d75e8bf88817fc1399c25a2049e45b15dcfccc5`).
+- **Nonblocking** (`qemu-system-linux-full-differential-nonblocking-gate`): `PASS`, `66,781,996` strictly compared records (`RTL=66,782,038`, `QEMU=66,781,996`, `aligned=42/0`, `0` mismatches, `1,423` IRQs, `1,391` `Cause.TI`, `12,528` Count, `127` Random, `16,700` UART APB, `12/12` markers), `LINUX_DIFFERENTIAL_MANIFEST_PASS` (`sha256=e1729fe27a368de15e4b0402e67112b47a44dda31621589a2ab36bbe6eefc00d`).
+
 ### 2026-11-26 Clean-commit (`39e60a8`) blocking and nonblocking Linux full closures
 
 Both default **blocking** and opt-in **nonblocking** hardened full Linux
@@ -104,7 +111,7 @@ product signoff remain separate scope.
 ### 2026-11-21 Full differential closure criteria audit
 
 Audited the full RTL/QEMU Linux differential closure criteria across
-`AGENTS.md`, `docs/rtl_linux_differential_remediation_plan.md`, `Makefile`,
+`AGENTS.md`, `docs/archive/rtl_linux_differential_remediation_plan.md`, `Makefile`,
 `tb/isa_ref/run_qemu_linux_full_closure_gate.sh`,
 `tb/linux_boot/run_rtl_linux_progress_gate.sh`, `tb/isa_ref/trace_compare.py`,
 `tb/isa_ref/qemu_system_state_to_jsonl_stream.py`,
@@ -113,7 +120,7 @@ Audited the full RTL/QEMU Linux differential closure criteria across
 and opt-in nonblocking (`ff76b15`) full Linux differentials remain
 `PENDING RE-VERIFICATION` on current `HEAD` (`502dfb3`), and full closure must
 not be re-claimed until the following gate/validator gaps recorded in
-`docs/rtl_linux_differential_remediation_plan.md` are resolved:
+`docs/archive/rtl_linux_differential_remediation_plan.md` are resolved:
 
 1. **Makefile target separation**: `make qemu-system-linux-full-closure-gate`
    invokes QEMU-only summary closure (`SKIP_COMPARE=1`), while
