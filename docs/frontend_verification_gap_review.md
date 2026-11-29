@@ -1,6 +1,6 @@
 # mips32-soc 前端 RTL 验证缺口评审（商用 SoC 视角）
 
-> 评审对象：`master` / `base` @ `b6081f6`（含基线 `b55a5f0` / `84c2525` / `frontend-baseline-20261129` 及后续 CDC/InferLatch 清零修复，2026-11-29）。
+> 评审对象：`signoff` / `master` @ `a30ac05`（基于冻结基线 `base` @ `b6081f6` / `frontend-baseline-20261129`，新增 SRAM Wrapper 抽取、FPU/DDR4 边界隔离与 `icache` parity `arvalid` 修复，2026-11-29）。
 > 复核方法：静态检查仓库内容 + 本轮会话中实际跑过的门禁结果。**不是逐行 diff 评审。**
 > 边界：下文凡标注"已通过"的门禁，均指本轮在最新 RTL 上实测通过的结果；其余长期项见 §0.3 与 §1–§5。
 
@@ -30,7 +30,7 @@
 
 | # | 项 | 状态 | 说明 |
 |---|---|---|---|
-| 1 | 静态验证（Lint/CDC/RDC/Formal） | 🟡 部分 | Lint（0 InferLatch）、CDC（`cdc/cdc_verify_struct` 0 ERROR）与 Formal（12/12）已落地；Lint 仍有黑盒盲区，缺 RDC 进阶与 JTAG 扫频（见 §1） |
+| 1 | 静态验证（Lint/CDC/RDC/Formal） | 🟡 部分 | Lint（0 `ErrorAnalyzeBBox` / 0 `InferLatch`）、CDC（`cdc/cdc_verify_struct` 0 ERROR）与 Formal（12/12）已落地；仍缺 RDC 进阶、JTAG 扫频、未驱动信号及 `CombLoop` 清理（见 §1） |
 | 2 | 覆盖率 | 🟢 已在最新 RTL 复跑闭合 | 见 §0.2、§2（41/41 功能组 `100.00%`，77 个纯 RTL 模块 Tier-A 达标） |
 | 3 | 产品配置冻结 | 🟡 仅分类 | 已梳理 [product_config_matrix.md](product_config_matrix.md)；未冻结、未建矩阵回归 |
 | 4 | `initial` / X-prop | 🔴 未开始 | 见 §4 |
@@ -89,7 +89,7 @@
 **需要补的**：
 
 - 补齐 JTAG CDC 跨时钟扫频测试、处理剩余 2 条 CDC WARNING（`Reset_sync04`、`Setup_blackbox01`）及 RDC 进阶签核。
-- 校准 SpyGlass `mthresh`，让 L1/L2/调度模块真正被 lint；FPU 可综合化需先拍板是否进入产品。
+- 清理 `mips_cpu` 默认配置下 `rob_busy`/`rob_retire_tag` 未驱动告警并评估 204 条 `CombLoop`；若产品启用 FPU，需替换为可综合的 IEEE-754 硬件实现。
 - Formal：fabric 仲裁 liveness 与无死锁、异常优先级、L1/L2 MSHR 计数不变量（至少 bounded）、ROB/nonblocking ID 保序；放宽 VC Formal 时间窗并补辅助不变式。
 
 ### 2. 覆盖率
@@ -118,7 +118,7 @@
 |---|---|---|
 | [l2_cache_caching.v](../rtl/cache/l2_cache_caching.v#L159)、[l2_cache_nb.v](../rtl/cache/l2_cache_nb.v#L146) | 清零 `valid_ram`/`dirty_ram`/`plru_ram`，用于"warm reset 保留内容" | **高**：综合忽略 `initial`，上电后 valid 位为 X |
 | [l2_cache_wt.v](../rtl/cache/l2_cache_wt.v#L134) | 清零 `valid_ram`/`tag_ram`/`data_ram` | 中：该文件同时在异步复位中清 `valid_ram`，但 flop 数量需与后端确认 |
-| [axi_sram.v](../rtl/perips/axi_sram.v#L58)、[axi_ddr4_controller.v](../rtl/perips/axi_ddr4_controller.v#L216)、[axi_boot_rom.v](../rtl/perips/axi_boot_rom.v#L69) | 存储阵列清零/镜像预加载 | 中：存储宏本身不需要清零，但清零会掩盖"读未初始化"类缺陷 |
+| [axi_sram.v](../rtl/perips/axi_sram.v#L58)、[axi_boot_rom.v](../rtl/perips/axi_boot_rom.v#L69)（`axi_ddr4_controller` 的 `initial` 已剥离至 `ddr4_backing_mem_behavioral.v`） | 存储阵列清零/镜像预加载 | 中：存储宏本身不需要清零，但清零会掩盖"读未初始化"类缺陷 |
 | [dcache.v](../rtl/cache/dcache.v#L255) | trace 变量初始化，位于 `DCACHE_ARRAY_TRACE` 保护内 | 低（已被卫生门禁覆盖） |
 
 - 要补的验证：VCS `-xprop` 与"去掉 `initial`、随机初始化"的回归；硬件 cache 初始化/失效 FSM 及测试；明确 warm/cold reset 规格并做复位场景全组合测试（checklist F.8）。
@@ -157,8 +157,8 @@
 
 ```mermaid
 flowchart LR
-  A["基线已冻结（b6081f6）<br/>CDC 0 ERROR / InferLatch 0"] --> B["JTAG 扫频 / 复位释放测试<br/>RDC 进阶签核"]
-  B --> C["SpyGlass mthresh 校准<br/>清未驱动信号 / CombLoop 评估"]
+  A["Signoff 阶段进展（a30ac05）<br/>0 BBox / 0 CDC Err / 0 Latch"] --> B["JTAG 扫频 / 复位释放测试<br/>RDC 进阶签核"]
+  B --> C["清未驱动信号 / CombLoop 评估<br/>FPU/DDR4 产品边界拍板"]
   C --> D["清 initial + X-prop 回归"]
   D --> E["冻结产品配置<br/>+ 配置矩阵回归"]
   E --> F["多种子回归 + RAL<br/>放宽 Formal 时间窗"]
