@@ -28,6 +28,7 @@ behav_suffixes = ("_behavioral.v", "axi_ddr_model.v", "axi_flash_image_model.v")
 unguarded_fatal = []
 unguarded_debug = []
 unguarded_initial = []
+tb_macro_leaks = []
 allowed_ifdef_macros = (
     "SIMULATION", "DCACHE_ARRAY_TRACE", "L1_NB_DEBUG", "ROB_FIFO_DEBUG",
     "DEBUG_DIRECT_JAL", "DEBUG_BRANCH_LIKELY", "FORMAL",
@@ -64,6 +65,8 @@ for dp, _, fns in os.walk(rtl_root):
                     unguarded_debug.append(f"{rel}:{ln}: {line.strip()}")
                 if not is_guarded_debug and re.search(r"\binitial\b", code_only):
                     unguarded_initial.append(f"{rel}:{ln}: {line.strip()}")
+                if re.search(r"\bTB_[A-Z0-9_]+\b", code_only):
+                    tb_macro_leaks.append(f"{rel}:{ln}: {line.strip()}")
 
 if unguarded_fatal:
     print("ERROR: unguarded $finish/$stop in synthesizable RTL:", file=sys.stderr)
@@ -78,6 +81,11 @@ if unguarded_debug:
 if unguarded_initial:
     print("ERROR: unguarded initial block in synthesizable RTL:", file=sys.stderr)
     for item in unguarded_initial:
+        print("  " + item, file=sys.stderr)
+    sys.exit(1)
+if tb_macro_leaks:
+    print("ERROR: testbench-named TB_* macro leaked into synthesizable RTL:", file=sys.stderr)
+    for item in tb_macro_leaks:
         print("  " + item, file=sys.stderr)
     sys.exit(1)
 

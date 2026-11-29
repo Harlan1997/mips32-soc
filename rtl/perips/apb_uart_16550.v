@@ -22,6 +22,8 @@
 //     * pready=1, pslverr=0, unsupported reads return zero
 // =============================================================================
 
+`include "soc_config.vh"
+
 module apb_uart_16550 #(
     parameter TX_FIFO_DEPTH = 16,
     parameter RX_FIFO_DEPTH = 16
@@ -461,12 +463,17 @@ module apb_uart_16550 #(
 
     // The Linux blocking/nonblocking differential compares architectural
     // retirement, while the two cache paths can reach the same APB poll at
-    // different SoC cycles. Keep the TX-empty LSR bits deterministic for that
-    // explicitly selected contract; the normal UART model retains frame-drain
-    // timing.
-`ifdef TB_LINUX_DIFF_UART_TIMING
+    // different SoC cycles. Keep the TX-empty LSR bits deterministic only when
+    // the non-product simulation differential shim is enabled (strictly
+    // stripped under SYNTHESIS).
+`ifndef SYNTHESIS
+`ifdef SOC_SIM_UART_INSTANT_TX_EMPTY
     wire       lsr_thre = 1'b1;
     wire       lsr_temt = 1'b1;
+`else
+    wire       lsr_thre = tx_empty;
+    wire       lsr_temt = tx_empty && (tx_state == TX_IDLE);
+`endif
 `else
     wire       lsr_thre = tx_empty;
     wire       lsr_temt = tx_empty && (tx_state == TX_IDLE);

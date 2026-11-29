@@ -117,6 +117,16 @@
 `define SOC_AXI_RESP_ERROR_INJECT_TWO_ENABLE 0
 `endif
 
+// Non-product simulation-only differential UART timing shim (stripped under
+// SYNTHESIS). Keeps existing Linux differential harnesses passing
+// +define+TB_LINUX_DIFF_UART_TIMING=1 compatible without leaking TB_* macro
+// names into synthesizable RTL modules.
+`ifndef SYNTHESIS
+`ifdef TB_LINUX_DIFF_UART_TIMING
+`define SOC_SIM_UART_INSTANT_TX_EMPTY 1
+`endif
+`endif
+
 // Address decode masks
 `define SOC_64KB_REGION_MASK  32'hFFFF_0000
 `define SOC_256MB_REGION_MASK 32'hF000_0000

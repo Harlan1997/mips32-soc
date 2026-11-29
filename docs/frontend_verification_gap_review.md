@@ -46,7 +46,7 @@
 | 14 | 外设范围 | 🔴 待产品拍板 | |
 | 15 | 回归基础设施 | 🟢 已落地 | 已新增 CI 工作流（[.github/workflows/frontend-ci.yml](../.github/workflows/frontend-ci.yml)）、多种子夜间回归与看板脚本（[run_nightly_regression.sh](../scripts/run_nightly_regression.sh)）及 `vplan ↔ gate/fw` 自动追溯门禁 `make vplan-traceability-gate`（13/13 PASS） |
 | 16 | 文档口径 | 🟢 基本完成 | 临时/过程文档已归档；仍缺 SHA 冻结的 release 包 |
-| 17 | 产品 RTL 卫生 | 🟡 部分 | 调试/注错宏及零 `initial` 已受门禁（原 `axi_boot_rom`/`axi_ddr4_controller` 豁免已关闭）；仍遗留 `TB_LINUX_DIFF_UART_TIMING` 宏（见 §1.4） |
+| 17 | 产品 RTL 卫生 | 🟢 已完成 | 调试/注错宏、零 `initial`、零 `TB_*` 测试宏（原 `apb_uart_16550.v` 中的 `TB_LINUX_DIFF_UART_TIMING` 已迁至 `soc_config.vh` `ifndef SYNTHESIS` 非产品仿真兼容层）与 `filelists/synth.f` 纯净度均已纳入 `rtl-lint-hygiene-gate` 强门禁（见 §1.4） |
 
 ---
 
@@ -84,9 +84,9 @@
   - 将 `mips_if_stage` 的非异常 `next_pc_normal` 与中断向量旁路（`if_vaddr_pre_irq` / `irq_vec_pa`）解耦，并将 `ex_mdu_issue_valid` 的 flush 门控收窄为 `sync_exception_flush`（异步中断仍由 `u_mips_ex_stage.flush` 取消 MDU），彻底消除 `u_mmu_i → if_fault_req → interrupt_accept → exception_flush → u_mmu_i` 组合反馈环。
   - 将 `fw_wb_we_selected` 改用 `wb_rf_we || fpu_gpr_bypass_valid` 并在 `mips_id_stage` 中关闭 `mips_regfile` 冗余内部旁路（`INTERNAL_BYPASS(0)`），彻底消除 `rf_we_selected → u_mips_id_stage → stall_req_id / br_taken` 组合反馈环。
 
-#### 1.4 产品 RTL 卫生遗留
+#### 1.4 产品 RTL 卫生（🟢 已闭环）
 
-- `TB_LINUX_DIFF_UART_TIMING`（测试平台命名的宏）出现在可综合 RTL [apb_uart_16550.v](../rtl/perips/apb_uart_16550.v#L467) 中，且该宏被 [AGENTS.md](../AGENTS.md) 列为 Linux 闭环的必备 define。应更名并移出产品配置，或明确归入配置矩阵的"非产品"类。
+- 原位于 [apb_uart_16550.v](../rtl/perips/apb_uart_16550.v#L467) 中的测试平台命名宏 `TB_LINUX_DIFF_UART_TIMING` 已移除并迁至 [soc_config.vh](../rtl/include/soc_config.vh) 的 `` `ifndef SYNTHESIS `` 非产品仿真兼容层（映射为 `SOC_SIM_UART_INSTANT_TX_EMPTY`，综合视图下完全剥离）；[run_rtl_synth_hygiene_audit.sh](../tb/unit/run_rtl_synth_hygiene_audit.sh) 已新增强制检查，禁止任何 `TB_*` 宏出现在可综合 `rtl/**/*.v` 中。
 
 **需要补的**：
 
@@ -155,7 +155,7 @@
 14. **外设范围**：I2C、SPI master、SD/eMMC、Ethernet、USB、PWM、RTC、eFuse/OTP、secure boot、GPIO 边沿中断目前都没有 RTL，需产品定义后再进入 vPlan。
 15. **回归基础设施（🟢 已落地）**：已新增 GitHub Actions CI 工作流（[.github/workflows/frontend-ci.yml](../.github/workflows/frontend-ci.yml)，含 PR 快速门禁与夜间回归）、多种子夜间回归编排与 JSON/Markdown 看板（[run_nightly_regression.sh](../scripts/run_nightly_regression.sh)）及 `vplan ↔ Makefile/FW` 自动追溯门禁 `make vplan-traceability-gate`（[check_vplan_traceability.py](../scripts/check_vplan_traceability.py)，13/13 PASS）。
 16. **文档口径（基本完成）**：[RELEASE_BASELINE.md](RELEASE_BASELINE.md)、[coverage_plan.md](coverage_plan.md)、[signoff_criteria.md](signoff_criteria.md)、[frontend_signoff_checklist.md](frontend_signoff_checklist.md)、[vplan.md](vplan.md)（v0.2）已对齐；临时/过程文档已归档至 `docs/tmp/` 与 `docs/archive/`。仍缺**绑定到具体 commit SHA** 的 release 包（命令、报告、未决风险）。
-17. **产品 RTL 卫生（部分）**：`DCACHE_ARRAY_TRACE`、`L1_NB_DEBUG`、`ROB_FIFO_DEBUG`、`DEBUG_DIRECT_JAL`、`DEBUG_BRANCH_LIKELY` 已受 `ifdef` 隔离，`SOC_AXI_RESP_ERROR_INJECT_*` 默认值为 `0`，并由 [run_rtl_synth_hygiene_audit.sh](../tb/unit/run_rtl_synth_hygiene_audit.sh)（`make rtl-lint-hygiene-gate`）做静态与 `-DSYNTHESIS` 预处理校验。原对 `axi_boot_rom`、`axi_ddr4_controller` 预加载 `initial` 块的豁免已随 §4 关闭，现强制 0 非豁免可综合 `initial` 块；仅余 §1.4 中 `TB_LINUX_DIFF_UART_TIMING` 宏遗留。
+17. **产品 RTL 卫生（🟢 已完成）**：`DCACHE_ARRAY_TRACE`、`L1_NB_DEBUG`、`ROB_FIFO_DEBUG`、`DEBUG_DIRECT_JAL`、`DEBUG_BRANCH_LIKELY` 已受 `ifdef` 隔离，`SOC_AXI_RESP_ERROR_INJECT_*` 默认值为 `0`，可综合 RTL 强制 0 `initial` 块与 0 `TB_*` 宏（原 `TB_LINUX_DIFF_UART_TIMING` 已隔离于 `soc_config.vh` `` `ifndef SYNTHESIS `` 兼容层），并由 [run_rtl_synth_hygiene_audit.sh](../tb/unit/run_rtl_synth_hygiene_audit.sh)（`make rtl-lint-hygiene-gate`）做静态、`filelists/synth.f` 纯净度与 `-DSYNTHESIS` 预处理强门禁校验。
 
 ---
 
