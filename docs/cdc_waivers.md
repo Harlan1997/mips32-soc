@@ -112,3 +112,10 @@ protocol guarantee, owner, and removal/expiration condition.
 - **Owner**: Frontend RTL / SoC Integration
 - **Expiration / Removal Condition**:
   Re-run with expanded SGDC reset declarations if a second primary reset pin (e.g., independent `trst_n` or power-domain reset) is added to `soc_top`.
+
+---
+
+## Dynamic CDC Evidence — `make jtag-cdc-sweep-gate` (15/15 PASS)
+
+- **Harness**: `tb/unit/jtag/tb_jtag_cdc_sweep.sv` (`tb/unit/jtag/run_cdc_sweep_gate.sh`), instantiating `soc_debug_subsystem` (`u_jtag_tck_reset_sync` + `u_jtag_debug_top`) with a variable-latency AXI4 slave responder.
+- **Matrix**: 15 asynchronous cases spanning `f_clk : f_tck` ratios `10:1`, `7:3`, `13:5`, `3:1`, and `2.1:1` (at the `f_clk >= 2 * f_tck` waiver boundary), multiple initial phase offsets (`0`..`9 ns`), randomized AXI latency (`0`..`10` cycles), and mid-`SHIFT_DR` asynchronous reset assertion/recovery. All 15/15 cases pass with zero dropped toggles and zero data mismatches.

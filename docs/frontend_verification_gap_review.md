@@ -30,7 +30,7 @@
 
 | # | 项 | 状态 | 说明 |
 |---|---|---|---|
-| 1 | 静态验证（Lint/CDC/RDC/Formal） | 🟡 部分（Lint/CDC/RDC 已 0 ERROR 闭合） | SpyGlass `lint/lint_rtl`（**0 ERROR / 0 FATAL**，`CombLoop=0`、`InferLatch=0`、`ErrorAnalyzeBBox=0`、`UndrivenInTerm-ML=0`）、`cdc/cdc_verify_struct` + `cdc/cdc_verify`（均 **0 ERROR / 0 FATAL**）、`rdc/rdc_verify_struct`（`make spyglass-rdc-gate`，**0 ERROR / 0 FATAL / 0 WARNING**，[cdc_waivers.md](cdc_waivers.md) 已完成审签）及 VC Formal（12/12，`falsified=0`）均已闭合；剩余 JTAG 跨频扫频仿真与 VC Formal 深度边界（见 §1） |
+| 1 | 静态验证（Lint/CDC/RDC/Formal） | 🟢 门禁全闭合 | SpyGlass `lint/lint_rtl`（**0 ERROR / 0 FATAL**，`CombLoop=0`、`InferLatch=0`、`ErrorAnalyzeBBox=0`、`UndrivenInTerm-ML=0`）、`cdc/cdc_verify_struct` + `cdc/cdc_verify`（均 **0 ERROR / 0 FATAL**）、`rdc/rdc_verify_struct`（**0 ERROR / 0 FATAL / 0 WARNING**）、`jtag-cdc-sweep-gate`（15/15 跨频/相位/异步复位扫频 PASS）与 VC Formal（12/12，`falsified=0`）均已闭合；工程边界已记录于 [cdc_waivers.md](cdc_waivers.md) 与 §1 |
 | 2 | 覆盖率 | 🟢 已在最新 RTL 复跑闭合 | 见 §0.2、§2（41/41 功能组 `100.00%`，77 个纯 RTL 模块 Tier-A 达标） |
 | 3 | 产品配置冻结 | 🟡 仅分类 | 已梳理 [product_config_matrix.md](product_config_matrix.md)；未冻结、未建矩阵回归 |
 | 4 | `initial` / X-prop | 🔴 未开始 | 见 §4 |
@@ -57,7 +57,7 @@
 | 项 | 现状 | 证据 |
 |---|---|---|
 | Lint | `rtl-lint-hygiene-gate`、`verilator-lint-gate`（3/3，0 error/latch/multidrive）、`spyglass-lint-gate`（**0 ERROR / 0 FATAL**，fail-closed）已闭合 | [Makefile](../Makefile)、`build/spyglass/lint/lint_summary.rpt` |
-| CDC/RDC | `make spyglass-cdc-gate`（`cdc/cdc_verify_struct` + `cdc/cdc_verify`）与 `make spyglass-rdc-gate`（`rdc/rdc_verify_struct`，`report_all_reset_cross no`）均达到 **0 ERROR / 0 FATAL**（fail-closed）；5 条 `Partially-Proved` JTAG CDC 告警、1 条 `Reset_sync04` 及 RDC `NULL`-reset/WDT 边界已在 [cdc_waivers.md](cdc_waivers.md) 完成工程审签 | `build/spyglass/cdc/cdc_summary.rpt`、`build/spyglass/cdc/cdc_verify_summary.rpt`、`build/spyglass/rdc/rdc_summary.rpt`、[cdc_waivers.md](cdc_waivers.md) |
+| CDC/RDC | `make spyglass-cdc-gate`（`cdc/cdc_verify_struct` + `cdc/cdc_verify`）与 `make spyglass-rdc-gate`（`rdc/rdc_verify_struct`，`report_all_reset_cross no`）均达到 **0 ERROR / 0 FATAL**（fail-closed）；`make jtag-cdc-sweep-gate`（15/15 频比/相位/异步复位动态扫频）PASS；全部 warning 与口径已在 [cdc_waivers.md](cdc_waivers.md) 完成工程审签 | `build/spyglass/cdc/cdc_summary.rpt`、`build/spyglass/cdc/cdc_verify_summary.rpt`、`build/spyglass/rdc/rdc_summary.rpt`、[cdc_waivers.md](cdc_waivers.md) |
 | Formal | `make vc-formal-gate`（VC Formal FPV，`falsified=0`）已落地；受 3 GiB 内存与 `45S` 时间窗限制，部分属性仍为 `undetermined`（如 `axi_crossbar` 37 条） | [RELEASE_BASELINE.md](RELEASE_BASELINE.md) |
 
 #### 1.1 本轮已修复的 CDC/复位问题（RTL 侧）
@@ -68,7 +68,7 @@
 
 #### 1.2 本轮复核发现的遗留风险
 
-1. **跨时钟扫频与 `NULL`-reset RDC 边界**：`cdc/cdc_verify_struct`、`cdc/cdc_verify` 与 `rdc/rdc_verify_struct` 均已实现 **0 ERROR / 0 FATAL** 并在 [cdc_waivers.md](cdc_waivers.md) 审签，但尚缺 `tck`/`clk` 跨时钟频率比例扫频仿真；若后续产品需要多主复位或 `report_all_reset_cross yes` 全展开签核，需为无复位外设 FIFO/数据寄存器补齐复位或使能隔离。
+1. **动态 CDC 与 `NULL`-reset RDC 边界**：`cdc/cdc_verify_struct`、`cdc/cdc_verify`、`rdc/rdc_verify_struct` 均已实现 **0 ERROR / 0 FATAL**，且 `make jtag-cdc-sweep-gate` 已覆盖 `10:1` / `7:3` / `13:5` / `3:1` / `2.1:1` 共 15 组异步频比、相位偏移与传输中异步复位恢复（15/15 PASS）；若后续产品需要多主复位或 `report_all_reset_cross yes` 全展开签核，需为无复位外设 FIFO/数据寄存器补齐复位或使能隔离。
 2. **JTAG 握手无 overrun 保护**：请求侧没有 busy/ack 反压。若两次 `UPDATE_DR` 的间隔短于约 3 个 `clk` 周期（即 `tck` 过快），第二次 toggle 会被吞掉。需要在文档中明确 `f_tck` 与 `f_clk` 的比例约束，并补扫频测试。
 3. **复位域仍不统一**：`u_peripheral_subsystem` 的 `.rst_n` 仍直接接原始 `rst_n`，其余子系统接 `soc_rst_n`；`wdt_reset` 仍经组合逻辑（`rst_n & ~wdt_reset`）进入 `reset_sync` 的异步端。需评估 WDT 复位对外设子系统的覆盖是否符合预期，并补复位释放时序测试。
 4. **`rtl/clock/` 库大部分未使用**：10 个模块中，当前只有 `sync_2ff`（`jtag_debug_top`）与 `reset_sync`（`mips_soc_impl`）被 SoC 例化；`async_fifo`、`gray_counter`、`handshake_sync`、`pulse_sync`、`mux_sync`、`reset_agg`、`clkgate_icg`、`pll_wrapper` 均无外部实例。它们虽有 Formal 或单元验证，但没有集成验证。
@@ -90,7 +90,7 @@
 
 **需要补的**：
 
-- 补齐 JTAG CDC 跨时钟扫频测试；若后续产品拆分独立复位域，需按 [cdc_waivers.md](cdc_waivers.md) 中的 `R-RDC-01` 要求重跑扩展 SGDC 下的 RDC。
+- 若后续产品拆分独立复位域，需按 [cdc_waivers.md](cdc_waivers.md) 中的 `R-RDC-01` 要求重跑扩展 SGDC 下的 RDC。
 - 若未来产品启用 FPU（`SOC_FPU_ENABLE=1`），需将 `mips_fpu` 替换为可综合的 IEEE-754 硬件实现。
 - Formal：fabric 仲裁 liveness 与无死锁、异常优先级、L1/L2 MSHR 计数不变量（至少 bounded）、ROB/nonblocking ID 保序；放宽 VC Formal 时间窗并补辅助不变式。
 

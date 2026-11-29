@@ -1348,6 +1348,11 @@ spyglass-rdc-gate:
 	RUN_ROOT=$(BUILD_DIR)/spyglass/rdc scripts/run_spyglass_rdc.sh
 .PHONY: spyglass-rdc-gate
 
+jtag-cdc-sweep-gate:
+	chmod +x tb/unit/jtag/run_cdc_sweep_gate.sh
+	RUN_ROOT=$(BUILD_DIR)/unit_tb/jtag_cdc_sweep tb/unit/jtag/run_cdc_sweep_gate.sh
+.PHONY: jtag-cdc-sweep-gate
+
 vc-formal-gate:
 	chmod +x scripts/run_vc_formal_gate.sh
 	RUN_ROOT=$(BUILD_DIR)/vc_formal scripts/run_vc_formal_gate.sh
