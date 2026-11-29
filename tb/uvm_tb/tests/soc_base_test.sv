@@ -14,6 +14,11 @@ class soc_base_test extends uvm_test;
         super.build_phase(phase);
         uvm_config_db#(uvm_active_passive_enum)::set(this, "env.m_axi_agent", "is_active", UVM_PASSIVE);
         uvm_config_db#(uvm_active_passive_enum)::set(this, "env.m_axi_master_agent", "is_active", UVM_ACTIVE);
+        uvm_config_db#(uvm_active_passive_enum)::set(this, "env.m_apb_agent",  "is_active", UVM_PASSIVE);
+        uvm_config_db#(uvm_active_passive_enum)::set(this, "env.m_jtag_agent", "is_active", UVM_PASSIVE);
+        uvm_config_db#(uvm_active_passive_enum)::set(this, "env.m_qspi_agent", "is_active", UVM_PASSIVE);
+        if (!uvm_config_db#(uvm_active_passive_enum)::exists(this, "env.m_gpio_agent", "is_active"))
+            uvm_config_db#(uvm_active_passive_enum)::set(this, "env.m_gpio_agent", "is_active", UVM_PASSIVE);
         env = soc_env::type_id::create("env", this);
     endfunction
     

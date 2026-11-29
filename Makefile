@@ -1363,6 +1363,12 @@ xprop-gate:
 	RUN_ROOT=$(BUILD_DIR)/xprop_gate scripts/run_xprop_gate.sh
 .PHONY: xprop-gate
 
+uvm-ral-periph-gate:
+	$(MAKE) firmware FW_NAME=apb_bit_sweep_idle
+	FW_HEX=$(BUILD_DIR)/firmware/apb_bit_sweep_idle/firmware.hex TESTNAME=soc_ral_hw_reset_test SEED=1 RUN_DIR=$(BUILD_DIR)/uvm/ral_hw_reset tb/uvm_tb/run_uvm.sh
+	FW_HEX=$(BUILD_DIR)/firmware/apb_bit_sweep_idle/firmware.hex TESTNAME=soc_ral_bit_bash_test SEED=1 RUN_DIR=$(BUILD_DIR)/uvm/ral_bit_bash tb/uvm_tb/run_uvm.sh
+.PHONY: uvm-ral-periph-gate
+
 frontend-baseline-gate: rtl-frontend-compile rtl-lint-hygiene-gate verilator-lint-gate spyglass-lint-gate xprop-gate verification-foundation-gate ddr-contract-entry-audit vc-formal-gate dut-block-unit-gate perf-benchmark-baseline-gate coverage-strict-clean-gate
 	@if [ -d "$(BUILD_DIR)/verify_commercial_cov/report_commercial" ]; then \
 		python3 scripts/check_commercial_coverage.py "$(BUILD_DIR)/verify_commercial_cov/report_commercial" --require-100-groups; \

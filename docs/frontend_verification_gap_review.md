@@ -37,7 +37,7 @@
 | 5 | 存储通路行为模型 | 🔴 未开始（方案已定） | RTL 边界整改见 [memory_path_productization_plan.md](memory_path_productization_plan.md)；PHY/器件签核外部输入阻塞 |
 | 6 | ISA 合规 / 长程 cosim | 🔴 未开始 | |
 | 7 | 多核一致性 | 🔴 未开始 | 依赖产品拍板 |
-| 8 | UVM 外设 agent / RAL | 🔴 未开始 | 无 `uvm_reg`，agent 目录仅有 AXI |
+| 8 | UVM 外设 agent / RAL | 🟢 基本完成 | 已落地 UVM RAL（[soc_ral_block.sv](../tb/uvm_tb/ral/soc_ral_block.sv) + [axi_ral_adapter.sv](../tb/uvm_tb/ral/axi_ral_adapter.sv)，覆盖 Timer/GPIO/DMA/VIC/QSPI/WDT/Boot Status）、4 类外设 Agent（APB/GPIO/JTAG/QSPI）与 [soc_peripheral_scoreboard.sv](../tb/uvm_tb/env/soc_peripheral_scoreboard.sv)；`make uvm-ral-periph-gate`（`uvm_reg_hw_reset_seq`、`uvm_reg_bit_bash_seq`、RO/WO/W1C 策略及 GPIO 主动回环）实测 0 error/0 warning（UART/DDR 物理级 Agent 待对应接口产品化后补齐） |
 | 9 | EJTAG / 调试架构 | 🔴 未开始 | `mips_cp0.v:351` 中 `EP=0` |
 | 10 | RAS / 故障注入 | 🔴 未开始 | |
 | 11 | 多时钟/低功耗 | 🔴 未开始 | 见 §1 时钟库使用情况 |
@@ -143,7 +143,7 @@
 |---|---|---|---|
 | 6 | ISA 合规与长程 cosim | 没有官方或第三方 compliance suite；Linux 差分约 6.6e7 条指令，单一负载；随机 ISG 有 15 个种子 | MIPS32 R2 compliance（含特权态），≥1e9 条指令、多种子、多负载（busybox/LTP/stress-ng/FPU）cosim，并纳入夜间回归 |
 | 7 | 多核一致性 | 有 `dual_core_axi_subsystem`、IPI、TLB shootdown 切片；MESI/directory 标为 deferred | 若双核进产品：一致性随机测试、litmus（MP/SB/LB）、LL/SC 跨核竞争、snoop × eviction |
-| 8 | UVM 环境只覆盖总线 | `tb/uvm_tb/agents` 只有 AXI master/slave agent；**全仓库没有 `uvm_reg`（RAL）** | RAL + 复位值/bit-bash/access policy 自动测试；补 APB/UART/QSPI/JTAG/GPIO/DDR agent 与 scoreboard |
+| 8 | UVM 外设 Agent 与 RAL（🟢 基本完成） | 已在 `tb/uvm_tb/ral/` 落地 `uvm_reg` RAL（7 大 APB 外设、`axi_ral_adapter`），在 `tb/uvm_tb/agents/` 新增 APB/GPIO/JTAG/QSPI Agent 及 `soc_peripheral_scoreboard`；`make uvm-ral-periph-gate` 实测通过（`uvm_reg_hw_reset_seq` 34 寄存器、`uvm_reg_bit_bash_seq` 33 寄存器、RO/WO/W1C 策略、GPIO 主动回环，`apb_wr=1670`/`apb_rd=1669`/`gpio_out_checks=80`，0 error） | 后续随 UART 物理管脚与 DDR4 DFI 产品化补齐 UART/DDR Agent |
 | 9 | 调试架构 | 没有 EJTAG（`mips_cp0.v:351` 的 EP=0），没有 SDBBP/DERET/DEPC、硬件断点、trace；JTAG 只是自定义 AXI master | EJTAG 或等价 debug spec，才能接 OpenOCD/GDB；验证 debug mode 进出、单步、断点 × 异常交互 |
 | 10 | RAS / 故障注入 | 有 `ecc_secded_32`（仅被 `axi_ddr4_controller` 使用）与 cache parity gate，F.8 全部未勾 | SRAM/DDR ECC 单/双比特注入、AXI SLVERR/DECERR 传播矩阵、WDT 复位 × 在途事务、复位场景全组合 |
 | 11 | 时钟/复位/低功耗 | 单时钟、单复位输入；ICG/PLL 未接（见 §1.2 第 4 点）；E.2 未勾 | 多时钟域集成与 CDC、clock-gating 下的功能仿真；若有电源域则 UPF power-aware 仿真 |
