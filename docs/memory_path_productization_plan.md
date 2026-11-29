@@ -79,11 +79,11 @@ flowchart LR
 > - 现有固件最大 6,145 字（`cp0_sweep`，约 24 KB），均在 64 KB 内。
 > - S0 例化的 `axi_ddr_model` 用的是 `DDR_DEPTH_WORDS`（4M/8M 字），`SRAM_DEPTH_WORDS` 参数在 RTL 中**未被使用**，阵列超出实际可寻址容量 32–64 倍。
 >
-> **WP1 需拍板的两点**：
-> 1. S0 物理容量：产品 64 KB 是否保留，Linux 配置是否需要 128 KB（或改为 Linux 也只用 64 KB、异常桩挪到 DDR）。
-> 2. S0 时序：默认配置下 `axi_ddr_model`（`FAST_MODE=0`）带 LFSR 随机延迟，换成确定性 SRAM 控制器后周期行为会变；需复跑覆盖率与 Linux 差分，确认 IRQ 重放调度不受影响。
+> **WP1 拍板决议**：
+> 1. **S0 物理容量统一为 128 KB（`SRAM_DEPTH_WORDS = 32768`，`32768 × 32-bit`）**：产品与 Linux 共用同一容量与地址映射，消除 `#ifdef SOC_LINUX_BOOT_ENABLE` 导致的 SRAM 容量分叉。
+> 2. **S0 时序**：默认配置下 `axi_ddr_model`（`FAST_MODE=0`）带 LFSR 随机延迟，换成确定性 SRAM 控制器后周期行为会变；WP1 完成后复跑覆盖率与 Linux 全量差分，确认 IRQ 重放调度不受影响。
 
-### WP2 Boot ROM 产品化（S4）【现在可做】
+### WP2 Boot ROM 产品化（S4）【已完成】
 
 1. 新建 `rtl/cache/rom_sp_wrapper.v`（或 `rtl/perips/`）：同步读 ROM 宏占位；`$readmemh` / `+BOOT_ROM_HEX` 仅在 `` `ifndef SYNTHESIS `` 内。
 2. `axi_boot_rom` 只保留 AXI 读状态机 + 写通道 `SLVERR` 响应，阵列经 `rom_sp_wrapper` 例化。

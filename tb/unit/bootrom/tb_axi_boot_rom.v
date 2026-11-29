@@ -148,10 +148,10 @@ module tb_axi_boot_rom;
         repeat (3) @(posedge clk);
         rst_n = 1'b1;
         @(negedge clk);
-        dut.rom[0] = 32'h3C08_1000;
-        dut.rom[1] = 32'h4088_6000;
-        dut.rom[2] = 32'h0000_0000;
-        dut.rom[3] = 32'h0800_0000;
+        dut.u_rom_macro.rom[0] = 32'h3C08_1000;
+        dut.u_rom_macro.rom[1] = 32'h4088_6000;
+        dut.u_rom_macro.rom[2] = 32'h0000_0000;
+        dut.u_rom_macro.rom[3] = 32'h0800_0000;
 
         issue_read(4'hA, 32'h1FC0_0000, 8'd3, 3'd2);
         read_beat(4'hA, 32'h3C08_1000, 2'b00, 1'b0);
@@ -176,7 +176,7 @@ module tb_axi_boot_rom;
         read_beat(4'hF, 32'h3C08_1000, 2'b00, 1'b1);
 
         // Pattern toggle across write channels (4-beat write SLVERR) and ROM contents read
-        dut.rom[4] = 32'hFFFF_FFFF; dut.rom[5] = 32'hAAAA_5555; dut.rom[6] = 32'h5555_AAAA; dut.rom[7] = 32'h0000_0000;
+        dut.u_rom_macro.rom[4] = 32'hFFFF_FFFF; dut.u_rom_macro.rom[5] = 32'hAAAA_5555; dut.u_rom_macro.rom[6] = 32'h5555_AAAA; dut.u_rom_macro.rom[7] = 32'h0000_0000;
         issue_read(4'h0, 32'h1FC0_0010, 8'd3, 3'd2);
         read_beat(4'h0, 32'hFFFF_FFFF, 2'b00, 1'b0);
         read_beat(4'h0, 32'hAAAA_5555, 2'b00, 1'b0);

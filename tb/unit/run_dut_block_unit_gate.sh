@@ -211,7 +211,7 @@ mkdir -p "${BOOTROM_DIR}"
     cd "${BOOTROM_DIR}"
     vcs -full64 -sverilog -timescale=1ns/1ps \
         +incdir+"${ROOT_DIR}/rtl/include" +incdir+"${ROOT_DIR}/rtl/perips" \
-        "${ROOT_DIR}/rtl/perips/axi_boot_rom.v" "${ROOT_DIR}/tb/unit/bootrom/tb_axi_boot_rom.v" \
+        "${ROOT_DIR}/rtl/perips/rom_sp_wrapper.v" "${ROOT_DIR}/rtl/perips/axi_boot_rom.v" "${ROOT_DIR}/tb/unit/bootrom/tb_axi_boot_rom.v" \
         -l compile.log
     ./simv -no_save -l sim.log
 

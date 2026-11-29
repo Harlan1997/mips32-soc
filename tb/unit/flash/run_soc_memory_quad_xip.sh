@@ -19,6 +19,7 @@ vcs -full64 -sverilog -timescale=1ns/1ps \
     "${ROOT_DIR}/rtl/perips/axi_ddr_model.v" \
     "${ROOT_DIR}/rtl/perips/axi_flash_image_model.v" \
     "${ROOT_DIR}/rtl/perips/axi_spi_flash.v" \
+    "${ROOT_DIR}/rtl/perips/rom_sp_wrapper.v" \
     "${ROOT_DIR}/rtl/perips/axi_boot_rom.v" \
     "${ROOT_DIR}/rtl/perips/qspi_cmd_behavioral.v" \
     "${ROOT_DIR}/rtl/perips/qspi_axi_xip.v" \

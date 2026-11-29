@@ -120,7 +120,7 @@ run_u axi_spi_flash "+tree tb_axi_spi_flash.dut" "
 
 run_u boot_rom "+tree tb_axi_boot_rom.dut" "
     ${EDA} vcs -j1 -full64 -sverilog -timescale=1ns/1ps +incdir+'${ROOT}/rtl/include' +incdir+'${ROOT}/rtl/perips' ${CM_COMP} -cm_dir \"\${VDB_DIR}\" -cm_hier \"\${HIER_CFG}\" \
-        '${ROOT}/rtl/perips/axi_boot_rom.v' '${ROOT}/tb/unit/bootrom/tb_axi_boot_rom.v' -top tb_axi_boot_rom -l compile.log &&
+        '${ROOT}/rtl/perips/rom_sp_wrapper.v' '${ROOT}/rtl/perips/axi_boot_rom.v' '${ROOT}/tb/unit/bootrom/tb_axi_boot_rom.v' -top tb_axi_boot_rom -l compile.log &&
     timeout 60s ${EDA} ./simv -no_save ${CM} -cm_dir \"\${VDB_DIR}\" -cm_name boot_rom -l sim.log &&
     grep -q 'REGRESSION_TEST_SUCCESS axi_boot_rom' sim.log
 "
@@ -128,7 +128,7 @@ run_u boot_rom "+tree tb_axi_boot_rom.dut" "
 run_u boot_rom_plus "+tree tb_wrap_boot_rom_plus.u_tb.dut" "
     printf 'module tb_wrap_boot_rom_plus;\n  tb_axi_boot_rom u_tb();\nendmodule\n' > wrap.sv &&
     ${EDA} vcs -j1 -full64 -sverilog -timescale=1ns/1ps +incdir+'${ROOT}/rtl/include' ${CM_COMP} -cm_dir \"\${VDB_DIR}\" -cm_hier \"\${HIER_CFG}\" \
-        '${ROOT}/rtl/perips/axi_boot_rom.v' '${ROOT}/tb/unit/bootrom/tb_axi_boot_rom.v' wrap.sv -top tb_wrap_boot_rom_plus -l compile.log &&
+        '${ROOT}/rtl/perips/rom_sp_wrapper.v' '${ROOT}/rtl/perips/axi_boot_rom.v' '${ROOT}/tb/unit/bootrom/tb_axi_boot_rom.v' wrap.sv -top tb_wrap_boot_rom_plus -l compile.log &&
     timeout 60s ${EDA} ./simv -no_save +BOOT_ROM_HEX='${ROOT}/build/firmware/soc_smoke/firmware.hex' ${CM} -cm_dir \"\${VDB_DIR}\" -cm_name boot_rom_plus -l sim.log &&
     grep -q 'REGRESSION_TEST_SUCCESS axi_boot_rom' sim.log
 "
@@ -409,7 +409,7 @@ run_u ddr_periph_d4_cov "+tree tb_ddr_periph_d4_cov.u_phy\n+tree tb_ddr_periph_d
         '${ROOT}/rtl/perips/ddr4_phy_behavioral.v' '${ROOT}/rtl/perips/ecc_secded_32.v' '${ROOT}/rtl/perips/ddr4_backing_mem_behavioral.v' '${ROOT}/rtl/perips/axi_ddr4_controller.v' \
         '${ROOT}/rtl/perips/apb_axi_dma.v' '${ROOT}/rtl/cpu/mmu_asid_allocator.v' '${ROOT}/rtl/cpu/mmu_page_table_allocator.v' \
         '${ROOT}/rtl/cpu/mmu_page_frame_allocator.v' '${ROOT}/rtl/cpu/mmu_context_allocator.v' '${ROOT}/rtl/cpu/mmu_tlb_shootdown_mailbox.v' \
-        '${ROOT}/rtl/perips/apb_mmu_context_status.v' '${ROOT}/rtl/perips/apb_timer.v' '${ROOT}/rtl/perips/axi_boot_rom.v' \
+        '${ROOT}/rtl/perips/apb_mmu_context_status.v' '${ROOT}/rtl/perips/apb_timer.v' '${ROOT}/rtl/perips/rom_sp_wrapper.v' '${ROOT}/rtl/perips/axi_boot_rom.v' \
         '${ROOT}/rtl/perips/qspi_cmd_behavioral.v' '${ROOT}/rtl/perips/apb_uart_16550.v' '${ROOT}/rtl/clock/reset_sync.v' '${ROOT}/rtl/clock/sync_2ff.v' '${ROOT}/rtl/perips/jtag_debug_top.v' \
         '${ROOT}/rtl/soc_debug_subsystem.v' '${ROOT}/tb/coverage/unit_benches/tb_ddr_periph_d4_cov.sv' -top tb_ddr_periph_d4_cov -l compile.log &&
     timeout 60s ${EDA} ./simv -no_save ${CM} -cm_dir \"\${VDB_DIR}\" -cm_name ddr_periph_d4_cov -l sim.log &&
@@ -1174,7 +1174,7 @@ run_u soc_memory_quad_xip "+tree tb_soc_memory_quad_xip.dut\n-module axi_sram\n-
     ${EDA} vcs -j1 -full64 -sverilog -timescale=1ns/1ps +incdir+'${ROOT}/rtl/include' ${CM_COMP} -cm_dir \"\${VDB_DIR}\" -cm_hier \"\${HIER_CFG}\" \
         '${ROOT}/rtl/axi/axi_read_timeout_guard.v' '${ROOT}/rtl/perips/ecc_secded_32.v' '${ROOT}/rtl/perips/ddr4_backing_mem_behavioral.v' '${ROOT}/rtl/perips/axi_ddr4_controller.v' \
         '${ROOT}/rtl/perips/axi_ddr_model.v' '${ROOT}/rtl/perips/axi_flash_image_model.v' '${ROOT}/rtl/perips/axi_spi_flash.v' \
-        '${ROOT}/rtl/perips/axi_boot_rom.v' '${ROOT}/rtl/perips/qspi_cmd_behavioral.v' '${ROOT}/rtl/perips/qspi_axi_xip.v' \
+        '${ROOT}/rtl/perips/rom_sp_wrapper.v' '${ROOT}/rtl/perips/axi_boot_rom.v' '${ROOT}/rtl/perips/qspi_cmd_behavioral.v' '${ROOT}/rtl/perips/qspi_axi_xip.v' \
         '${ROOT}/rtl/perips/qspi_retry_policy.v' '${ROOT}/rtl/perips/qspi_flash_quad_behavioral.v' \
         '${ROOT}/rtl/cache/l2_cache.v' '${ROOT}/rtl/cache/sram_async_rd_wrapper.v' '${ROOT}/rtl/cache/l2_cache_wt.v' '${ROOT}/rtl/soc_memory_subsystem.v' \
         '${ROOT}/tb/unit/flash/tb_soc_memory_quad_xip.sv' -l compile.log &&

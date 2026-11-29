@@ -54,51 +54,30 @@ module axi_boot_rom #(
 );
 
     localparam integer ROM_WORDS = ROM_BYTES / 4;
+    localparam integer ROM_ADDR_WIDTH = (ROM_WORDS <= 2)     ? 1  :
+                                        (ROM_WORDS <= 4)     ? 2  :
+                                        (ROM_WORDS <= 8)     ? 3  :
+                                        (ROM_WORDS <= 16)    ? 4  :
+                                        (ROM_WORDS <= 32)    ? 5  :
+                                        (ROM_WORDS <= 64)    ? 6  :
+                                        (ROM_WORDS <= 128)   ? 7  :
+                                        (ROM_WORDS <= 256)   ? 8  :
+                                        (ROM_WORDS <= 512)   ? 9  :
+                                        (ROM_WORDS <= 1024)  ? 10 :
+                                        (ROM_WORDS <= 2048)  ? 11 :
+                                        (ROM_WORDS <= 4096)  ? 12 :
+                                        (ROM_WORDS <= 8192)  ? 13 :
+                                        (ROM_WORDS <= 16384) ? 14 :
+                                        (ROM_WORDS <= 32768) ? 15 : 16;
     localparam [1:0] AXI_OKAY   = `SOC_AXI_RESP_OKAY;
     localparam [1:0] AXI_SLVERR = `SOC_AXI_RESP_SLVERR;
     localparam [1:0] AXI_DECERR = `SOC_AXI_RESP_DECERR;
-
-    reg [31:0] rom [0:ROM_WORDS-1];
-    integer i;
-    // Long aggregate build paths are valid simulation inputs; do not truncate
-    // the Boot ROM image plusarg at the legacy 128-character buffer limit.
-    // synopsys translate_off
-    reg [4095:0] image_hex;
-    // synopsys translate_on
-
-    initial begin
-        for (i = 0; i < ROM_WORDS; i = i + 1) begin
-            rom[i] = 32'd0;
-        end
-        // synopsys translate_off
-        image_hex = "";
-        if (ROM_INIT_FILE != "") begin
-            $readmemh(ROM_INIT_FILE, rom);
-        end else if ($value$plusargs("BOOT_ROM_HEX=%s", image_hex)) begin
-            $display("axi_boot_rom: loading image from %0s", image_hex);
-            $readmemh(image_hex, rom);
-        end
-        // synopsys translate_on
-    end
 
     function addr_in_range;
         input [31:0] addr;
         begin
             addr_in_range = (addr >= `SOC_BOOT_ROM_BASE) &&
                             (addr <= (`SOC_BOOT_ROM_BASE + ROM_BYTES - 4));
-        end
-    endfunction
-
-    function [31:0] rom_read_word;
-        input [31:0] addr;
-        integer word_index;
-        begin
-            if (addr_in_range(addr)) begin
-                word_index = (addr - `SOC_BOOT_ROM_BASE) >> 2;
-                rom_read_word = rom[word_index];
-            end else begin
-                rom_read_word = 32'd0;
-            end
         end
     endfunction
 
@@ -110,11 +89,32 @@ module axi_boot_rom #(
     reg [2:0]  rd_size;
     reg [1:0]  rd_burst;
 
+    wire        rom_rd_en = (!rd_busy && s_arvalid && s_arready) ||
+                            (rd_busy && s_rvalid && s_rready && (rd_beat != rd_len));
+    wire [31:0] rom_next_byte_addr = !rd_busy ? s_araddr :
+                                     ((rd_burst == 2'b01) ?
+                                      (rd_addr + (32'd1 << rd_size)) : rd_addr);
+    wire [31:0] rom_next_offset = rom_next_byte_addr - `SOC_BOOT_ROM_BASE;
+    wire [ROM_ADDR_WIDTH-1:0] rom_word_addr = rom_next_offset[ROM_ADDR_WIDTH+1:2];
+    wire [31:0] rom_rdata;
+
+    rom_sp_wrapper #(
+        .DEPTH_WORDS   (ROM_WORDS),
+        .ADDR_WIDTH    (ROM_ADDR_WIDTH),
+        .DATA_WIDTH    (32),
+        .ROM_INIT_FILE (ROM_INIT_FILE)
+    ) u_rom_macro (
+        .clk   (clk),
+        .en    (rom_rd_en),
+        .addr  (rom_word_addr),
+        .rdata (rom_rdata)
+    );
+
     wire rd_error = !addr_in_range(rd_addr) || (rd_size > 3'd2);
 
     assign s_arready = !rd_busy;
     assign s_rid     = rd_id;
-    assign s_rdata   = rom_read_word(rd_addr);
+    assign s_rdata   = addr_in_range(rd_addr) ? rom_rdata : 32'd0;
     assign s_rresp   = rd_error ? AXI_DECERR : AXI_OKAY;
     assign s_rlast   = rd_busy && (rd_beat == rd_len);
     assign s_rvalid  = rd_busy;

@@ -60,9 +60,7 @@ for dp, _, fns in os.walk(rtl_root):
                 if not in_translate_off and re.search(r"\$(finish|stop)\b", code_only):
                     unguarded_fatal.append(f"{rel}:{ln}: {line.strip()}")
                 elif not is_guarded_debug and re.search(r"\$(display|write|value\$plusargs|test\$plusargs)\b", code_only):
-                    # axi_boot_rom/axi_ddr4_controller initial preload blocks are tracked separately under P0-#4
-                    if rel not in ("perips/axi_boot_rom.v", "perips/axi_ddr4_controller.v"):
-                        unguarded_debug.append(f"{rel}:{ln}: {line.strip()}")
+                    unguarded_debug.append(f"{rel}:{ln}: {line.strip()}")
 
 if unguarded_fatal:
     print("ERROR: unguarded $finish/$stop in synthesizable RTL:", file=sys.stderr)
