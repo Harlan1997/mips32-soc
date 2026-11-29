@@ -26,4 +26,24 @@ module gray_counter #(
 
     assign gray = bin ^ (bin >> 1);
 
+`ifdef FORMAL
+    reg f_past_valid = 1'b0;
+    reg [WIDTH-1:0] f_prev_gray = {WIDTH{1'b0}};
+    always @(posedge clk) begin
+        f_past_valid <= 1'b1;
+        if (!f_past_valid)
+            assume (!rst_n);
+        if (rst_n) begin
+            // Combinational next-Gray invariant: incrementing by 1 flips 1 bit
+            assert ($countones(((bin + 1'b1) ^ ((bin + 1'b1) >> 1)) ^ gray) == 1);
+            // Sequential Gray invariant: at most 1 bit changes per cycle
+            assert ($countones(gray ^ f_prev_gray) <= 1);
+        end
+    end
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) f_prev_gray <= {WIDTH{1'b0}};
+        else        f_prev_gray <= gray;
+    end
+`endif
+
 endmodule

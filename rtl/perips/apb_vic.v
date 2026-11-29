@@ -230,6 +230,48 @@ module apb_vic #(
     assign vec_id   = best_id_r;
     assign vec_prio = best_pri_r;
 
+`ifdef FORMAL
+    // Formal contract for 32-source priority arbitration, tie-breaking, and preemption
+    reg f_past_valid = 1'b0;
+    always @(posedge clk) begin
+        f_past_valid <= 1'b1;
+        if (!f_past_valid)
+            assume (!rst_n);
+        if (rst_n) begin
+            assert (pready && !pslverr);
+            if (pending == {NUM_SOURCES{1'b0}}) begin
+                assert (!irq);
+                assert (vec_id == 8'hFF);
+            end else begin
+                assert (vec_id < NUM_SOURCES[7:0]);
+                assert (pending[vec_id[$clog2(NUM_SOURCES)-1:0]]);
+                assert (vec_prio == prio_r[vec_id[$clog2(NUM_SOURCES)-1:0]]);
+            end
+            if (any_active_r)
+                assert (irq == (any_pend_r && (vec_prio > running_prio_r)));
+            else
+                assert (irq == any_pend_r);
+
+            cover (irq);
+            cover (irq && any_active_r);
+            cover (irq && (vec_id == 8'd0) && pending[1] && (prio_r[0] == prio_r[1]));
+        end
+    end
+
+    genvar fs;
+    generate
+        for (fs = 0; fs < NUM_SOURCES; fs = fs + 1) begin : g_formal_prio
+            always @(posedge clk) begin
+                if (rst_n && (pending != {NUM_SOURCES{1'b0}}) && pending[fs]) begin
+                    assert (prio_r[fs] <= vec_prio);
+                    if (prio_r[fs] == vec_prio)
+                        assert (fs >= vec_id);
+                end
+            end
+        end
+    endgenerate
+`endif
+
     // ------------------------------------------------------------------
     // APB Read Data Bus
     // ------------------------------------------------------------------

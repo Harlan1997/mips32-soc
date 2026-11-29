@@ -52,9 +52,15 @@ module mips_regfile (
     // Sixteen 32-register sets. Set zero is the legacy bank. Register zero is
     // hardwired to zero in every set and is never written.
     reg [31:0] regs [0:511];
+`ifdef SYNTHESIS
+    wire [3:0] active_set = current_set;
+    wire [3:0] active_prev_set = previous_set;
+    wire [3:0] restore_set = ctx_restore_set;
+`else
     wire [3:0] active_set = (^current_set === 1'bx) ? 4'd0 : current_set;
     wire [3:0] active_prev_set = (^previous_set === 1'bx) ? 4'd0 : previous_set;
     wire [3:0] restore_set = (^ctx_restore_set === 1'bx) ? active_set : ctx_restore_set;
+`endif
     wire [8:0] active_ridx1 = {active_set, raddr1};
     wire [8:0] active_ridx2 = {active_set, raddr2};
     wire [8:0] active_shadow_ridx = {active_prev_set, shadow_raddr};

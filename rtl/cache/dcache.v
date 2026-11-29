@@ -474,6 +474,15 @@ module dcache #(
             plru_rdata <= plru_ram[((state == IDLE) && cache_op_valid) ?
                                    cache_op_addr[10:5] : lookup_addr[10:5]];
         end
+        if (ENABLE_COHERENCY && coh_snoop_valid) begin
+            // tag_rdata is a registered lookup snapshot and can still describe a
+            // line invalidated on this same clock edge. Drop its valid bits for
+            // the duration of the snoop; the next lookup repopulates it.
+            tag_rdata[0][TAG_BITS+1] <= 1'b0;
+            tag_rdata[1][TAG_BITS+1] <= 1'b0;
+            tag_rdata[2][TAG_BITS+1] <= 1'b0;
+            tag_rdata[3][TAG_BITS+1] <= 1'b0;
+        end
     end
 
     // Next State Logic
@@ -573,46 +582,20 @@ module dcache #(
             state <= next_state;
             coh_snoop_block <= ENABLE_COHERENCY && coh_snoop_valid;
             if (ENABLE_COHERENCY && coh_snoop_valid) begin
-                // tag_rdata is a registered lookup snapshot and can still
-                // describe a line invalidated on this same clock edge. Drop
-                // its valid bits for the duration of the snoop; the next
-                // lookup will repopulate the snapshot from tag_ram.
-                tag_rdata[0][TAG_BITS+1] <= 1'b0;
-                tag_rdata[1][TAG_BITS+1] <= 1'b0;
-                tag_rdata[2][TAG_BITS+1] <= 1'b0;
-                tag_rdata[3][TAG_BITS+1] <= 1'b0;
+                // Invalidates matching tag_ram entries (tag_rdata snapshot valid
+                // bits are cleared in the dedicated read-snapshot block above).
                 if (tag_ram[0][coh_snoop_addr_norm[10:5]][TAG_BITS+1] &&
                     tag_ram[0][coh_snoop_addr_norm[10:5]][TAG_BITS-1:0] == coh_snoop_addr_norm[31:11])
-                    begin
-                        tag_ram[0][coh_snoop_addr_norm[10:5]][TAG_BITS+1] <= 1'b0;
-                        if (tag_rdata[0][TAG_BITS+1] &&
-                            tag_rdata[0][TAG_BITS-1:0] == coh_snoop_addr_norm[31:11])
-                            tag_rdata[0][TAG_BITS+1] <= 1'b0;
-                    end
+                    tag_ram[0][coh_snoop_addr_norm[10:5]][TAG_BITS+1] <= 1'b0;
                 if (tag_ram[1][coh_snoop_addr_norm[10:5]][TAG_BITS+1] &&
                     tag_ram[1][coh_snoop_addr_norm[10:5]][TAG_BITS-1:0] == coh_snoop_addr_norm[31:11])
-                    begin
-                        tag_ram[1][coh_snoop_addr_norm[10:5]][TAG_BITS+1] <= 1'b0;
-                        if (tag_rdata[1][TAG_BITS+1] &&
-                            tag_rdata[1][TAG_BITS-1:0] == coh_snoop_addr_norm[31:11])
-                            tag_rdata[1][TAG_BITS+1] <= 1'b0;
-                    end
+                    tag_ram[1][coh_snoop_addr_norm[10:5]][TAG_BITS+1] <= 1'b0;
                 if (tag_ram[2][coh_snoop_addr_norm[10:5]][TAG_BITS+1] &&
                     tag_ram[2][coh_snoop_addr_norm[10:5]][TAG_BITS-1:0] == coh_snoop_addr_norm[31:11])
-                    begin
-                        tag_ram[2][coh_snoop_addr_norm[10:5]][TAG_BITS+1] <= 1'b0;
-                        if (tag_rdata[2][TAG_BITS+1] &&
-                            tag_rdata[2][TAG_BITS-1:0] == coh_snoop_addr_norm[31:11])
-                            tag_rdata[2][TAG_BITS+1] <= 1'b0;
-                    end
+                    tag_ram[2][coh_snoop_addr_norm[10:5]][TAG_BITS+1] <= 1'b0;
                 if (tag_ram[3][coh_snoop_addr_norm[10:5]][TAG_BITS+1] &&
                     tag_ram[3][coh_snoop_addr_norm[10:5]][TAG_BITS-1:0] == coh_snoop_addr_norm[31:11])
-                    begin
-                        tag_ram[3][coh_snoop_addr_norm[10:5]][TAG_BITS+1] <= 1'b0;
-                        if (tag_rdata[3][TAG_BITS+1] &&
-                            tag_rdata[3][TAG_BITS-1:0] == coh_snoop_addr_norm[31:11])
-                            tag_rdata[3][TAG_BITS+1] <= 1'b0;
-                    end
+                    tag_ram[3][coh_snoop_addr_norm[10:5]][TAG_BITS+1] <= 1'b0;
                 if (req_buf_valid &&
                     (state == REFILL_REQ || state == REFILL_DATA || state == WRITE_MERGE) &&
                     (req_buf_addr[31:5] == coh_snoop_addr_norm[31:5]))
@@ -914,5 +897,36 @@ module dcache #(
             endcase
         end
     end
+
+`ifdef FORMAL
+    reg f_past_valid = 1'b0;
+    always @(posedge clk) begin
+        f_past_valid <= 1'b1;
+        if (!f_past_valid)
+            assume (!rst_n);
+        if (rst_n) begin
+            assert (state <= CACHE_DONE);
+            cover (state == REFILL_REQ);
+            cover (state == WRITEBACK_REQ);
+            cover (state == CACHE_LOOKUP);
+        end
+        if (f_past_valid && rst_n && $past(rst_n)) begin
+            if ($past(arvalid && !arready)) begin
+                assert (arvalid);
+                assert (araddr == $past(araddr));
+            end
+            if ($past(awvalid && !awready)) begin
+                assert (awvalid);
+                assert (awaddr == $past(awaddr));
+            end
+            if ($past(wvalid && !wready)) begin
+                assert (wvalid);
+                assert (wdata == $past(wdata));
+                assert (wstrb == $past(wstrb));
+                assert (wlast == $past(wlast));
+            end
+        end
+    end
+`endif
 
 endmodule

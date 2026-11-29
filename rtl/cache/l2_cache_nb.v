@@ -981,4 +981,30 @@ module l2_cache_nb #(
         end
     end
 
+`ifdef FORMAL
+    reg f_past_valid = 1'b0;
+    always @(posedge clk) begin
+        f_past_valid <= 1'b1;
+        if (!f_past_valid)
+            assume (!rst_n);
+        if (rst_n) begin
+            assert (acc_state <= ACC_WCOMMIT);
+            assert (me_state <= ME_REFILL_R);
+            cover (acc_state == ACC_WCOMMIT);
+            cover (me_state == ME_REFILL_R);
+            cover (mshr_valid[0]);
+        end
+        if (f_past_valid && rst_n && $past(rst_n)) begin
+            if ($past(m_arvalid && !m_arready)) begin
+                assert (m_arvalid);
+                assert (m_araddr == $past(m_araddr));
+            end
+            if ($past(m_awvalid && !m_awready)) begin
+                assert (m_awvalid);
+                assert (m_awaddr == $past(m_awaddr));
+            end
+        end
+    end
+`endif
+
 endmodule

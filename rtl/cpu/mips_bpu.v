@@ -197,4 +197,51 @@ module mips_bpu #(
     // controlled by resolve_valid, which the CPU suppresses for exceptions.
     wire _unused_ok = &{1'b0, resolve_mispredict, flush_if};
 
+`ifdef FORMAL
+    reg f_past_valid = 1'b0;
+    reg f_btb_pend = 1'b0;
+    reg [BTB_IDX_BITS-1:0] f_btb_idx = {BTB_IDX_BITS{1'b0}};
+    reg [BTB_TAG_BITS-1:0] f_btb_tag = {BTB_TAG_BITS{1'b0}};
+    reg [ADDR_WIDTH-1:0]   f_btb_tgt = {ADDR_WIDTH{1'b0}};
+    reg f_bht_pend = 1'b0;
+    reg [BHT_IDX_BITS-1:0] f_bht_idx = {BHT_IDX_BITS{1'b0}};
+    reg [1:0] f_bht_exp = 2'b01;
+
+    always @(posedge clk) begin
+        f_past_valid <= 1'b1;
+        if (!f_past_valid) begin
+            assume (!rst_n);
+            f_btb_pend <= 1'b0;
+            f_bht_pend <= 1'b0;
+        end else if (!rst_n) begin
+            f_btb_pend <= 1'b0;
+            f_bht_pend <= 1'b0;
+        end else begin
+            if (f_btb_pend) begin
+                assert (btb_valid[f_btb_idx]);
+                assert (btb_tag[f_btb_idx] == f_btb_tag);
+                assert (btb_target[f_btb_idx] == f_btb_tgt);
+            end
+            if (f_bht_pend) begin
+                assert (bht_ctr[f_bht_idx] == f_bht_exp);
+            end
+            f_btb_pend <= resolve_valid && (resolve_type != 2'b00 || resolve_taken);
+            f_btb_idx  <= upd_btb_idx;
+            f_btb_tag  <= upd_tag;
+            f_btb_tgt  <= resolve_target;
+
+            f_bht_pend <= resolve_valid && (resolve_type == 2'b00);
+            f_bht_idx  <= upd_bht_idx;
+            if (resolve_taken)
+                f_bht_exp <= (bht_ctr[upd_bht_idx] == 2'b11) ? 2'b11 : (bht_ctr[upd_bht_idx] + 2'd1);
+            else
+                f_bht_exp <= (bht_ctr[upd_bht_idx] == 2'b00) ? 2'b00 : (bht_ctr[upd_bht_idx] - 2'd1);
+
+            cover (predict_hit && predict_taken);
+            cover (resolve_valid && (resolve_type == 2'b00) && flush_if);
+            cover (resolve_valid && (resolve_type == 2'b11));
+        end
+    end
+`endif
+
 endmodule

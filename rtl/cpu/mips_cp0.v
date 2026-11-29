@@ -993,4 +993,22 @@ module mips_cp0 #(
     assign cp0_config_k0_out = cp0_config_k0;
     assign hwrena_out        = cp0_hwrena;
 
+`ifdef FORMAL
+    reg f_past_valid = 1'b0;
+    always @(posedge clk) begin
+        f_past_valid <= 1'b1;
+        if (!f_past_valid)
+            assume (!rst_n);
+        if (rst_n) begin
+            assert (exl_out == cp0_status[1]);
+            assert (bev_out == cp0_status[22]);
+            if (cp0_status[1] || cp0_status[2] || !cp0_status[0])
+                assert (!intr_req);
+            cover (intr_req);
+            cover (except_req);
+            cover (eret);
+        end
+    end
+`endif
+
 endmodule

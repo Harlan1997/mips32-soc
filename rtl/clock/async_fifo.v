@@ -72,4 +72,14 @@ module async_fifo #(
                                         rd_gray_at_wr[DEPTH_LOG2-2:0]});
     assign rd_empty = (rd_gray == wr_gray_at_rd);
 
+`ifdef FORMAL
+    // No overflow / underflow invariant: modular occupancy never exceeds DEPTH
+    // when both clock domains share a common reset release.
+    wire [DEPTH_LOG2:0] f_occ = wr_bin - rd_bin;
+    always @(*) begin
+        if (wr_rst_n && rd_rst_n)
+            assert (f_occ <= DEPTH[DEPTH_LOG2:0]);
+    end
+`endif
+
 endmodule

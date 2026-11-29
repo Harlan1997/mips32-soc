@@ -44,6 +44,7 @@ module apb_timer (
             r_load <= 32'd0;
             r_int  <= 32'd0;
         end else begin
+            r_int[31:1] <= 31'd0;
             if (write_en) begin
                 case (paddr[7:0])
                     TMR_CTRL: r_ctrl <= pwdata;

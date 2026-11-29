@@ -23,9 +23,13 @@ module apb_ddr4_status #(
             error_r <= 32'd0; error_seen_r <= 1'b0; error_inject_r <= 1'b0;
         end
         else begin
-            if (ENABLE_ERROR_INJECT && wr && paddr[4:2] == 3'b011) begin
-                if (pwdata[1]) error_inject_r <= 1'b1;
-                if (pwdata[2]) error_inject_r <= 1'b0;
+            if (ENABLE_ERROR_INJECT) begin
+                if (wr && paddr[4:2] == 3'b011) begin
+                    if (pwdata[1]) error_inject_r <= 1'b1;
+                    if (pwdata[2]) error_inject_r <= 1'b0;
+                end
+            end else begin
+                error_inject_r <= 1'b0;
             end
             if (error_active && !error_seen_r)
                 error_r <= error_inject_r ? 32'h0004_0004 :

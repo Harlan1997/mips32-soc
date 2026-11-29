@@ -204,4 +204,40 @@ module axi_sram #(
         end
     end
 
+`ifdef FORMAL
+    reg f_past_valid = 1'b0;
+
+    always @(posedge clk) begin
+        f_past_valid <= 1'b1;
+        if (!f_past_valid)
+            assume (!rst_n);
+
+        if (rst_n) begin
+            assert (s_rvalid == (r_state == R_BURST));
+            assert (s_bvalid == (w_state == W_RESP));
+        end
+
+        if (f_past_valid && rst_n && $past(rst_n)) begin
+            if ($past(s_rvalid && !s_rready)) begin
+                assert (s_rvalid);
+                assert (s_rid == $past(s_rid));
+                assert (s_rdata == $past(s_rdata));
+                assert (s_rresp == $past(s_rresp));
+                assert (s_rlast == $past(s_rlast));
+            end
+            if ($past(s_bvalid && !s_bready)) begin
+                assert (s_bvalid);
+                assert (s_bid == $past(s_bid));
+                assert (s_bresp == $past(s_bresp));
+            end
+        end
+
+        if (rst_n) begin
+            cover (s_rvalid && !s_rready);
+            cover (s_bvalid && !s_bready);
+            cover (s_rvalid && s_rready && s_rlast);
+        end
+    end
+`endif
+
 endmodule

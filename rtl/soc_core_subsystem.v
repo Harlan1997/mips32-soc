@@ -321,34 +321,36 @@ module soc_core_subsystem #(
             core_axi_write_aw_done <= 1'b0;
             core_axi_write_w_done <= 1'b0;
         end
-        else if (!ptw_axi_busy && ENABLE_HARDWARE_WALKER && core_ptw_mem_valid && data_arready)
-            ptw_axi_busy <= 1'b1;
-        else if (ptw_axi_response)
-            ptw_axi_busy <= 1'b0;
+        else begin
+            if (!ptw_axi_busy && ENABLE_HARDWARE_WALKER && core_ptw_mem_valid && data_arready)
+                ptw_axi_busy <= 1'b1;
+            else if (ptw_axi_response)
+                ptw_axi_busy <= 1'b0;
 
-        if (ptw_write_selected && !ptw_axi_write_busy) begin
-            ptw_axi_write_busy <= 1'b1;
-            ptw_axi_write_aw_done <= ptw_write_aw_fire;
-            ptw_axi_write_w_done <= ptw_write_w_fire;
-        end else if (ptw_axi_write_busy) begin
-            if (ptw_write_aw_fire) ptw_axi_write_aw_done <= 1'b1;
-            if (ptw_write_w_fire) ptw_axi_write_w_done <= 1'b1;
-            if (ptw_write_b_response && ptw_axi_write_aw_done && ptw_axi_write_w_done) begin
-                ptw_axi_write_busy <= 1'b0;
-                ptw_axi_write_aw_done <= 1'b0;
-                ptw_axi_write_w_done <= 1'b0;
+            if (ptw_write_selected && !ptw_axi_write_busy) begin
+                ptw_axi_write_busy <= 1'b1;
+                ptw_axi_write_aw_done <= ptw_write_aw_fire;
+                ptw_axi_write_w_done <= ptw_write_w_fire;
+            end else if (ptw_axi_write_busy) begin
+                if (ptw_write_aw_fire) ptw_axi_write_aw_done <= 1'b1;
+                if (ptw_write_w_fire) ptw_axi_write_w_done <= 1'b1;
+                if (ptw_write_b_response && ptw_axi_write_aw_done && ptw_axi_write_w_done) begin
+                    ptw_axi_write_busy <= 1'b0;
+                    ptw_axi_write_aw_done <= 1'b0;
+                    ptw_axi_write_w_done <= 1'b0;
+                end
             end
-        end
 
-        if (!core_axi_write_busy) begin
-            if (core_write_aw_fire) core_axi_write_aw_done <= 1'b1;
-            if (core_write_w_fire) core_axi_write_w_done <= 1'b1;
-            if (core_write_aw_fire || core_write_w_fire)
-                core_axi_write_busy <= 1'b1;
-        end else if (data_bvalid && data_bready && !ptw_axi_write_busy) begin
-            core_axi_write_busy <= 1'b0;
-            core_axi_write_aw_done <= 1'b0;
-            core_axi_write_w_done <= 1'b0;
+            if (!core_axi_write_busy) begin
+                if (core_write_aw_fire) core_axi_write_aw_done <= 1'b1;
+                if (core_write_w_fire) core_axi_write_w_done <= 1'b1;
+                if (core_write_aw_fire || core_write_w_fire)
+                    core_axi_write_busy <= 1'b1;
+            end else if (data_bvalid && data_bready && !ptw_axi_write_busy) begin
+                core_axi_write_busy <= 1'b0;
+                core_axi_write_aw_done <= 1'b0;
+                core_axi_write_w_done <= 1'b0;
+            end
         end
     end
 

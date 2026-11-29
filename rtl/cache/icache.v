@@ -510,4 +510,25 @@ module icache (
             cpu_rdata = rdata;
     end
 
+`ifdef FORMAL
+    reg f_past_valid = 1'b0;
+    always @(posedge clk) begin
+        f_past_valid <= 1'b1;
+        if (!f_past_valid)
+            assume (!rst_n);
+        if (rst_n) begin
+            assert (state <= UC_DRAIN);
+            cover (state == REFILL);
+            cover (state == UC_DRAIN);
+            cover (state == CACHE_DONE);
+        end
+        if (f_past_valid && rst_n && $past(rst_n)) begin
+            if ($past(arvalid && !arready)) begin
+                assert (arvalid);
+                assert (araddr == $past(araddr));
+            end
+        end
+    end
+`endif
+
 endmodule

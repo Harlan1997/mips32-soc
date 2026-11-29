@@ -325,6 +325,24 @@ module axi_crossbar #(
     reg  [1:0]      rresp_s2m  [0:S_ALL-1][0:N_M-1];
     reg             rlast_s2m  [0:S_ALL-1][0:N_M-1];
 
+    // Precompute ID conflict per (slave, master) directly in always @(*) so all
+    // array dependencies (rd_valid, rd_mid, rd_rid, ar_id) are in sensitivity.
+    reg rd_id_busy [0:S_ALL-1][0:N_M-1];
+    integer ib_s, ib_m, ib_k;
+    always @(*) begin
+        for (ib_s = 0; ib_s < S_ALL; ib_s = ib_s + 1) begin
+            for (ib_m = 0; ib_m < N_M; ib_m = ib_m + 1) begin
+                rd_id_busy[ib_s][ib_m] = 1'b0;
+                for (ib_k = 0; ib_k < N_OT; ib_k = ib_k + 1) begin
+                    if (rd_valid[ib_s][ib_k] &&
+                        (rd_mid[ib_s][ib_k] != ib_m) &&
+                        (rd_rid[ib_s][ib_k] == ar_id[ib_m]))
+                        rd_id_busy[ib_s][ib_m] = 1'b1;
+                end
+            end
+        end
+    end
+
     // Read arbiter: pick highest-QoS eligible master for each slave; RR tie-break.
     integer am, mi, best_q, sc;
     reg     elig;
@@ -335,19 +353,21 @@ module axi_crossbar #(
         for (i=0;i<S_ALL;i=i+1) begin
             rd_grant[i]   = {MIDW{1'b0}};
             rd_grant_v[i] = 1'b0;
-            if (rd_lock[i]) begin
+            if (!rst_n) begin
+                rd_grant_v[i] = 1'b0;
+            end else if (rd_lock[i]) begin
                 // Hold the locked master's grant until AR is accepted.
                 rd_grant[i]   = rd_lock_m[i];
                 rd_grant_v[i] = m_enable[rd_lock_m[i]] && m_arvalid[rd_lock_m[i]]
                                 && (rd_cnt[i] < N_OT)
-                                && !id_in_use(i, ar_id[rd_lock_m[i]], rd_lock_m[i]);
+                                && !rd_id_busy[i][rd_lock_m[i]];
             end else begin
                 best_q = -1;
                 // pass 1: find highest QoS among eligible masters targeting slave i
                 for (am=0; am<N_M; am=am+1) begin
                     elig = m_enable[am] && m_arvalid[am] && (ar_tgt[am]==i[3:0])
                            && (rd_cnt[i] < N_OT)
-                           && !id_in_use(i, ar_id[am], am);
+                           && !rd_id_busy[i][am];
                     if (elig && ($signed({1'b0,ar_qos[am]}) > best_q))
                         best_q = {1'b0,ar_qos[am]};
                 end
@@ -356,7 +376,7 @@ module axi_crossbar #(
                     mi = (rd_rr[i] + sc) % N_M;
                     elig = m_enable[mi] && m_arvalid[mi] && (ar_tgt[mi]==i[3:0])
                            && (rd_cnt[i] < N_OT)
-                           && !id_in_use(i, ar_id[mi], mi)
+                           && !rd_id_busy[i][mi]
                            && ({1'b0,ar_qos[mi]}==best_q);
                     if (elig && !rd_grant_v[i]) begin
                         rd_grant[i]   = mi[MIDW-1:0];
@@ -652,7 +672,9 @@ module axi_crossbar #(
         for (i=0;i<S_ALL;i=i+1) begin
             wr_grant[i]   = {MIDW{1'b0}};
             wr_grant_v[i] = 1'b0;
-            if (wr_lock[i]) begin
+            if (!rst_n) begin
+                wr_grant_v[i] = 1'b0;
+            end else if (wr_lock[i]) begin
                 wr_grant[i]   = wr_lock_m[i];
                 wr_grant_v[i] = m_enable[wr_lock_m[i]] && m_awvalid[wr_lock_m[i]]
                                 && (wr_cnt[i] < N_OT) &&
@@ -988,5 +1010,41 @@ module axi_crossbar #(
             end
         end
     end
+
+`ifdef FORMAL
+    reg f_past_valid = 1'b0;
+    always @(posedge clk) begin
+        f_past_valid <= 1'b1;
+        if (!f_past_valid)
+            assume (!rst_n);
+        if (rst_n) begin
+            cover (rd_grant_v[0] && (rd_cnt[0] > 0));
+            cover (rd_grant_v[DEC]);
+            cover (wr_grant_v[0] && (wr_cnt[0] > 0));
+        end
+    end
+
+    genvar fs;
+    generate
+        for (fs = 0; fs < S_ALL; fs = fs + 1) begin : g_formal_xbar
+            always @(posedge clk) begin
+                if (rst_n) begin
+                    assert (rd_cnt[fs] <= N_OT);
+                    assert (wr_cnt[fs] <= N_OT);
+                    if (rd_grant_v[fs]) begin
+                        assert (m_enable[rd_grant[fs]]);
+                        assert (m_arvalid[rd_grant[fs]]);
+                        assert (rd_cnt[fs] < N_OT);
+                    end
+                    if (wr_grant_v[fs]) begin
+                        assert (m_enable[wr_grant[fs]]);
+                        assert (m_awvalid[wr_grant[fs]]);
+                        assert (wr_cnt[fs] < N_OT);
+                    end
+                end
+            end
+        end
+    endgenerate
+`endif
 
 endmodule

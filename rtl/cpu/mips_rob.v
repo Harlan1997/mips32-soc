@@ -105,7 +105,33 @@ module mips_rob #(
     // ------------------------------------------------------------------------
     generate if (DEPTH == 1) begin : g_depth1
         always @(posedge clk or negedge rst_n) begin
-            if (!rst_n || flush) begin
+            if (!rst_n) begin
+                wb_rdata_fmt      <= 32'd0;
+                wb_ex_out         <= 32'd0;
+                wb_pc_plus_8      <= 32'd0;
+                wb_inst           <= 32'd0;
+                wb_val_rt         <= 32'd0;
+                wb_mem_read       <= 1'b0;
+                wb_mem_write      <= 1'b0;
+                wb_mem_op         <= 3'd0;
+                wb_valid          <= 1'b0;
+                wb_waddr          <= 5'd0;
+                wb_rd_addr        <= 5'd0;
+                wb_cp0_raddr      <= 5'd0;
+                wb_cp0_sel        <= 3'd0;
+                wb_reg_write      <= 1'b0;
+                wb_mem_to_reg     <= 2'd0;
+                wb_cp0_we         <= 1'b0;
+                wb_is_eret        <= 1'b0;
+                wb_tlb_op         <= 3'd0;
+                wb_except_req     <= 1'b0;
+                wb_except_code    <= 5'd0;
+                wb_except_is_data <= 1'b0;
+                wb_except_is_tlb_refill <= 1'b0;
+                wb_bd             <= 1'b0;
+                wb_delay_slot_next_pc <= 32'd0;
+                wb_delay_slot_branch_inst <= 32'd0;
+            end else if (flush) begin
                 wb_rdata_fmt      <= 32'd0;
                 wb_ex_out         <= 32'd0;
                 wb_pc_plus_8      <= 32'd0;

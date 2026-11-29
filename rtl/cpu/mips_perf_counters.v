@@ -18,7 +18,14 @@ module mips_perf_counters (
     output reg [31:0]  mdu_stall_count
 );
     always @(posedge clk or negedge rst_n) begin
-        if (!rst_n || clear) begin
+        if (!rst_n) begin
+            cycle_count            <= 32'd0;
+            retire_count           <= 32'd0;
+            icache_miss_count      <= 32'd0;
+            dcache_miss_count      <= 32'd0;
+            branch_mispredict_count <= 32'd0;
+            mdu_stall_count        <= 32'd0;
+        end else if (clear) begin
             cycle_count            <= 32'd0;
             retire_count           <= 32'd0;
             icache_miss_count      <= 32'd0;

@@ -401,4 +401,24 @@ module mips_tlb #(
         end
     end
 
+`ifdef FORMAL
+    reg f_past_valid = 1'b0;
+    always @(posedge clk) begin
+        f_past_valid <= 1'b1;
+        if (!f_past_valid)
+            assume (!rst_n);
+        if (rst_n) begin
+            assert (probe_hit == (|hit_vec));
+            assert (probe_multi_hit_r == ($countones(hit_vec) > 1));
+            assert (lookup0_multi_hit_r == ($countones(lookup0_hit_vec) > 1));
+            assert (lookup1_multi_hit_r == ($countones(lookup1_hit_vec) > 1));
+            assert (lookup0_hit || !(|lookup0_hit_vec));
+            assert (lookup1_hit || !(|lookup1_hit_vec));
+            cover (lookup0_hit && !lookup0_multi_hit);
+            cover (lookup0_multi_hit);
+            cover (probe_hit);
+        end
+    end
+`endif
+
 endmodule

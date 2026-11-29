@@ -110,4 +110,23 @@ module axi_id_tracker #(
         end
     endgenerate
 
+`ifdef FORMAL
+    reg f_past_valid = 1'b0;
+    always @(posedge clk) begin
+        f_past_valid <= 1'b1;
+        if (!f_past_valid)
+            assume (!rst_n);
+        if (rst_n) begin
+            assert (issue_ready == any_free);
+            assert (any_free == (slot_valid != {N_OUTSTANDING{1'b1}}));
+            if (free_found)
+                assert (!slot_valid[free_slot]);
+            if (retire_hit)
+                assert (slot_valid[retire_slot]);
+            cover (&slot_valid);
+            cover (issue_valid && issue_ready && retire_valid && retire_hit);
+        end
+    end
+`endif
+
 endmodule

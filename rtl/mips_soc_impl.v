@@ -536,8 +536,16 @@ module mips_soc_impl #(
     wire        arb_spi_sclk;
     wire        arb_spi_cs_n;
     wire        arb_spi_mosi;
+    wire        soc_rst_pre_n;
     wire        soc_rst_n;
-    assign soc_rst_n = rst_n & ~wdt_reset;
+    assign soc_rst_pre_n = rst_n & ~wdt_reset;
+    reset_sync #(
+        .STAGES (3)
+    ) u_soc_reset_sync (
+        .clk       (clk),
+        .rst_pre_n (soc_rst_pre_n),
+        .rst_n     (soc_rst_n)
+    );
 
     // Command and AXI XIP share one physical SPI pin boundary. The arbiter
     // holds an owner across the transaction and blocks a new AXI AR while a
@@ -744,8 +752,12 @@ module mips_soc_impl #(
     assign ext_rlast   = ENABLE_DUAL_CORE ? 1'b0 : fx_rlast;
     assign ext_rvalid  = ENABLE_DUAL_CORE ? 1'b0 : fx_rvalid;
 
-    always @(posedge clk or negedge rst_n) begin
-        if (!rst_n) begin
+    generate if (!ENABLE_DUAL_CORE) begin : g_single_core_tlb_inv_tieoff
+        assign core1_tlb_inv_applied = 1'b0;
+    end endgenerate
+
+    always @(posedge clk or negedge soc_rst_n) begin
+        if (!soc_rst_n) begin
             ipi_ack_valid_r <= 1'b0;
             ipi_ack_target_r <= 1'b0;
             ipi_ack_generation_r <= 8'd0;

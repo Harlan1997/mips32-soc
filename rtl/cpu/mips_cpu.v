@@ -1833,7 +1833,11 @@ module mips_cpu #(
     assign id_bd = id_bd_r;
 
     always @(posedge clk or negedge rst_n) begin
-        if (!rst_n || if_id_flush) begin
+        if (!rst_n) begin
+            id_delay_slot_next_pc_r <= 32'd0;
+            id_delay_slot_branch_pc_r <= 32'd0;
+            id_delay_slot_branch_inst_r <= 32'd0;
+        end else if (if_id_flush) begin
             id_delay_slot_next_pc_r <= 32'd0;
             id_delay_slot_branch_pc_r <= 32'd0;
             id_delay_slot_branch_inst_r <= 32'd0;
@@ -1853,7 +1857,16 @@ module mips_cpu #(
     end
 
     always @(posedge clk or negedge rst_n) begin
-        if (!rst_n || exception_flush || ctx_restore_req) begin
+        if (!rst_n) begin
+            for (control_transfer_hist_i = 0;
+                 control_transfer_hist_i < 4;
+                 control_transfer_hist_i = control_transfer_hist_i + 1) begin
+                control_transfer_hist_valid[control_transfer_hist_i]  <= 1'b0;
+                control_transfer_hist_pc[control_transfer_hist_i]     <= 32'd0;
+                control_transfer_hist_target[control_transfer_hist_i] <= 32'd0;
+                control_transfer_hist_inst[control_transfer_hist_i]   <= 32'd0;
+            end
+        end else if (exception_flush || ctx_restore_req) begin
             for (control_transfer_hist_i = 0;
                  control_transfer_hist_i < 4;
                  control_transfer_hist_i = control_transfer_hist_i + 1) begin
@@ -2579,7 +2592,11 @@ module mips_cpu #(
                                    data_req && mdu_ready)) &&
                                  !(mem_double_mem && data_data_ok_current);
     always @(posedge clk or negedge rst_n) begin
-        if (!rst_n || flush_ex_mem) begin
+        if (!rst_n) begin
+            completed_load_data         <= 32'd0;
+            completed_mem_bus_fault_q   <= 1'b0;
+            completed_mem_cache_fault_q <= 1'b0;
+        end else if (flush_ex_mem) begin
             completed_load_data         <= 32'd0;
             completed_mem_bus_fault_q   <= 1'b0;
             completed_mem_cache_fault_q <= 1'b0;
@@ -2719,7 +2736,11 @@ module mips_cpu #(
     wire rob_alloc_fire = rob_alloc_valid && rob_alloc_ready && !rob_stall;
 
     always @(posedge clk or negedge rst_n) begin
-        if (!rst_n || flush_mem_wb) begin
+        if (!rst_n) begin
+            rob_mem_bundle_valid_q <= 1'b0;
+            rob_mem_bundle_pc_q    <= 32'd0;
+            rob_mem_bundle_inst_q  <= 32'd0;
+        end else if (flush_mem_wb) begin
             rob_mem_bundle_valid_q <= 1'b0;
             rob_mem_bundle_pc_q    <= 32'd0;
             rob_mem_bundle_inst_q  <= 32'd0;
@@ -2735,7 +2756,10 @@ module mips_cpu #(
     end
 
     always @(posedge clk or negedge rst_n) begin
-        if (!rst_n || flush_mem_wb) begin
+        if (!rst_n) begin
+            nb_mem_issue_valid_q <= 1'b0;
+            nb_mem_issue_pc_q    <= 32'd0;
+        end else if (flush_mem_wb) begin
             nb_mem_issue_valid_q <= 1'b0;
             nb_mem_issue_pc_q    <= 32'd0;
         end else begin
@@ -2788,7 +2812,10 @@ module mips_cpu #(
                             (mem_waddr != 5'd0);
 
     always @(posedge clk or negedge rst_n) begin
-        if (!rst_n || flush_mem_wb) begin
+        if (!rst_n) begin
+            for (nb_pending_i = 0; nb_pending_i < 32; nb_pending_i = nb_pending_i + 1)
+                nb_pending_count[nb_pending_i] <= 3'd0;
+        end else if (flush_mem_wb) begin
             for (nb_pending_i = 0; nb_pending_i < 32; nb_pending_i = nb_pending_i + 1)
                 nb_pending_count[nb_pending_i] <= 3'd0;
         end else begin
@@ -2819,7 +2846,11 @@ module mips_cpu #(
     end
 
     always @(posedge clk or negedge rst_n) begin
-        if (!rst_n || flush_mem_wb) begin
+        if (!rst_n) begin
+            nb_load_busy <= 4'b0;
+            for (nb_load_i = 0; nb_load_i < 4; nb_load_i = nb_load_i + 1)
+                nb_load_rd[nb_load_i] <= 5'd0;
+        end else if (flush_mem_wb) begin
             nb_load_busy <= 4'b0;
             for (nb_load_i = 0; nb_load_i < 4; nb_load_i = nb_load_i + 1)
                 nb_load_rd[nb_load_i] <= 5'd0;

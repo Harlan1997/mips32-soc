@@ -144,7 +144,7 @@ module jtag_debug_top (
     end
 
     // Data Registers
-    reg [31:0] idcode_reg = 32'h1000_A001; // Dummy IDCODE
+    localparam [31:0] IDCODE_VAL = 32'h1000_A001; // Dummy IDCODE
     reg [31:0] bypass_reg;
     
     // Custom AXI Debug Registers (in TCK domain)
@@ -152,27 +152,26 @@ module jtag_debug_top (
     reg [64:0] axi_cmd_shift; // 65-bit shift (1-bit Write, 32-bit Addr, 32-bit Data)
     reg [31:0] axi_addr;
     reg [31:0] axi_wdata;
-    reg        axi_do_write;
-    reg        axi_do_read;
-    
-    wire [31:0] axi_rdata_sync; // From AXI domain
-    wire        axi_rvalid_sync;
+    reg        cmd_req_tog;
+    reg        cmd_is_write;
+    reg [31:0] axi_rdata_tck;
+    reg        cmd_ack_tck_d;
+    wire       cmd_ack_tck_sync;
 
     always @(posedge tck or negedge trst_n) begin
         if (!trst_n) begin
             axi_cmd_shift <= 65'd0;
-            axi_do_write  <= 1'b0;
-            axi_do_read   <= 1'b0;
+            axi_addr      <= 32'd0;
+            axi_wdata     <= 32'd0;
+            cmd_req_tog   <= 1'b0;
+            cmd_is_write  <= 1'b0;
             bypass_reg    <= 32'd0;
         end else begin
-            axi_do_write <= 1'b0;
-            axi_do_read  <= 1'b0;
-            
             if (tap_state == CAPTURE_DR) begin
                 if (ir_reg == IR_IDCODE)
-                    axi_cmd_shift[31:0] <= idcode_reg;
+                    axi_cmd_shift[31:0] <= IDCODE_VAL;
                 else if (ir_reg == IR_AXI_CMD)
-                    axi_cmd_shift <= {1'b0, axi_addr, axi_rdata_sync};
+                    axi_cmd_shift <= {1'b0, axi_addr, axi_rdata_tck};
                 else
                     bypass_reg[0] <= 1'b0;
             end else if (tap_state == SHIFT_DR) begin
@@ -184,10 +183,10 @@ module jtag_debug_top (
                     bypass_reg[0] <= tdi;
             end else if (tap_state == UPDATE_DR) begin
                 if (ir_reg == IR_AXI_CMD) begin
-                    axi_addr <= axi_cmd_shift[63:32];
-                    axi_wdata <= axi_cmd_shift[31:0];
-                    if (axi_cmd_shift[64]) axi_do_write <= 1'b1;
-                    else                   axi_do_read  <= 1'b1;
+                    axi_addr     <= axi_cmd_shift[63:32];
+                    axi_wdata    <= axi_cmd_shift[31:0];
+                    cmd_is_write <= axi_cmd_shift[64];
+                    cmd_req_tog  <= ~cmd_req_tog;
                 end
             end
         end
@@ -212,24 +211,33 @@ module jtag_debug_top (
     end
 
     // =========================================================================
-    // Clock Domain Crossing (TCK -> System Clock)
+    // Clock Domain Crossing (TCK <-> System Clock) via Toggle-Handshake + 2FF
     // =========================================================================
-    // Very simple CDC for demonstration (real JTAG needs proper async FIFOs)
-    reg [2:0] write_req_sync;
-    reg [2:0] read_req_sync;
-    
+    // Request payload (axi_addr, axi_wdata, cmd_is_write) is registered in the
+    // TCK domain on UPDATE_DR and held stable while cmd_req_tog propagates
+    // through sync_2ff into the clk domain (DMUX / MCP-safe CDC).
+    wire cmd_req_clk_sync;
+    reg  cmd_req_clk_d;
+
+    sync_2ff #(
+        .STAGES (2)
+    ) u_jtag_req_sync (
+        .dst_clk   (clk),
+        .dst_rst_n (rst_n),
+        .src_data  (cmd_req_tog),
+        .dst_data  (cmd_req_clk_sync)
+    );
+
     always @(posedge clk or negedge rst_n) begin
-        if (!rst_n) begin
-            write_req_sync <= 3'd0;
-            read_req_sync  <= 3'd0;
-        end else begin
-            write_req_sync <= {write_req_sync[1:0], axi_do_write};
-            read_req_sync  <= {read_req_sync[1:0], axi_do_read};
-        end
+        if (!rst_n)
+            cmd_req_clk_d <= 1'b0;
+        else
+            cmd_req_clk_d <= cmd_req_clk_sync;
     end
-    
-    wire start_axi_write = (write_req_sync[2:1] == 2'b01);
-    wire start_axi_read  = (read_req_sync[2:1] == 2'b01);
+
+    wire cmd_req_pulse   = (cmd_req_clk_sync ^ cmd_req_clk_d);
+    wire start_axi_write = cmd_req_pulse &&  cmd_is_write;
+    wire start_axi_read  = cmd_req_pulse && !cmd_is_write;
 
     // =========================================================================
     // AXI4 Master State Machine (System Clock Domain)
@@ -243,12 +251,11 @@ module jtag_debug_top (
     
     reg [2:0] axi_state, next_axi_state;
     reg [31:0] captured_rdata;
+    reg        rdata_ack_tog;
     reg [31:0] axi_addr_q;
     reg [31:0] axi_wdata_q;
 
-    // The command registers are written in the TCK domain. Capture each
-    // request payload as the system-clock FSM accepts its start indication so
-    // a following JTAG UPDATE_DR cannot alter an in-flight AXI transaction.
+    // Capture request payload when the clk-domain FSM accepts the synced toggle.
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             axi_addr_q  <= 32'd0;
@@ -288,11 +295,35 @@ module jtag_debug_top (
     end
     
     always @(posedge clk or negedge rst_n) begin
-        if (!rst_n) captured_rdata <= 32'd0;
-        else if (axi_state == ST_R && m_rvalid && m_rready) captured_rdata <= m_rdata;
+        if (!rst_n) begin
+            captured_rdata <= 32'd0;
+            rdata_ack_tog  <= 1'b0;
+        end else if (axi_state == ST_R && m_rvalid && m_rready) begin
+            captured_rdata <= m_rdata;
+            rdata_ack_tog  <= ~rdata_ack_tog;
+        end
     end
-    
-    assign axi_rdata_sync = captured_rdata;
+
+    // Return-path CDC (System Clock -> TCK) for read data
+    sync_2ff #(
+        .STAGES (2)
+    ) u_jtag_ack_sync (
+        .dst_clk   (tck),
+        .dst_rst_n (trst_n),
+        .src_data  (rdata_ack_tog),
+        .dst_data  (cmd_ack_tck_sync)
+    );
+
+    always @(posedge tck or negedge trst_n) begin
+        if (!trst_n) begin
+            cmd_ack_tck_d <= 1'b0;
+            axi_rdata_tck <= 32'd0;
+        end else begin
+            cmd_ack_tck_d <= cmd_ack_tck_sync;
+            if (cmd_ack_tck_sync ^ cmd_ack_tck_d)
+                axi_rdata_tck <= captured_rdata;
+        end
+    end
 
     // AXI Master Assignments
     assign m_awid    = 4'd3;
