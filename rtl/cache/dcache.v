@@ -297,7 +297,8 @@ module dcache #(
         else if (scu_snp_way_hit[2]) scu_snp_hit_way = 2'd2;
         else                         scu_snp_hit_way = 2'd3;
     end
-    wire                scu_snp_active = ENABLE_SCU_MESI && scu_snp_valid;
+    wire                uc_wresp_done  = (state == UC_WRESP) && bready && bvalid;
+    wire                scu_snp_active = ENABLE_SCU_MESI && scu_snp_valid && !uc_wresp_done;
     wire                _unused_scu_fp = scu_resp_from_peer;
 
 `ifdef DCACHE_ARRAY_TRACE
@@ -721,18 +722,23 @@ module dcache #(
                 end
             end
             if (ENABLE_COHERENCY && coh_snoop_valid) begin
-                // Invalidates matching tag_ram entries (tag_rdata snapshot valid
-                // bits are cleared in the dedicated read-snapshot block above).
+                // Peer uncached-store snoop: invalidate matching clean lines.
+                // In ENABLE_SCU_MESI mode, never drop a dirty (M) line here so
+                // peer uncached stores cannot silently discard dirty data.
                 if (tag_ram[0][coh_snoop_addr_norm[10:5]][TAG_BITS+1] &&
+                    (!ENABLE_SCU_MESI || !tag_ram[0][coh_snoop_addr_norm[10:5]][TAG_BITS]) &&
                     tag_ram[0][coh_snoop_addr_norm[10:5]][TAG_BITS-1:0] == coh_snoop_addr_norm[31:11])
                     tag_ram[0][coh_snoop_addr_norm[10:5]][TAG_BITS+1] <= 1'b0;
                 if (tag_ram[1][coh_snoop_addr_norm[10:5]][TAG_BITS+1] &&
+                    (!ENABLE_SCU_MESI || !tag_ram[1][coh_snoop_addr_norm[10:5]][TAG_BITS]) &&
                     tag_ram[1][coh_snoop_addr_norm[10:5]][TAG_BITS-1:0] == coh_snoop_addr_norm[31:11])
                     tag_ram[1][coh_snoop_addr_norm[10:5]][TAG_BITS+1] <= 1'b0;
                 if (tag_ram[2][coh_snoop_addr_norm[10:5]][TAG_BITS+1] &&
+                    (!ENABLE_SCU_MESI || !tag_ram[2][coh_snoop_addr_norm[10:5]][TAG_BITS]) &&
                     tag_ram[2][coh_snoop_addr_norm[10:5]][TAG_BITS-1:0] == coh_snoop_addr_norm[31:11])
                     tag_ram[2][coh_snoop_addr_norm[10:5]][TAG_BITS+1] <= 1'b0;
                 if (tag_ram[3][coh_snoop_addr_norm[10:5]][TAG_BITS+1] &&
+                    (!ENABLE_SCU_MESI || !tag_ram[3][coh_snoop_addr_norm[10:5]][TAG_BITS]) &&
                     tag_ram[3][coh_snoop_addr_norm[10:5]][TAG_BITS-1:0] == coh_snoop_addr_norm[31:11])
                     tag_ram[3][coh_snoop_addr_norm[10:5]][TAG_BITS+1] <= 1'b0;
                 if (req_buf_valid &&
@@ -873,8 +879,8 @@ module dcache #(
                     if (bready && bvalid) begin
                         bready <= 1'b0;
                         if ((bresp == 2'b00) && ENABLE_COHERENCY) begin
-                            // Keep a local write-through copy coherent without
-                            // forcing the next local load through a refill.
+                            // Keep a local copy coherent on uncached alias writes while
+                            // preserving the existing dirty (M) bit in SCU MESI mode.
                             for (sw=0; sw<WAYS; sw=sw+1)
                                 if (tag_ram[sw][req_buf_addr[10:5]][TAG_BITS+1] &&
                                     (tag_ram[sw][req_buf_addr[10:5]][TAG_BITS-1:0] ==
@@ -883,7 +889,8 @@ module dcache #(
                                     trace_array_write(3, sw, req_buf_addr[10:5],
                                                       coh_store_addr[31:5],
                                                       tag_ram[sw][req_buf_addr[10:5]],
-                                                      {1'b1, 1'b0,
+                                                      {1'b1,
+                                                       ENABLE_SCU_MESI ? tag_ram[sw][req_buf_addr[10:5]][TAG_BITS] : 1'b0,
                                                        coh_store_addr[31:11]},
                                                       data_ram_c[sw],
                                                       merge_coh_word(data_ram_c[sw],
@@ -895,9 +902,13 @@ module dcache #(
                                                         req_buf_wdata, req_buf_be,
                                                         req_buf_addr[4:2]);
                                     tag_ram[sw][req_buf_addr[10:5]] <=
-                                        {1'b1, 1'b0, coh_store_addr[31:11]};
+                                        {1'b1,
+                                         ENABLE_SCU_MESI ? tag_ram[sw][req_buf_addr[10:5]][TAG_BITS] : 1'b0,
+                                         coh_store_addr[31:11]};
                                     tag_parity_ram[sw][req_buf_addr[10:5]] <=
-                                        ^{1'b1, 1'b0, coh_store_addr[31:11]};
+                                        ^{1'b1,
+                                          ENABLE_SCU_MESI ? tag_ram[sw][req_buf_addr[10:5]][TAG_BITS] : 1'b0,
+                                          coh_store_addr[31:11]};
                                 end
                         end
                         req_buf_valid <= 1'b0;

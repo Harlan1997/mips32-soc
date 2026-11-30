@@ -5202,6 +5202,80 @@ module tb_mips_soc;
     end
 `endif
 
+`ifdef SOC_GATEWAY_PERIPHS_ENABLE
+`ifdef SOC_ENABLE_DUAL_CORE
+    // F3: Full-SoC AXI4 protocol checkers on SCU L2 bridge, m1 post-arbiter, and ETH SG-DMA
+    axi_protocol_checker #(
+        .CHECKER_NAME               ("soc_scu_axi_bridge"),
+        .REQUIRE_SINGLE_OUTSTANDING (1'b1),
+        .REQUIRE_W_AFTER_AW         (1'b1)
+    ) u_chk_scu_bridge (
+        .clk     (clk), .rst_n (rst_n),
+        .awid    (u_soc.u_impl.g_scu_mesi.scu_awid),    .awaddr  (u_soc.u_impl.g_scu_mesi.scu_awaddr),
+        .awlen   (u_soc.u_impl.g_scu_mesi.scu_awlen),   .awsize  (u_soc.u_impl.g_scu_mesi.scu_awsize),
+        .awburst (u_soc.u_impl.g_scu_mesi.scu_awburst), .awlock  (u_soc.u_impl.g_scu_mesi.scu_awlock),
+        .awcache (u_soc.u_impl.g_scu_mesi.scu_awcache), .awprot  (u_soc.u_impl.g_scu_mesi.scu_awprot),
+        .awvalid (u_soc.u_impl.g_scu_mesi.scu_awvalid), .awready (u_soc.u_impl.g_scu_mesi.scu_awready),
+        .wdata   (u_soc.u_impl.g_scu_mesi.scu_wdata),   .wstrb   (u_soc.u_impl.g_scu_mesi.scu_wstrb),
+        .wlast   (u_soc.u_impl.g_scu_mesi.scu_wlast),   .wvalid  (u_soc.u_impl.g_scu_mesi.scu_wvalid),
+        .wready  (u_soc.u_impl.g_scu_mesi.scu_wready),
+        .bid     (u_soc.u_impl.g_scu_mesi.scu_bid),     .bresp   (u_soc.u_impl.g_scu_mesi.scu_bresp),
+        .bvalid  (u_soc.u_impl.g_scu_mesi.scu_bvalid),  .bready  (u_soc.u_impl.g_scu_mesi.scu_bready),
+        .arid    (u_soc.u_impl.g_scu_mesi.scu_arid),    .araddr  (u_soc.u_impl.g_scu_mesi.scu_araddr),
+        .arlen   (u_soc.u_impl.g_scu_mesi.scu_arlen),   .arsize  (u_soc.u_impl.g_scu_mesi.scu_arsize),
+        .arburst (u_soc.u_impl.g_scu_mesi.scu_arburst), .arlock  (u_soc.u_impl.g_scu_mesi.scu_arlock),
+        .arcache (u_soc.u_impl.g_scu_mesi.scu_arcache), .arprot  (u_soc.u_impl.g_scu_mesi.scu_arprot),
+        .arvalid (u_soc.u_impl.g_scu_mesi.scu_arvalid), .arready (u_soc.u_impl.g_scu_mesi.scu_arready),
+        .rid     (u_soc.u_impl.g_scu_mesi.scu_rid),     .rdata   (u_soc.u_impl.g_scu_mesi.scu_rdata),
+        .rresp   (u_soc.u_impl.g_scu_mesi.scu_rresp),   .rlast   (u_soc.u_impl.g_scu_mesi.scu_rlast),
+        .rvalid  (u_soc.u_impl.g_scu_mesi.scu_rvalid),  .rready  (u_soc.u_impl.g_scu_mesi.scu_rready)
+    );
+
+    axi_protocol_checker #(
+        .CHECKER_NAME               ("soc_m1_post_arb"),
+        .REQUIRE_SINGLE_OUTSTANDING (1'b0),
+        .REQUIRE_W_AFTER_AW         (1'b0)
+    ) u_chk_m1_arb (
+        .clk     (clk), .rst_n (rst_n),
+        .awid    (u_soc.u_impl.m1_awid),    .awaddr  (u_soc.u_impl.m1_awaddr),
+        .awlen   (u_soc.u_impl.m1_awlen),   .awsize  (u_soc.u_impl.m1_awsize),
+        .awburst (u_soc.u_impl.m1_awburst), .awlock  (u_soc.u_impl.m1_awlock),
+        .awcache (u_soc.u_impl.m1_awcache), .awprot  (u_soc.u_impl.m1_awprot),
+        .awvalid (u_soc.u_impl.m1_awvalid), .awready (u_soc.u_impl.m1_awready),
+        .wdata   (u_soc.u_impl.m1_wdata),   .wstrb   (u_soc.u_impl.m1_wstrb),
+        .wlast   (u_soc.u_impl.m1_wlast),   .wvalid  (u_soc.u_impl.m1_wvalid),
+        .wready  (u_soc.u_impl.m1_wready),
+        .bid     (u_soc.u_impl.m1_bid),     .bresp   (u_soc.u_impl.m1_bresp),
+        .bvalid  (u_soc.u_impl.m1_bvalid),  .bready  (u_soc.u_impl.m1_bready),
+        .arid    (u_soc.u_impl.m1_arid),    .araddr  (u_soc.u_impl.m1_araddr),
+        .arlen   (u_soc.u_impl.m1_arlen),   .arsize  (u_soc.u_impl.m1_arsize),
+        .arburst (u_soc.u_impl.m1_arburst), .arlock  (u_soc.u_impl.m1_arlock),
+        .arcache (u_soc.u_impl.m1_arcache), .arprot  (u_soc.u_impl.m1_arprot),
+        .arvalid (u_soc.u_impl.m1_arvalid), .arready (u_soc.u_impl.m1_arready),
+        .rid     (u_soc.u_impl.m1_rid),     .rdata   (u_soc.u_impl.m1_rdata),
+        .rresp   (u_soc.u_impl.m1_rresp),   .rlast   (u_soc.u_impl.m1_rlast),
+        .rvalid  (u_soc.u_impl.m1_rvalid),  .rready  (u_soc.u_impl.m1_rready)
+    );
+
+    final begin
+        $display("SCU_MESI_TELEMETRY snoops=%0d interventions=%0d upgrades=%0d",
+                 u_soc.u_impl.g_scu_mesi.scu_stat_snoop_count,
+                 u_soc.u_impl.g_scu_mesi.scu_stat_intervention_count,
+                 u_soc.u_impl.g_scu_mesi.scu_stat_upgrade_count);
+        if (u_soc.u_impl.g_scu_mesi.scu_stat_intervention_count > 0 &&
+            u_soc.u_impl.g_scu_mesi.scu_stat_upgrade_count > 0) begin
+            $display("SCU_MESI_TELEMETRY_PASS");
+        end
+        if (u_chk_scu_bridge.err_count == 0 && u_chk_m1_arb.err_count == 0) begin
+            $display("FULL_SOC_AXI_CHECKERS_PASS");
+        end else begin
+            $display("FULL_SOC_AXI_CHECKERS_FAIL scu=%0d m1=%0d",
+                     u_chk_scu_bridge.err_count, u_chk_m1_arb.err_count);
+        end
+    end
+`endif
+`endif
+
 endmodule
 
 bind tb_mips_soc soc_legacy_observation_bind u_soc_legacy_observation_bind (

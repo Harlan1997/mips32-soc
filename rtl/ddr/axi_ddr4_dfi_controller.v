@@ -124,6 +124,8 @@ module axi_ddr4_dfi_controller #(
     localparam [3:0] ST_PHYUPD       = 4'd12;
     localparam [3:0] ST_FATAL        = 4'd13;
     localparam [3:0] ST_SELF_REFRESH = 4'd14;
+    localparam [3:0] ST_SR_EXIT      = 4'd15;
+    localparam [15:0] T_XS_CYCLES    = 16'd8;
 
     wire [15:0] eff_t_rcd  = cfg_timing_en ? {8'd0, cfg_t_rcd} : T_RCD[15:0];
     wire [15:0] eff_t_rp   = cfg_timing_en ? {8'd0, cfg_t_rp}  : T_RP[15:0];
@@ -195,9 +197,9 @@ module axi_ddr4_dfi_controller #(
     assign init_done               = (state != ST_INIT) && (state != ST_FATAL);
     assign training_done           = init_done;
     assign refresh_busy            = (state == ST_REFRESH) || (state == ST_REF_WAIT) ||
-                                     (state == ST_SELF_REFRESH) ||
+                                     (state == ST_SELF_REFRESH) || (state == ST_SR_EXIT) ||
                                      ((state == ST_PRE || state == ST_PRE_WAIT) && (pre_for_refresh || pre_for_sr));
-    assign self_refresh_active     = (state == ST_SELF_REFRESH);
+    assign self_refresh_active     = (state == ST_SELF_REFRESH) || (state == ST_SR_EXIT);
     assign fatal_error             = (state == ST_FATAL);
     assign error_code              = error_code_r;
     assign ecc_correctable_error   = 1'b0;
@@ -338,8 +340,14 @@ module axi_ddr4_dfi_controller #(
                                 pre_for_refresh <= 1'b0;
                                 state           <= ST_PRE;
                             end else begin
-                                pre_for_sr      <= 1'b0;
-                                state           <= ST_SELF_REFRESH;
+                                pre_for_sr  <= 1'b0;
+                                // Issue JEDEC SRE (Self-Refresh Enter) command on entry
+                                dfi_cs_n    <= 1'b0;
+                                dfi_act_n   <= 1'b1;
+                                dfi_ras_n   <= 1'b0;
+                                dfi_cas_n   <= 1'b0;
+                                dfi_we_n    <= 1'b1;
+                                state       <= ST_SELF_REFRESH;
                             end
                         end else if (refresh_due) begin
                             refresh_timer <= 16'd0;
@@ -422,6 +430,11 @@ module axi_ddr4_dfi_controller #(
                             timer <= timer - 16'd1;
                         end else if (pre_for_sr) begin
                             pre_for_sr <= 1'b0;
+                            dfi_cs_n   <= 1'b0;
+                            dfi_act_n  <= 1'b1;
+                            dfi_ras_n  <= 1'b0;
+                            dfi_cas_n  <= 1'b0;
+                            dfi_we_n   <= 1'b1;
                             state      <= ST_SELF_REFRESH;
                         end else if (pre_for_refresh) begin
                             pre_for_refresh <= 1'b0;
@@ -559,9 +572,17 @@ module axi_ddr4_dfi_controller #(
 
                     ST_SELF_REFRESH: begin
                         if (!self_refresh_req) begin
+                            timer         <= (T_XS_CYCLES > 16'd1) ? (T_XS_CYCLES - 16'd1) : 16'd0;
                             refresh_timer <= 16'd0;
-                            state         <= ST_READY;
+                            state         <= ST_SR_EXIT;
                         end
+                    end
+
+                    ST_SR_EXIT: begin
+                        if (timer > 16'd0)
+                            timer <= timer - 16'd1;
+                        else
+                            state <= ST_READY;
                     end
 
                     ST_PHYUPD: begin

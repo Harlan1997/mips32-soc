@@ -172,7 +172,17 @@ module soc_peripheral_subsystem #(
     output wire        rmii_txen,
     output wire [1:0]  rmii_txd,
     input  wire        rmii_crs_dv,
-    input  wire [1:0]  rmii_rxd
+    input  wire [1:0]  rmii_rxd,
+    // F5: DDR4 runtime timing/self-refresh APB CSR bridge (0x4000_6100) + Fabric timeout IRQ
+    output wire        ddr4_cfg_psel,
+    output wire        ddr4_cfg_penable,
+    output wire        ddr4_cfg_pwrite,
+    output wire [7:0]  ddr4_cfg_paddr,
+    output wire [31:0] ddr4_cfg_pwdata,
+    input  wire [31:0] ddr4_cfg_prdata,
+    input  wire        ddr4_cfg_pready,
+    input  wire        ddr4_cfg_pslverr,
+    input  wire        fabric_timeout_irq
 );
 
     // The watchdog remains in the always-on domain. All bridge/peripheral
@@ -250,7 +260,13 @@ module soc_peripheral_subsystem #(
     wire dma_sel   = apb_psel & apb_page0 & (apb_paddr[15:12] == 4'h3); // 0x4000_3000
     wire pic_sel   = apb_psel & apb_page0 & (apb_paddr[15:12] == 4'h4); // 0x4000_4000
     wire qspi_sel  = apb_psel & apb_page0 & (apb_paddr[15:12] == 4'h5); // 0x4000_5000
-    wire ddr4_status_sel = apb_psel & apb_page0 & (apb_paddr[15:12] == 4'h6); // 0x4000_6000
+    wire ddr4_status_sel = apb_psel & apb_page0 & (apb_paddr[15:8] == 8'h60);  // 0x4000_6000
+    wire ddr4_cfg_sel    = apb_psel & apb_page0 & (apb_paddr[15:8] == 8'h61);  // 0x4000_6100
+    assign ddr4_cfg_psel    = ddr4_cfg_sel;
+    assign ddr4_cfg_penable = apb_penable;
+    assign ddr4_cfg_pwrite  = apb_pwrite;
+    assign ddr4_cfg_paddr   = apb_paddr[7:0];
+    assign ddr4_cfg_pwdata  = apb_pwdata;
     wire wdt_sel   = apb_psel & apb_page0 & (apb_paddr[15:12] == 4'h7); // 0x4000_7000
     wire boot_status_sel = apb_psel & apb_page0 & (apb_paddr[15:12] == 4'h8); // 0x4000_8000
     wire mmu_context_sel = apb_psel & apb_page0 & (apb_paddr[15:12] == 4'h9); // 0x4000_9000
@@ -276,6 +292,7 @@ module soc_peripheral_subsystem #(
                          pic_sel ? pic_prdata :
                          qspi_sel ? qspi_prdata :
                          ddr4_status_sel ? ddr4_status_prdata :
+                         ddr4_cfg_sel    ? ddr4_cfg_prdata :
                          wdt_sel ? wdt_prdata :
                          boot_status_sel ? boot_status_prdata :
                          mmu_context_sel ? mmu_context_prdata :
@@ -293,6 +310,7 @@ module soc_peripheral_subsystem #(
                          pic_sel ? pic_pready :
                          qspi_sel ? qspi_pready :
                          ddr4_status_sel ? ddr4_status_pready :
+                         ddr4_cfg_sel    ? ddr4_cfg_pready :
                          wdt_sel ? wdt_pready :
                          boot_status_sel ? boot_status_pready :
                          mmu_context_sel ? mmu_context_pready :
@@ -310,6 +328,7 @@ module soc_peripheral_subsystem #(
                          pic_sel ? pic_pslverr :
                          qspi_sel ? qspi_pslverr :
                          ddr4_status_sel ? ddr4_status_pslverr :
+                         ddr4_cfg_sel    ? ddr4_cfg_pslverr :
                          wdt_sel ? wdt_pslverr :
                          boot_status_sel ? boot_status_pslverr :
                          mmu_context_sel ? mmu_context_pslverr :
@@ -892,7 +911,7 @@ module soc_peripheral_subsystem #(
     endgenerate
 
     wire ddr4_ecc_irq = ddr4_fatal_error | ddr4_ecc_uncorrectable_error;
-    wire [31:0] irq_sources = {23'd0, smp_ipi_irq_c0, eth_irq, i2c_irq, ddr4_ecc_irq, qspi_irq, dma_int, timer_int, uart_tx_int, uart_rx_int};
+    wire [31:0] irq_sources = {22'd0, fabric_timeout_irq, smp_ipi_irq_c0, eth_irq, i2c_irq, ddr4_ecc_irq, qspi_irq, dma_int, timer_int, uart_tx_int, uart_rx_int};
 
     // -----------------------------------------------------------------------
     // Interrupt controller: apb_vic. Registers 0x0/0x4/0x8 v1-compatible

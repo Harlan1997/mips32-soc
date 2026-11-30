@@ -59,6 +59,12 @@ c1_wait_ipi:
   addiu $v1,$zero,8
   bne   $t4,$t5,fail
   nop
+  lw    $t4,0x08($s5)        /* must see 0x33445566 (uncached alias write preserved dirty M line!) */
+  lui   $t5,0x3344
+  ori   $t5,$t5,0x5566
+  addiu $v1,$zero,11
+  bne   $t4,$t5,fail
+  nop
   lui   $t5,0xC0DE
   ori   $t5,$t5,0x7777
   sw    $t5,0x04($s5)        /* S->M upgrade via SCU CLEAN_UNIQUE (invalidates Core 0) */
@@ -86,6 +92,12 @@ core0_main:
   lui   $t4,0x5A5A
   ori   $t4,$t4,0x2222
   sw    $t4,0x04($s5)
+  /* F2 regression: uncached kseg1 alias write to same 32B line (0xA000_8208) must NOT drop dirty M line */
+  lui   $t6,0xA000
+  ori   $t6,$t6,0x8208
+  lui   $t4,0x3344
+  ori   $t4,$t4,0x5566
+  sw    $t4,0x00($t6)
 
   lui   $s0,0x4000
   ori   $s0,$s0,0xD800

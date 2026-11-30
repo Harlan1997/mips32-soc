@@ -77,6 +77,7 @@ module ddr_subsys_wrapper #(
     output wire [31:0] cfg_prdata,
     output wire        cfg_pready,
     output wire        cfg_pslverr,
+    output wire        self_refresh_active,
 
     // External DDR4 x16 Single-Rank Pins
     output wire        ddr_ck_t,
@@ -175,7 +176,8 @@ module ddr_subsys_wrapper #(
         .stat_row_hit_reorders ()
     );
 
-    wire _unused_ddr4_sched = &{1'b0, sched_t_faw, sched_dfi_cke_out, ctrl_self_refresh_active};
+    assign self_refresh_active = ctrl_self_refresh_active;
+    wire _unused_ddr4_sched = &{1'b0, sched_t_faw, sched_dfi_cke_out};
 
     axi_ddr4_dfi_controller #(
         .T_RCD        (T_RCD),

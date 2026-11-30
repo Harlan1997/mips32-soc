@@ -61,6 +61,7 @@ module tb_axi_timeout_guard;
     wire           timeout_irq, timeout_is_write;
     wire [AW-1:0]  timeout_addr;
     wire [15:0]    timeout_count;
+    reg            timeout_inhibit = 1'b0;
 
     axi_timeout_guard #(
         .IDW(IDW), .AW(AW), .DW(DW), .TIMEOUT_CYCLES(TO)

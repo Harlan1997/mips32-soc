@@ -144,7 +144,9 @@ module tb_soc_fabric_bushang;
         .s4_bid(4'd0), .s4_bresp(2'b00), .s4_bvalid(1'b0), .s4_bready(),
         .s4_arid(), .s4_araddr(), .s4_arlen(), .s4_arsize(), .s4_arburst(), .s4_arlock(), .s4_arcache(), .s4_arprot(),
         .s4_arvalid(), .s4_arready(1'b0),
-        .s4_rid(4'd0), .s4_rdata(32'd0), .s4_rresp(2'b00), .s4_rlast(1'b0), .s4_rvalid(1'b0), .s4_rready()
+        .s4_rid(4'd0), .s4_rdata(32'd0), .s4_rresp(2'b00), .s4_rlast(1'b0), .s4_rvalid(1'b0), .s4_rready(),
+        .s3_timeout_inhibit(1'b0),
+        .fabric_timeout_irq()
     );
 
     // Simple 1-cycle SRAM read responder

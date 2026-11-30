@@ -39,15 +39,18 @@ _start:
     nop
 
 core1_spin_table:
-    /* Spin on apb_smp_ctrl.CORE1_CTRL (0x4000_D804) bit 0 via uncached kseg1 0xB000_0000/0xA000_0000 alias */
+    /* Spin on apb_smp_ctrl.CORE1_CTRL (0x4000_D808) bit 0 (core1_release) */
     lui     $s0, 0x4000
     ori     $s0, $s0, 0xD800
 core1_wait:
-    lw      $t0, 0x04($s0)
+    lw      $t0, 0x08($s0)
     andi    $t0, $t0, 0x0001
     beq     $t0, $zero, core1_wait
     nop
-    /* Load Core 1 Linux smp_bootstrap entry from CORE1_BOOT_ADDR (0x4000_D800) */
+    /* Load Core 1 kernel $sp (0x30 MBOX_C0_TO_C1), $gp (0x04 CORE1_BOOT_ARG),
+     * and smp_bootstrap entry (0x00 CORE1_BOOT_ADDR) before jumping to Linux. */
+    lw      $sp, 0x30($s0)
+    lw      $gp, 0x04($s0)
     lw      $t1, 0x00($s0)
     jr      $t1
     nop

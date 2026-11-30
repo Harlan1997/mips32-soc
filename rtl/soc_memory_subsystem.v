@@ -202,7 +202,16 @@ module soc_memory_subsystem #(
     output wire        s4_rvalid,
     input  wire        s4_rready,
     input  wire [31:0] coh_snoop_addr,
-    input  wire        coh_snoop_valid
+    input  wire        coh_snoop_valid,
+    input  wire        ddr4_cfg_psel,
+    input  wire        ddr4_cfg_penable,
+    input  wire        ddr4_cfg_pwrite,
+    input  wire [7:0]  ddr4_cfg_paddr,
+    input  wire [31:0] ddr4_cfg_pwdata,
+    output wire [31:0] ddr4_cfg_prdata,
+    output wire        ddr4_cfg_pready,
+    output wire        ddr4_cfg_pslverr,
+    output wire        ddr4_self_refresh_active
 );
 
     // Keep legacy standalone subsystem instantiations functional when the
@@ -404,14 +413,15 @@ module soc_memory_subsystem #(
         .last_row_miss           (ddr4_last_row_miss_i),
         .ecc_correctable_error   (ddr4_ecc_correctable_error_i),
         .ecc_uncorrectable_error (ddr4_ecc_uncorrectable_error_i),
-        .cfg_psel                (1'b0),
-        .cfg_penable             (1'b0),
-        .cfg_pwrite              (1'b0),
-        .cfg_paddr               (8'd0),
-        .cfg_pwdata              (32'd0),
-        .cfg_prdata              (),
-        .cfg_pready              (),
-        .cfg_pslverr             (),
+        .cfg_psel                (ddr4_cfg_psel),
+        .cfg_penable             (ddr4_cfg_penable),
+        .cfg_pwrite              (ddr4_cfg_pwrite),
+        .cfg_paddr               (ddr4_cfg_paddr),
+        .cfg_pwdata              (ddr4_cfg_pwdata),
+        .cfg_prdata              (ddr4_cfg_prdata),
+        .cfg_pready              (ddr4_cfg_pready),
+        .cfg_pslverr             (ddr4_cfg_pslverr),
+        .self_refresh_active     (ddr4_self_refresh_active),
         .ddr_ck_t                (ddr_ck_t),
         .ddr_ck_c                (ddr_ck_c),
         .ddr_cke                 (ddr_cke),
@@ -428,6 +438,10 @@ module soc_memory_subsystem #(
         .ddr_dm_n                (ddr_dm_n)
     );
 `else
+    assign ddr4_cfg_prdata          = 32'd0;
+    assign ddr4_cfg_pready          = 1'b1;
+    assign ddr4_cfg_pslverr         = 1'b0;
+    assign ddr4_self_refresh_active = 1'b0;
     wire ddr4_phy_cmd_valid_i;
     wire [3:0] ddr4_phy_cmd_i;
     wire [31:0] ddr4_phy_addr_i, ddr4_phy_wdata_i;

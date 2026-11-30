@@ -376,7 +376,9 @@ module soc_fabric #(
     input  wire [31:0] s4_rdata,
     input  wire [1:0]  s4_rresp,
     input  wire        s4_rlast,
-    input  wire        s4_rvalid
+    input  wire        s4_rvalid,
+    input  wire        s3_timeout_inhibit,
+    output wire        fabric_timeout_irq
 );
 
     // =========================================================================
@@ -576,7 +578,7 @@ module soc_fabric #(
     wire [15:0] s1_timeout_cnt, s2_timeout_cnt, s3_timeout_cnt;
 
     axi_timeout_guard #(.IDW(4), .AW(32), .DW(32), .TIMEOUT_CYCLES(4096)) u_s1_apb_guard (
-        .clk(clk), .rst_n(rst_n), .timeout_clr(1'b0),
+        .clk(clk), .rst_n(rst_n), .timeout_clr(1'b0), .timeout_inhibit(1'b0),
         .s_awid(xs_awid[1*4+:4]), .s_awaddr(xs_awaddr[1*32+:32]), .s_awlen(xs_awlen[1*8+:8]),
         .s_awsize(xs_awsize[1*3+:3]), .s_awburst(xs_awburst[1*2+:2]),
         .s_awvalid(xs_awvalid[1]), .s_awready(xs_awready[1]),
@@ -601,7 +603,7 @@ module soc_fabric #(
     );
 
     axi_timeout_guard #(.IDW(4), .AW(32), .DW(32), .TIMEOUT_CYCLES(4096)) u_s2_flash_guard (
-        .clk(clk), .rst_n(rst_n), .timeout_clr(1'b0),
+        .clk(clk), .rst_n(rst_n), .timeout_clr(1'b0), .timeout_inhibit(1'b0),
         .s_awid(xs_awid[2*4+:4]), .s_awaddr(xs_awaddr[2*32+:32]), .s_awlen(xs_awlen[2*8+:8]),
         .s_awsize(xs_awsize[2*3+:3]), .s_awburst(xs_awburst[2*2+:2]),
         .s_awvalid(xs_awvalid[2]), .s_awready(xs_awready[2]),
@@ -626,7 +628,7 @@ module soc_fabric #(
     );
 
     axi_timeout_guard #(.IDW(4), .AW(32), .DW(32), .TIMEOUT_CYCLES(4096)) u_s3_ddr_guard (
-        .clk(clk), .rst_n(rst_n), .timeout_clr(1'b0),
+        .clk(clk), .rst_n(rst_n), .timeout_clr(1'b0), .timeout_inhibit(s3_timeout_inhibit),
         .s_awid(xs_awid[3*4+:4]), .s_awaddr(xs_awaddr[3*32+:32]), .s_awlen(xs_awlen[3*8+:8]),
         .s_awsize(xs_awsize[3*3+:3]), .s_awburst(xs_awburst[3*2+:2]),
         .s_awvalid(xs_awvalid[3]), .s_awready(xs_awready[3]),
@@ -650,8 +652,8 @@ module soc_fabric #(
         .timeout_irq(s3_timeout_irq), .timeout_is_write(), .timeout_addr(), .timeout_count(s3_timeout_cnt)
     );
 
-    wire _unused_fabric_guards = &{1'b0, s1_timeout_irq, s2_timeout_irq, s3_timeout_irq,
-                                   s1_timeout_cnt, s2_timeout_cnt, s3_timeout_cnt};
+    assign fabric_timeout_irq = s1_timeout_irq | s2_timeout_irq | s3_timeout_irq;
+    wire _unused_fabric_guards = &{1'b0, s1_timeout_cnt, s2_timeout_cnt, s3_timeout_cnt};
 
     axi_crossbar #(
         .N_M(NM), .N_S(NS), .N_OT(`SOC_XBAR_N_OT),

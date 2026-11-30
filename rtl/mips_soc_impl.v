@@ -1181,6 +1181,13 @@ module mips_soc_impl #(
     assign ipi_core1_ack_generation = ipi_core1_ack_generation_r;
     assign core1_ipi_int = (ipi_invalidate_valid && ipi_invalidate_target) || ipi_core1_core1_invalidate;
 
+    wire        ddr4_cfg_psel, ddr4_cfg_penable, ddr4_cfg_pwrite;
+    wire [7:0]  ddr4_cfg_paddr;
+    wire [31:0] ddr4_cfg_pwdata, ddr4_cfg_prdata;
+    wire        ddr4_cfg_pready, ddr4_cfg_pslverr;
+    wire        ddr4_self_refresh_active;
+    wire        fabric_timeout_irq;
+
     soc_fabric #(
         .ENABLE_EXT_AXI_MASTER   (ENABLE_EXT_AXI_MASTER),
         .ENABLE_CORE1_AXI_MASTER (ENABLE_DUAL_CORE)
@@ -1552,7 +1559,9 @@ module mips_soc_impl #(
         .s4_rdata     (s4_rdata),
         .s4_rresp     (s4_rresp),
         .s4_rlast     (s4_rlast),
-        .s4_rvalid    (s4_rvalid)
+        .s4_rvalid    (s4_rvalid),
+        .s3_timeout_inhibit (ddr4_self_refresh_active),
+        .fabric_timeout_irq (fabric_timeout_irq)
     );
 
     soc_memory_subsystem #(
@@ -1590,6 +1599,15 @@ module mips_soc_impl #(
         .ddr4_ecc_correctable_error(ddr4_ecc_correctable_error),
         .ddr4_ecc_uncorrectable_error(ddr4_ecc_uncorrectable_error),
         .ddr4_error_code         (ddr4_error_code),
+        .ddr4_cfg_psel           (ddr4_cfg_psel),
+        .ddr4_cfg_penable        (ddr4_cfg_penable),
+        .ddr4_cfg_pwrite         (ddr4_cfg_pwrite),
+        .ddr4_cfg_paddr          (ddr4_cfg_paddr),
+        .ddr4_cfg_pwdata         (ddr4_cfg_pwdata),
+        .ddr4_cfg_prdata         (ddr4_cfg_prdata),
+        .ddr4_cfg_pready         (ddr4_cfg_pready),
+        .ddr4_cfg_pslverr        (ddr4_cfg_pslverr),
+        .ddr4_self_refresh_active(ddr4_self_refresh_active),
 `ifdef SOC_USE_DFI_DDR_SUBSYS
         .ddr_ck_t                (ddr_ck_t),
         .ddr_ck_c                (ddr_ck_c),
@@ -1942,7 +1960,16 @@ module mips_soc_impl #(
         .rmii_txen            (rmii_txen),
         .rmii_txd             (rmii_txd),
         .rmii_crs_dv          (rmii_crs_dv),
-        .rmii_rxd             (rmii_rxd)
+        .rmii_rxd             (rmii_rxd),
+        .ddr4_cfg_psel        (ddr4_cfg_psel),
+        .ddr4_cfg_penable     (ddr4_cfg_penable),
+        .ddr4_cfg_pwrite      (ddr4_cfg_pwrite),
+        .ddr4_cfg_paddr       (ddr4_cfg_paddr),
+        .ddr4_cfg_pwdata      (ddr4_cfg_pwdata),
+        .ddr4_cfg_prdata      (ddr4_cfg_prdata),
+        .ddr4_cfg_pready      (ddr4_cfg_pready),
+        .ddr4_cfg_pslverr     (ddr4_cfg_pslverr),
+        .fabric_timeout_irq   (fabric_timeout_irq)
     );
 
     soc_debug_subsystem u_debug_subsystem (

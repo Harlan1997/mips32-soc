@@ -72,8 +72,9 @@
 	smp_ctrl: smp-controller@4000d800 {
 		compatible = "harlan,mips32-soc-smp";
 		reg = <0x4000d800 0x100>;
-		interrupt-parent = <&cpuintc>;
-		interrupts = <3>;
+		/* Hardware routing: Core 0 IPI -> VIC source 8; Core 1 IPI -> CPU IP3 */
+		interrupts-extended = <&vic 8>, <&cpuintc 3>;
+		interrupt-names = "ipi-c0", "ipi-c1";
 		status = "okay";
 	};
 

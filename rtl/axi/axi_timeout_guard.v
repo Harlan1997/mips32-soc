@@ -23,6 +23,7 @@ module axi_timeout_guard #(
     input  wire           clk,
     input  wire           rst_n,
     input  wire           timeout_clr,
+    input  wire           timeout_inhibit,
 
     // ---- Upstream (from Crossbar) ----
     input  wire [IDW-1:0] s_awid,
@@ -117,8 +118,8 @@ module axi_timeout_guard #(
     reg [31:0]    r_timer;
     reg           r_ar_sent;
 
-    wire r_ar_timeout = (r_state == R_IDLE)   && s_arvalid && !m_arready && (r_timer >= TIMEOUT_CYCLES - 1);
-    wire r_d_timeout  = (r_state == R_ACTIVE) && !m_rvalid && (r_timer >= TIMEOUT_CYCLES - 1);
+    wire r_ar_timeout = !timeout_inhibit && (r_state == R_IDLE)   && s_arvalid && !m_arready && (r_timer >= TIMEOUT_CYCLES - 1);
+    wire r_d_timeout  = !timeout_inhibit && (r_state == R_ACTIVE) && !m_rvalid && (r_timer >= TIMEOUT_CYCLES - 1);
 
     assign m_arid    = s_arid;
     assign m_araddr  = s_araddr;
@@ -149,9 +150,9 @@ module axi_timeout_guard #(
     reg           w_drain_w;
     reg [31:0]    w_timer;
 
-    wire w_aw_timeout = (w_state == W_IDLE)  && s_awvalid && !m_awready && (w_timer >= TIMEOUT_CYCLES - 1);
-    wire w_d_timeout  = (w_state == W_DATA)  && s_wvalid  && !m_wready  && (w_timer >= TIMEOUT_CYCLES - 1);
-    wire w_b_timeout  = (w_state == W_BRESP) && !m_bvalid && (w_timer >= TIMEOUT_CYCLES - 1);
+    wire w_aw_timeout = !timeout_inhibit && (w_state == W_IDLE)  && s_awvalid && !m_awready && (w_timer >= TIMEOUT_CYCLES - 1);
+    wire w_d_timeout  = !timeout_inhibit && (w_state == W_DATA)  && s_wvalid  && !m_wready  && (w_timer >= TIMEOUT_CYCLES - 1);
+    wire w_b_timeout  = !timeout_inhibit && (w_state == W_BRESP) && !m_bvalid && (w_timer >= TIMEOUT_CYCLES - 1);
 
     assign m_awid    = s_awid;
     assign m_awaddr  = s_awaddr;
@@ -216,7 +217,7 @@ module axi_timeout_guard #(
                             timeout_addr     <= s_araddr;
                             timeout_count    <= timeout_count + 16'd1;
                             r_state          <= R_SYNTH;
-                        end else begin
+                        end else if (!timeout_inhibit) begin
                             r_timer <= r_timer + 32'd1;
                         end
                     end else begin
@@ -239,7 +240,7 @@ module axi_timeout_guard #(
                         timeout_addr     <= r_addr_lat;
                         timeout_count    <= timeout_count + 16'd1;
                         r_state          <= R_SYNTH;
-                    end else begin
+                    end else if (!timeout_inhibit) begin
                         r_timer <= r_timer + 32'd1;
                     end
                 end
@@ -277,7 +278,7 @@ module axi_timeout_guard #(
                             timeout_addr     <= s_awaddr;
                             timeout_count    <= timeout_count + 16'd1;
                             w_state          <= W_DATA;
-                        end else begin
+                        end else if (!timeout_inhibit) begin
                             w_timer <= w_timer + 32'd1;
                         end
                     end else begin
@@ -298,7 +299,7 @@ module axi_timeout_guard #(
                         if (s_wlast) begin
                             w_state <= (w_drain_w || w_d_timeout) ? W_SYNTH : W_BRESP;
                         end
-                    end else if (s_wvalid && !w_drain_w) begin
+                    end else if (s_wvalid && !w_drain_w && !timeout_inhibit) begin
                         w_timer <= w_timer + 32'd1;
                     end
                 end
@@ -314,7 +315,7 @@ module axi_timeout_guard #(
                         timeout_addr     <= w_addr_lat;
                         timeout_count    <= timeout_count + 16'd1;
                         w_state          <= W_SYNTH;
-                    end else begin
+                    end else if (!timeout_inhibit) begin
                         w_timer <= w_timer + 32'd1;
                     end
                 end

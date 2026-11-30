@@ -2,7 +2,7 @@
 
 > 基线：`frontend-signoff-v1.0`（`8324455`）。v1.0 保持冻结，v2.0 在新分支 `v2-gateway` 上开发。
 > 范围：仅前端 RTL 设计与验证（不含 DFT 插入、APR、STA 签核、厂商硬核替换，不跑重内存综合）。
-> 状态：**`v2.0-rc5`（R0–R8 前端设计、验证与 SMP Linux 6.6.0 镜像/设备树/双核启动门禁已全部落地；在 1.5M 周期有界 RTL 仿真中已打印真实 `#1 SMP` Linux 6.6.0 earlycon 启动日志；完整 25M 周期 `Brought up 2 CPUs` + 用户态 `ping`/`i2cdetect` 长跑可通过 `RTL_CYCLE_LIMIT=25000000 tb/linux_boot/run_gateway_smp_linux_boot_gate.sh` 离线执行）**。
+> 状态：**`v2.0-rc6`（F0–F5 复盘优化已完成并回归验证：vPlan 审计硬化含 `STALE_PASS`/错误关键字检查、单核/缓存/DDR4 广度回归通过、D-cache MESI 非缓存别名写保脏 & `scu_snp_active` 无死锁顺延修复、Full-SoC `axi_protocol_checker` + SCU 遥测断言落地、Linux SMP 驱动/bootrom/DTS 4 项硬 bug 修复并重编 `vmlinux`/`dtb`/`bootrom_smp.elf`、DDR4 APB CSR `0x4000_6100` + JEDEC `SRE`/`tXS` + `timeout_inhibit` + `fabric_timeout_irq` -> VIC[9] 接通；剩余待办：F6 双核性能基准、F7 长周期 SMP Linux `Brought up 2 CPUs` 与用户态 `ping`/`i2cdetect` 闭环）**。
 
 ---
 
