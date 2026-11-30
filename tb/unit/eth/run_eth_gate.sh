@@ -13,6 +13,7 @@ vcs -full64 -sverilog -timescale=1ns/1ps \
     "${ROOT_DIR}/rtl/clock/sync_2ff.v" \
     "${ROOT_DIR}/rtl/clock/async_fifo.v" \
     "${ROOT_DIR}/rtl/perips/eth_mac/eth_mac_top.v" \
+    "${ROOT_DIR}/tb/uvm_tb/checkers/axi_protocol_checker.sv" \
     "${SCRIPT_DIR}/tb_eth_mac_top.sv" \
     -o "${RUN_DIR}/simv" > "${RUN_DIR}/compile.log" 2>&1
 

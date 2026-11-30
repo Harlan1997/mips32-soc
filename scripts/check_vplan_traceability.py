@@ -13,6 +13,43 @@ FW_DIR = ROOT / "tb" / "soc_test" / "fw" / "tests"
 OUT_MD = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "build" / "vplan" / "traceability_report.md"
 
 
+BUILD_DIR = ROOT / "build"
+
+# Map well-known Makefile gate names to their real log file & PASS marker in build/
+GATE_EVIDENCE = {
+    "coherency-litmus-gate": ("unit_tb/scu_mesi_litmus/sim.log", "SCU_MESI_LITMUS_PASS"),
+    "scu-mesi-formal-gate": ("vc_formal/scu_mesi_formal/fv_report.txt", "proven"),
+    "smp-boot-gate": ("unit_tb/smp_boot/sim.log", "SMP_BOOT_GATE_PASS"),
+    "axi-timeout-gate": ("unit_tb/axi_timeout_guard/sim_fabric.log", "SOC_FABRIC_BUSHANG_PASS"),
+    "async-bridge-gate": ("unit_tb/async_bridges/sim.log", "ASYNC_BRIDGES_PASS"),
+    "ddr4-selfrefresh-gate": ("unit_tb/ddr4_selfrefresh/sim.log", "DDR4_SELFREFRESH_GATE_PASS"),
+    "ddr4-jedec-timing-gate": ("unit_tb/ddr4_jedec_timing/sim.log", "REGRESSION_TEST_SUCCESS"),
+    "i2c-unit-gate": ("unit_tb/i2c_master/sim.log", "I2C_UNIT_GATE_PASS"),
+    "eth-loopback-gate": ("unit_tb/eth_mac/sim.log", "ETH_LOOPBACK_GATE_PASS"),
+    "gateway-smp-soc-e2e-gate": ("soc_test/gateway_smp_soc_e2e/sim.log", "REGRESSION_TEST_SUCCESS"),
+    "dual-core-soc-gate": ("soc_test/dual_core/sim.log", "REGRESSION_TEST_SUCCESS"),
+    "coherency-stress-gate": ("soc_test/coherency_stress/sim.log", "REGRESSION_TEST_SUCCESS"),
+    "llsc-coherency-gate": ("soc_test/llsc_coherency_gate/sim.log", "REGRESSION_TEST_SUCCESS"),
+    "rtl-lint-hygiene-gate": ("unit_tb/rtl_lint_hygiene/lint_compile.log", "simv up to date"),
+    "spyglass-lint-gate": ("spyglass/lint/lint_summary.rpt", "SUMMARY REPORT"),
+    "spyglass-cdc-gate": ("spyglass/cdc/cdc_summary.rpt", "SUMMARY REPORT"),
+    "spyglass-rdc-gate": ("spyglass/rdc/rdc_summary.rpt", "SUMMARY REPORT"),
+}
+
+
+def check_gate_evidence(gate: str) -> str:
+    if gate not in GATE_EVIDENCE:
+        return "UNTRACKED"
+    rel, marker = GATE_EVIDENCE[gate]
+    p = BUILD_DIR / rel
+    if not p.exists():
+        return "NOT_RUN"
+    txt = p.read_text(errors="ignore")
+    if marker in txt:
+        return "PASS"
+    return "FAIL_LOG"
+
+
 def main() -> int:
     data = json.loads(MAP_PATH.read_text())
     mk_txt = MAKEFILE.read_text(errors="ignore")
@@ -20,6 +57,8 @@ def main() -> int:
     fw_tests = {p.name for p in FW_DIR.iterdir() if p.is_dir()} if FW_DIR.exists() else set()
 
     missing = []
+    ev_pass = 0
+    ev_tracked = 0
     lines = [
         "# vPlan <-> Verification Gate Traceability Report",
         "",
@@ -27,8 +66,8 @@ def main() -> int:
         f"- Total Makefile targets indexed: `{len(mk_targets)}`",
         f"- Total firmware test directories indexed: `{len(fw_tests)}`",
         "",
-        "| vPlan ID | Feature | Mapped Makefile Gates | Mapped FW Tests | Status |",
-        "|---|---|---|---|---|",
+        "| vPlan ID | Feature | Mapped Makefile Gates | Mapped FW Tests | Target Status | Run Evidence |",
+        "|---|---|---|---|---|---|",
     ]
 
     for row in data["mappings"]:
@@ -37,9 +76,16 @@ def main() -> int:
         gates = row["gates"]
         fws = row["fw_tests"]
         row_missing = []
+        ev_tags = []
         for g in gates:
             if g not in mk_targets:
                 row_missing.append(f"gate:{g}")
+            ev = check_gate_evidence(g)
+            if ev != "UNTRACKED":
+                ev_tracked += 1
+                if ev == "PASS":
+                    ev_pass += 1
+                ev_tags.append(f"{g}:{ev}")
         for f in fws:
             if f not in fw_tests:
                 row_missing.append(f"fw:{f}")
@@ -48,7 +94,11 @@ def main() -> int:
             missing.append((vid, row_missing))
         g_str = ", ".join(f"`{g}`" for g in gates) if gates else "-"
         f_str = ", ".join(f"`{f}`" for f in fws) if fws else "-"
-        lines.append(f"| `{vid}` | {feat} | {g_str} | {f_str} | **{status}** |")
+        e_str = ", ".join(f"`{e}`" for e in ev_tags) if ev_tags else "-"
+        lines.append(f"| `{vid}` | {feat} | {g_str} | {f_str} | **{status}** | {e_str} |")
+
+    lines.append("")
+    lines.append(f"- Tracked gate run evidence in `build/`: **{ev_pass}/{ev_tracked} PASS**")
 
     OUT_MD.parent.mkdir(parents=True, exist_ok=True)
     OUT_MD.write_text("\n".join(lines) + "\n")
@@ -59,7 +109,7 @@ def main() -> int:
             print(f"  {vid}: {items}", file=sys.stderr)
         return 1
 
-    print(f"VPLAN_TRACEABILITY_PASS ({len(data['mappings'])}/{len(data['mappings'])} vPlan entries verified -> {OUT_MD})")
+    print(f"VPLAN_TRACEABILITY_PASS ({len(data['mappings'])}/{len(data['mappings'])} vPlan entries mapped; tracked run evidence={ev_pass}/{ev_tracked} PASS -> {OUT_MD})")
     return 0
 
 

@@ -313,6 +313,13 @@ module tb_eth_mac_top;
         end
         $display("[PASS] T4: Short-frame IEEE 802.3 PAD=1 (12B -> 60B + 4B FCS = 64B, CRC OK)");
 
+        if (u_eth_axi_chk.err_count != 0) begin
+            $display("FAIL: axi_protocol_checker reported %0d violations on ETH SG-DMA", u_eth_axi_chk.err_count);
+            errors += u_eth_axi_chk.err_count;
+        end else begin
+            $display("[PASS] AXI4 Protocol Checker on ETH SG-DMA: 0 violations");
+        end
+
         if (errors == 0) begin
             $display("ETH_LOOPBACK_GATE_PASS");
         end else begin
@@ -321,4 +328,24 @@ module tb_eth_mac_top;
         end
         $finish;
     end
+
+    // Bound AXI4 protocol checker on eth_mac_top SG-DMA master
+    axi_protocol_checker #(
+        .CHECKER_NAME               ("eth_dma_axi"),
+        .REQUIRE_SINGLE_OUTSTANDING (1'b0),
+        .REQUIRE_W_AFTER_AW         (1'b0)
+    ) u_eth_axi_chk (
+        .clk     (clk),     .rst_n   (rst_n),
+        .awid    (m_awid),  .awaddr  (m_awaddr), .awlen   (m_awlen),
+        .awsize  (m_awsize),.awburst (m_awburst),.awlock  (2'b00),
+        .awcache (4'b0000), .awprot  (3'b000),   .awvalid (m_awvalid), .awready (m_awready),
+        .wdata   (m_wdata), .wstrb   (m_wstrb),  .wlast   (m_wlast),
+        .wvalid  (m_wvalid),.wready  (m_wready),
+        .bid     (m_bid),   .bresp   (m_bresp),  .bvalid  (m_bvalid),  .bready  (m_bready),
+        .arid    (m_arid),  .araddr  (m_araddr), .arlen   (m_arlen),
+        .arsize  (m_arsize),.arburst (m_arburst),.arlock  (2'b00),
+        .arcache (4'b0000), .arprot  (3'b000),   .arvalid (m_arvalid), .arready (m_arready),
+        .rid     (m_rid),   .rdata   (m_rdata),  .rresp   (m_rresp),
+        .rlast   (m_rlast), .rvalid  (m_rvalid), .rready  (m_rready)
+    );
 endmodule

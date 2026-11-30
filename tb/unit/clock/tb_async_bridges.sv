@@ -74,28 +74,34 @@ module tb_async_bridges;
         .m_rid(m_rid), .m_rdata(m_rdata), .m_rresp(m_rresp), .m_rlast(m_rlast), .m_rvalid(m_rvalid), .m_rready(m_rready)
     );
 
-    // Simple AXI RAM in clk_med domain
+    // Simple AXI RAM in clk_med domain (with optional randomized backpressure)
     reg [31:0] axi_ram [0:63];
     reg [1:0]  w_st, r_st;
     reg [5:0]  w_idx, r_idx;
     reg [7:0]  r_rem;
     reg [3:0]  w_id, r_id;
+    reg        bp_enable = 1'b0;
+    reg [15:0] bp_lfsr   = 16'hACE1;
 
     always @(posedge clk_med or negedge rst_med_n) begin
         if (!rst_med_n) begin
             m_awready <= 0; m_wready <= 0; m_bvalid <= 0; m_bresp <= 0; m_bid <= 0;
             m_arready <= 0; m_rvalid <= 0; m_rlast <= 0; m_rdata <= 0; m_rresp <= 0; m_rid <= 0;
             w_st <= 0; r_st <= 0;
+            bp_lfsr <= 16'hACE1;
         end else begin
+            bp_lfsr <= {bp_lfsr[14:0], bp_lfsr[15] ^ bp_lfsr[13] ^ bp_lfsr[12] ^ bp_lfsr[10]};
             case (w_st)
                 0: begin
-                    m_bvalid <= 0; m_awready <= 1; m_wready <= 0;
+                    m_bvalid <= 0; m_wready <= 0;
+                    m_awready <= (!bp_enable || bp_lfsr[0]);
                     if (m_awvalid && m_awready) begin
-                        m_awready <= 0; m_wready <= 1;
+                        m_awready <= 0; m_wready <= (!bp_enable || bp_lfsr[1]);
                         w_idx <= m_awaddr[7:2]; w_id <= m_awid; w_st <= 1;
                     end
                 end
                 1: begin
+                    m_wready <= (!bp_enable || bp_lfsr[2]);
                     if (m_wvalid && m_wready) begin
                         axi_ram[w_idx] <= m_wdata;
                         w_idx <= w_idx + 6'd1;
@@ -111,7 +117,8 @@ module tb_async_bridges;
 
             case (r_st)
                 0: begin
-                    m_rvalid <= 0; m_arready <= 1;
+                    m_rvalid <= 0;
+                    m_arready <= (!bp_enable || bp_lfsr[3]);
                     if (m_arvalid && m_arready) begin
                         m_arready <= 0;
                         m_rvalid  <= 1;
@@ -299,6 +306,66 @@ module tb_async_bridges;
         repeat (2) @(posedge clk_fast);
         $display("[PASS] T3: qchannel_ctrl accept/wake/deny/scan_mode bypass");
 
+        // T4: Randomized burst R/W stress with heavy AXI backpressure (32 bursts, len=1..8)
+        begin
+            int rseed = 32'h2026_1201;
+            logic [31:0] golden_ram [0:63];
+            for (int k = 0; k < 64; k++) golden_ram[k] = axi_ram[k];
+            bp_enable = 1'b1;
+            for (int iter = 0; iter < 32; iter++) begin
+                automatic int blen = ($urandom(rseed) % 8); // 0..7 -> 1..8 beats
+                automatic int base = ($urandom(rseed) % (64 - blen));
+                automatic logic [3:0] tid = iter[3:0];
+                // Burst write with randomized s_bready backpressure
+                s_awid <= tid; s_awaddr <= {24'd0, base[5:0], 2'b00}; s_awlen <= blen[7:0];
+                s_awsize <= 3'b010; s_awburst <= 2'b01; s_awvalid <= 1'b1;
+                @(posedge clk_fast); while (!s_awready) @(posedge clk_fast);
+                s_awvalid <= 1'b0;
+                for (int b = 0; b <= blen; b++) begin
+                    automatic logic [31:0] wd = $urandom(rseed);
+                    golden_ram[base + b] = wd;
+                    s_wdata <= wd; s_wstrb <= 4'hF; s_wlast <= (b == blen); s_wvalid <= 1'b1;
+                    @(posedge clk_fast); while (!s_wready) @(posedge clk_fast);
+                end
+                s_wvalid <= 1'b0; s_wlast <= 1'b0;
+                // Random stall before asserting s_bready
+                repeat ($urandom(rseed) % 4) @(posedge clk_fast);
+                s_bready <= 1'b1;
+                @(posedge clk_fast); while (!s_bvalid) @(posedge clk_fast);
+                if (s_bid !== tid || s_bresp !== 2'b00) begin
+                    $display("FAIL T4 write iter=%0d bid=%h bresp=%b", iter, s_bid, s_bresp); errors++;
+                end
+                s_bready <= 1'b0;
+
+                // Burst read with randomized s_rready backpressure
+                s_arid <= tid; s_araddr <= {24'd0, base[5:0], 2'b00}; s_arlen <= blen[7:0];
+                s_arsize <= 3'b010; s_arburst <= 2'b01; s_arvalid <= 1'b1;
+                @(posedge clk_fast); while (!s_arready) @(posedge clk_fast);
+                s_arvalid <= 1'b0;
+                for (int b = 0; b <= blen; b++) begin
+                    repeat ($urandom(rseed) % 3) @(posedge clk_fast);
+                    s_rready <= 1'b1;
+                    @(posedge clk_fast); while (!s_rvalid) @(posedge clk_fast);
+                    if (s_rdata !== golden_ram[base + b] || s_rid !== tid || s_rlast !== (b == blen)) begin
+                        $display("FAIL T4 read iter=%0d b=%0d got=%08h exp=%08h last=%b",
+                                 iter, b, s_rdata, golden_ram[base + b], s_rlast);
+                        errors++;
+                    end
+                    s_rready <= 1'b0;
+                end
+            end
+            bp_enable = 1'b0;
+            $display("[PASS] T4: axi_async_bridge 32 randomized backpressure bursts verified");
+        end
+
+        if (u_axi_s_chk.err_count != 0 || u_axi_m_chk.err_count != 0) begin
+            $display("FAIL: axi_protocol_checker violations s=%0d m=%0d",
+                     u_axi_s_chk.err_count, u_axi_m_chk.err_count);
+            errors += u_axi_s_chk.err_count + u_axi_m_chk.err_count;
+        end else begin
+            $display("[PASS] AXI4 Protocol Checkers (s_clk & m_clk): 0 violations");
+        end
+
         if (errors == 0) begin
             $display("ASYNC_BRIDGES_PASS");
         end else begin
@@ -307,4 +374,35 @@ module tb_async_bridges;
         end
         $finish;
     end
+
+    // Bound AXI4 protocol checkers on both clock domains of axi_async_bridge
+    axi_protocol_checker #(
+        .CHECKER_NAME               ("axi_cdc_s_side"),
+        .REQUIRE_SINGLE_OUTSTANDING (1'b0),
+        .REQUIRE_W_AFTER_AW         (1'b0)
+    ) u_axi_s_chk (
+        .clk(clk_fast), .rst_n(rst_fast_n),
+        .awid(s_awid), .awaddr(s_awaddr), .awlen(s_awlen), .awsize(s_awsize), .awburst(s_awburst),
+        .awlock(2'b00), .awcache(4'b0000), .awprot(3'b000), .awvalid(s_awvalid), .awready(s_awready),
+        .wdata(s_wdata), .wstrb(s_wstrb), .wlast(s_wlast), .wvalid(s_wvalid), .wready(s_wready),
+        .bid(s_bid), .bresp(s_bresp), .bvalid(s_bvalid), .bready(s_bready),
+        .arid(s_arid), .araddr(s_araddr), .arlen(s_arlen), .arsize(s_arsize), .arburst(s_arburst),
+        .arlock(2'b00), .arcache(4'b0000), .arprot(3'b000), .arvalid(s_arvalid), .arready(s_arready),
+        .rid(s_rid), .rdata(s_rdata), .rresp(s_rresp), .rlast(s_rlast), .rvalid(s_rvalid), .rready(s_rready)
+    );
+
+    axi_protocol_checker #(
+        .CHECKER_NAME               ("axi_cdc_m_side"),
+        .REQUIRE_SINGLE_OUTSTANDING (1'b0),
+        .REQUIRE_W_AFTER_AW         (1'b0)
+    ) u_axi_m_chk (
+        .clk(clk_med), .rst_n(rst_med_n),
+        .awid(m_awid), .awaddr(m_awaddr), .awlen(m_awlen), .awsize(m_awsize), .awburst(m_awburst),
+        .awlock(2'b00), .awcache(4'b0000), .awprot(3'b000), .awvalid(m_awvalid), .awready(m_awready),
+        .wdata(m_wdata), .wstrb(m_wstrb), .wlast(m_wlast), .wvalid(m_wvalid), .wready(m_wready),
+        .bid(m_bid), .bresp(m_bresp), .bvalid(m_bvalid), .bready(m_bready),
+        .arid(m_arid), .araddr(m_araddr), .arlen(m_arlen), .arsize(m_arsize), .arburst(m_arburst),
+        .arlock(2'b00), .arcache(4'b0000), .arprot(3'b000), .arvalid(m_arvalid), .arready(m_arready),
+        .rid(m_rid), .rdata(m_rdata), .rresp(m_rresp), .rlast(m_rlast), .rvalid(m_rvalid), .rready(m_rready)
+    );
 endmodule

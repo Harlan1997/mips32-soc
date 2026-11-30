@@ -15,6 +15,7 @@ vcs -full64 -sverilog -timescale=1ns/1ps \
     "${ROOT_DIR}/rtl/clock/axi_async_bridge.v" \
     "${ROOT_DIR}/rtl/clock/apb_async_bridge.v" \
     "${ROOT_DIR}/rtl/clock/qchannel_ctrl.v" \
+    "${ROOT_DIR}/tb/uvm_tb/checkers/axi_protocol_checker.sv" \
     "${SCRIPT_DIR}/tb_async_bridges.sv" \
     -o "${RUN_DIR}/simv" > "${RUN_DIR}/compile.log" 2>&1
 

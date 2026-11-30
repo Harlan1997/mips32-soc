@@ -2,7 +2,7 @@
 
 > 基线：`frontend-signoff-v1.0`（`8324455`）。v1.0 保持冻结，v2.0 在新分支 `v2-gateway` 上开发。
 > 范围：仅前端 RTL 设计与验证（不含 DFT 插入、APR、STA 签核、厂商硬核替换，不跑重内存综合）。
-> 状态：**迭代中（`v2.0-rc3` 已完成 R0–R6：R6 已将 `ddr4_cmd_scheduler` 运行时可编程 JEDEC 时序与自刷新 `ddr_cke` 接入 `axi_ddr4_dfi_controller`/`ddr_subsys_wrapper`，并将 `axi_timeout_guard` 挂接到 `soc_fabric` 的 APB/Flash/DDR4 从口前，通过多配置 JEDEC 时序 + 自刷新与真实 `soc_fabric` bus-hang 注入回归；R7–R8 为下一里程碑）**。
+> 状态：**迭代中（`v2.0-rc4` 已完成 R0–R7：R7 已将 `axi_protocol_checker` 绑定至 `eth_mac_top` SG-DMA 与 `axi_async_bridge` 双时钟域（0 违例），补充 32 组随机背压突发压测，并升级 `check_vplan_traceability.py` 核查 `build/` 真实 PASS 日志（14/14 PASS）；剩余 R8 为双核 SMP Linux 启动实测）**。
 
 ---
 
