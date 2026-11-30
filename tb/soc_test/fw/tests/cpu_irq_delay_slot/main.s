@@ -25,6 +25,7 @@ _start:
     mtc0    $t1, $12
     ehb
     move    $s0, $zero                /* handler sets this on the target BD */
+    move    $s3, $zero                /* timer phase dither counter */
     move    $v0, $zero
 delay_probe_branch:
     beqz    $v0, delay_probe_taken
@@ -129,8 +130,13 @@ syscall_ret:
     nop
 
 handle_irq:
-    /* Keep the timer running while retrying non-target interrupt windows. */
+    /* Dither TIMER_LOAD across 16 phases so the timer cannot phase-lock with
+     * any probe loop regardless of SRAM/L2/pipeline latency. */
     lui     $t1, 0x4000
+    addiu   $s3, $s3, 1
+    andi    $t0, $s3, 0x000f
+    addiu   $t0, $t0, 0x0041
+    sw      $t0, 0x1004($t1)         /* TIMER_LOAD */
     ori     $t0, $zero, 0x0001
     sw      $t0, 0x100c($t1)         /* TIMER_INTCLR */
 

@@ -29,6 +29,7 @@ module sram_sp_be_wrapper #(
     integer b;
 
 `ifndef SYNTHESIS
+    // VCS coverage off
     integer init_idx;
     reg [4095:0] fw_hex_file;
     initial begin
@@ -53,6 +54,7 @@ module sram_sp_be_wrapper #(
             $readmemh(hex_path, ram);
         end
     endtask
+    // VCS coverage on
 `endif
 
     always @(posedge clk) begin

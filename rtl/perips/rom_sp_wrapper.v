@@ -23,6 +23,7 @@ module rom_sp_wrapper #(
 
 `ifndef SYNTHESIS
     reg [DATA_WIDTH-1:0] rom [0:DEPTH_WORDS-1];
+    // VCS coverage off
     integer i;
     // Long aggregate build paths are valid simulation inputs; do not truncate
     // the Boot ROM image plusarg at a legacy 128-character buffer limit.
@@ -41,6 +42,7 @@ module rom_sp_wrapper #(
             $readmemh(image_hex, rom);
         end
     end
+    // VCS coverage on
 
     always @(posedge clk) begin
         if (en) begin
