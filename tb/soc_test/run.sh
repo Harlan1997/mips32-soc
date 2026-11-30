@@ -109,7 +109,7 @@ fi
     "${ROOT_DIR}"/rtl/cpu/mips_perf_counters.v "${ROOT_DIR}"/rtl/cpu/mips_fpu.v \
     "${ROOT_DIR}"/rtl/cpu/mips_if_id_reg.v "${ROOT_DIR}"/rtl/cpu/mips_if_stage.v "${ROOT_DIR}"/rtl/cpu/mips_mdu.v \
     "${ROOT_DIR}"/rtl/cpu/mips_mem_stage.v "${ROOT_DIR}"/rtl/cpu/mips_mem_wb_reg.v "${ROOT_DIR}"/rtl/cpu/mips_rob.v "${ROOT_DIR}"/rtl/cpu/mips_regfile.v \
-    "${ROOT_DIR}"/rtl/cpu/mips_wb_stage.v "${ROOT_DIR}"/rtl/cpu/mips_rob_fifo.v "${ROOT_DIR}"/rtl/axi/axi2apb_bridge.v "${ROOT_DIR}"/rtl/axi/axi_crossbar.v "${ROOT_DIR}"/rtl/axi/axi_read_timeout_guard.v \
+    "${ROOT_DIR}"/rtl/cpu/mips_wb_stage.v "${ROOT_DIR}"/rtl/cpu/mips_rob_fifo.v "${ROOT_DIR}"/rtl/axi/axi2apb_bridge.v "${ROOT_DIR}"/rtl/axi/axi_timeout_guard.v "${ROOT_DIR}"/rtl/axi/axi_crossbar.v "${ROOT_DIR}"/rtl/axi/axi_read_timeout_guard.v \
     "${ROOT_DIR}"/rtl/perips/apb_axi_dma.v "${ROOT_DIR}"/rtl/perips/apb_gpio.v "${ROOT_DIR}"/rtl/perips/apb_vic.v "${ROOT_DIR}"/rtl/perips/apb_wdt.v "${ROOT_DIR}"/rtl/perips/apb_boot_status.v "${ROOT_DIR}"/rtl/perips/apb_ddr4_status.v "${ROOT_DIR}"/rtl/perips/apb_perf_counters.v \
     "${ROOT_DIR}"/rtl/cpu/mmu_asid_allocator.v "${ROOT_DIR}"/rtl/cpu/mmu_page_table_allocator.v "${ROOT_DIR}"/rtl/cpu/mmu_page_frame_allocator.v "${ROOT_DIR}"/rtl/cpu/mmu_context_allocator.v "${ROOT_DIR}"/rtl/cpu/mmu_ipi_shootdown.v \
     "${ROOT_DIR}"/rtl/cpu/mmu_tlb_shootdown_mailbox.v \

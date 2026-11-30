@@ -515,49 +515,143 @@ module soc_fabric #(
     wire [NS*4-1:0]  xs_awid;    wire [NS*32-1:0] xs_awaddr;  wire [NS*8-1:0] xs_awlen;
     wire [NS*3-1:0]  xs_awsize;  wire [NS*2-1:0]  xs_awburst; wire [NS*2-1:0] xs_awlock;
     wire [NS*4-1:0]  xs_awcache; wire [NS*3-1:0]  xs_awprot;  wire [NS-1:0]   xs_awvalid;
-    wire [NS-1:0]    xs_awready = { s4_awready, s3_awready, s2_awready, s1_awready, s0_awready };
+    wire [NS-1:0]    xs_awready;
     wire [NS*32-1:0] xs_wdata;   wire [NS*4-1:0]  xs_wstrb;   wire [NS-1:0]   xs_wlast;
-    wire [NS-1:0]    xs_wvalid;  wire [NS-1:0]    xs_wready = { s4_wready, s3_wready, s2_wready, s1_wready, s0_wready };
-    wire [NS*4-1:0]  xs_bid   = { s4_bid,   s3_bid,   s2_bid,   s1_bid,   s0_bid };
-    wire [NS*2-1:0]  xs_bresp = { s4_bresp, s3_bresp, s2_bresp, s1_bresp, s0_bresp };
-    wire [NS-1:0]    xs_bvalid= { s4_bvalid,s3_bvalid,s2_bvalid,s1_bvalid,s0_bvalid };
+    wire [NS-1:0]    xs_wvalid;  wire [NS-1:0]    xs_wready;
+    wire [NS*4-1:0]  xs_bid;
+    wire [NS*2-1:0]  xs_bresp;
+    wire [NS-1:0]    xs_bvalid;
     wire [NS-1:0]    xs_bready;
     wire [NS*4-1:0]  xs_arid;    wire [NS*32-1:0] xs_araddr;  wire [NS*8-1:0] xs_arlen;
     wire [NS*3-1:0]  xs_arsize;  wire [NS*2-1:0]  xs_arburst; wire [NS*2-1:0] xs_arlock;
     wire [NS*4-1:0]  xs_arcache; wire [NS*3-1:0]  xs_arprot;  wire [NS-1:0]   xs_arvalid;
-    wire [NS-1:0]    xs_arready = { s4_arready, s3_arready, s2_arready, s1_arready, s0_arready };
-    wire [NS*4-1:0]  xs_rid   = { s4_rid,   s3_rid,   s2_rid,   s1_rid,   s0_rid };
-    wire [NS*32-1:0] xs_rdata = { s4_rdata, s3_rdata, s2_rdata, s1_rdata, s0_rdata };
-    wire [NS*2-1:0]  xs_rresp = { s4_rresp, s3_rresp, s2_rresp, s1_rresp, s0_rresp };
-    wire [NS-1:0]    xs_rlast = { s4_rlast, s3_rlast, s2_rlast, s1_rlast, s0_rlast };
-    wire [NS-1:0]    xs_rvalid= { s4_rvalid,s3_rvalid,s2_rvalid,s1_rvalid,s0_rvalid };
+    wire [NS-1:0]    xs_arready;
+    wire [NS*4-1:0]  xs_rid;
+    wire [NS*32-1:0] xs_rdata;
+    wire [NS*2-1:0]  xs_rresp;
+    wire [NS-1:0]    xs_rlast;
+    wire [NS-1:0]    xs_rvalid;
     wire [NS-1:0]    xs_rready;
 
-    // Unpack slave request vectors to flat slave ports
-    assign s0_awid   = xs_awid  [0*4 +:4];  assign s1_awid   = xs_awid  [1*4 +:4];  assign s2_awid   = xs_awid  [2*4 +:4];  assign s3_awid   = xs_awid  [3*4 +:4];  assign s4_awid   = xs_awid  [4*4 +:4];
-    assign s0_awaddr = xs_awaddr[0*32+:32]; assign s1_awaddr = xs_awaddr[1*32+:32]; assign s2_awaddr = xs_awaddr[2*32+:32]; assign s3_awaddr = xs_awaddr[3*32+:32]; assign s4_awaddr = xs_awaddr[4*32+:32];
-    assign s0_awlen  = xs_awlen [0*8 +:8];  assign s1_awlen  = xs_awlen [1*8 +:8];  assign s2_awlen  = xs_awlen [2*8 +:8];  assign s3_awlen  = xs_awlen [3*8 +:8];  assign s4_awlen  = xs_awlen [4*8 +:8];
-    assign s0_awsize = xs_awsize[0*3 +:3];  assign s1_awsize = xs_awsize[1*3 +:3];  assign s2_awsize = xs_awsize[2*3 +:3];  assign s3_awsize = xs_awsize[3*3 +:3];  assign s4_awsize = xs_awsize[4*3 +:3];
-    assign s0_awburst= xs_awburst[0*2+:2];  assign s1_awburst= xs_awburst[1*2+:2];  assign s2_awburst= xs_awburst[2*2+:2];  assign s3_awburst= xs_awburst[3*2+:2];  assign s4_awburst= xs_awburst[4*2+:2];
+    // Direct passthrough for on-chip SRAM (s0) and Boot ROM (s4)
+    assign s0_awid   = xs_awid  [0*4 +:4];  assign s4_awid   = xs_awid  [4*4 +:4];
+    assign s0_awaddr = xs_awaddr[0*32+:32]; assign s4_awaddr = xs_awaddr[4*32+:32];
+    assign s0_awlen  = xs_awlen [0*8 +:8];  assign s4_awlen  = xs_awlen [4*8 +:8];
+    assign s0_awsize = xs_awsize[0*3 +:3];  assign s4_awsize = xs_awsize[4*3 +:3];
+    assign s0_awburst= xs_awburst[0*2+:2];  assign s4_awburst= xs_awburst[4*2+:2];
     assign s0_awlock = xs_awlock[0*2 +:2];  assign s1_awlock = xs_awlock[1*2 +:2];  assign s2_awlock = xs_awlock[2*2 +:2];  assign s3_awlock = xs_awlock[3*2 +:2];  assign s4_awlock = xs_awlock[4*2 +:2];
     assign s0_awcache= xs_awcache[0*4+:4];  assign s1_awcache= xs_awcache[1*4+:4];  assign s2_awcache= xs_awcache[2*4+:4];  assign s3_awcache= xs_awcache[3*4+:4];  assign s4_awcache= xs_awcache[4*4+:4];
     assign s0_awprot = xs_awprot[0*3 +:3];  assign s1_awprot = xs_awprot[1*3 +:3];  assign s2_awprot = xs_awprot[2*3 +:3];  assign s3_awprot = xs_awprot[3*3 +:3];  assign s4_awprot = xs_awprot[4*3 +:3];
-    assign s0_awvalid= xs_awvalid[0];       assign s1_awvalid= xs_awvalid[1];       assign s2_awvalid= xs_awvalid[2];       assign s3_awvalid= xs_awvalid[3];       assign s4_awvalid= xs_awvalid[4];
-    assign s0_wdata  = xs_wdata [0*32+:32]; assign s1_wdata  = xs_wdata [1*32+:32]; assign s2_wdata  = xs_wdata [2*32+:32]; assign s3_wdata  = xs_wdata [3*32+:32]; assign s4_wdata  = xs_wdata [4*32+:32];
-    assign s0_wstrb  = xs_wstrb [0*4 +:4];  assign s1_wstrb  = xs_wstrb [1*4 +:4];  assign s2_wstrb  = xs_wstrb [2*4 +:4];  assign s3_wstrb  = xs_wstrb [3*4 +:4];  assign s4_wstrb  = xs_wstrb [4*4 +:4];
-    assign s0_wlast  = xs_wlast [0];        assign s1_wlast  = xs_wlast [1];        assign s2_wlast  = xs_wlast [2];        assign s3_wlast  = xs_wlast [3];        assign s4_wlast  = xs_wlast [4];
-    assign s0_wvalid = xs_wvalid[0];        assign s1_wvalid = xs_wvalid[1];        assign s2_wvalid = xs_wvalid[2];        assign s3_wvalid = xs_wvalid[3];        assign s4_wvalid = xs_wvalid[4];
-    assign s0_bready = xs_bready[0];        assign s1_bready = xs_bready[1];        assign s2_bready = xs_bready[2];        assign s3_bready = xs_bready[3];        assign s4_bready = xs_bready[4];
-    assign s0_arid   = xs_arid  [0*4 +:4];  assign s1_arid   = xs_arid  [1*4 +:4];  assign s2_arid   = xs_arid  [2*4 +:4];  assign s3_arid   = xs_arid  [3*4 +:4];  assign s4_arid   = xs_arid  [4*4 +:4];
-    assign s0_araddr = xs_araddr[0*32+:32]; assign s1_araddr = xs_araddr[1*32+:32]; assign s2_araddr = xs_araddr[2*32+:32]; assign s3_araddr = xs_araddr[3*32+:32]; assign s4_araddr = xs_araddr[4*32+:32];
-    assign s0_arlen  = xs_arlen [0*8 +:8];  assign s1_arlen  = xs_arlen [1*8 +:8];  assign s2_arlen  = xs_arlen [2*8 +:8];  assign s3_arlen  = xs_arlen [3*8 +:8];  assign s4_arlen  = xs_arlen [4*8 +:8];
-    assign s0_arsize = xs_arsize[0*3 +:3];  assign s1_arsize = xs_arsize[1*3 +:3];  assign s2_arsize = xs_arsize[2*3 +:3];  assign s3_arsize = xs_arsize[3*3 +:3];  assign s4_arsize = xs_arsize[4*3 +:3];
-    assign s0_arburst= xs_arburst[0*2+:2];  assign s1_arburst= xs_arburst[1*2+:2];  assign s2_arburst= xs_arburst[2*2+:2];  assign s3_arburst= xs_arburst[3*2+:2];  assign s4_arburst= xs_arburst[4*2+:2];
+    assign s0_awvalid= xs_awvalid[0];       assign s4_awvalid= xs_awvalid[4];
+    assign s0_wdata  = xs_wdata [0*32+:32]; assign s4_wdata  = xs_wdata [4*32+:32];
+    assign s0_wstrb  = xs_wstrb [0*4 +:4];  assign s4_wstrb  = xs_wstrb [4*4 +:4];
+    assign s0_wlast  = xs_wlast [0];        assign s4_wlast  = xs_wlast [4];
+    assign s0_wvalid = xs_wvalid[0];        assign s4_wvalid = xs_wvalid[4];
+    assign s0_bready = xs_bready[0];        assign s4_bready = xs_bready[4];
+    assign s0_arid   = xs_arid  [0*4 +:4];  assign s4_arid   = xs_arid  [4*4 +:4];
+    assign s0_araddr = xs_araddr[0*32+:32]; assign s4_araddr = xs_araddr[4*32+:32];
+    assign s0_arlen  = xs_arlen [0*8 +:8];  assign s4_arlen  = xs_arlen [4*8 +:8];
+    assign s0_arsize = xs_arsize[0*3 +:3];  assign s4_arsize = xs_arsize[4*3 +:3];
+    assign s0_arburst= xs_arburst[0*2+:2];  assign s4_arburst= xs_arburst[4*2+:2];
     assign s0_arlock = xs_arlock[0*2 +:2];  assign s1_arlock = xs_arlock[1*2 +:2];  assign s2_arlock = xs_arlock[2*2 +:2];  assign s3_arlock = xs_arlock[3*2 +:2];  assign s4_arlock = xs_arlock[4*2 +:2];
     assign s0_arcache= xs_arcache[0*4+:4];  assign s1_arcache= xs_arcache[1*4+:4];  assign s2_arcache= xs_arcache[2*4+:4];  assign s3_arcache= xs_arcache[3*4+:4];  assign s4_arcache= xs_arcache[4*4+:4];
     assign s0_arprot = xs_arprot[0*3 +:3];  assign s1_arprot = xs_arprot[1*3 +:3];  assign s2_arprot = xs_arprot[2*3 +:3];  assign s3_arprot = xs_arprot[3*3 +:3];  assign s4_arprot = xs_arprot[4*3 +:3];
-    assign s0_arvalid= xs_arvalid[0];       assign s1_arvalid= xs_arvalid[1];       assign s2_arvalid= xs_arvalid[2];       assign s3_arvalid= xs_arvalid[3];       assign s4_arvalid= xs_arvalid[4];
-    assign s0_rready = xs_rready[0];        assign s1_rready = xs_rready[1];        assign s2_rready = xs_rready[2];        assign s3_rready = xs_rready[3];        assign s4_rready = xs_rready[4];
+    assign s0_arvalid= xs_arvalid[0];       assign s4_arvalid= xs_arvalid[4];
+    assign s0_rready = xs_rready[0];        assign s4_rready = xs_rready[4];
+
+    assign xs_awready[0]    = s0_awready;   assign xs_awready[4]    = s4_awready;
+    assign xs_wready[0]     = s0_wready;    assign xs_wready[4]     = s4_wready;
+    assign xs_bid[0*4 +:4]  = s0_bid;       assign xs_bid[4*4 +:4]  = s4_bid;
+    assign xs_bresp[0*2+:2] = s0_bresp;     assign xs_bresp[4*2+:2] = s4_bresp;
+    assign xs_bvalid[0]     = s0_bvalid;    assign xs_bvalid[4]     = s4_bvalid;
+    assign xs_arready[0]    = s0_arready;   assign xs_arready[4]    = s4_arready;
+    assign xs_rid[0*4 +:4]  = s0_rid;       assign xs_rid[4*4 +:4]  = s4_rid;
+    assign xs_rdata[0*32+:32] = s0_rdata;   assign xs_rdata[4*32+:32] = s4_rdata;
+    assign xs_rresp[0*2+:2] = s0_rresp;     assign xs_rresp[4*2+:2] = s4_rresp;
+    assign xs_rlast[0]      = s0_rlast;     assign xs_rlast[4]      = s4_rlast;
+    assign xs_rvalid[0]     = s0_rvalid;    assign xs_rvalid[4]     = s4_rvalid;
+
+    // Industrial RAS Timeout Firewalls on APB (s1), Flash (s2), and DDR4 (s3)
+    wire s1_timeout_irq, s2_timeout_irq, s3_timeout_irq;
+    wire [15:0] s1_timeout_cnt, s2_timeout_cnt, s3_timeout_cnt;
+
+    axi_timeout_guard #(.IDW(4), .AW(32), .DW(32), .TIMEOUT_CYCLES(4096)) u_s1_apb_guard (
+        .clk(clk), .rst_n(rst_n), .timeout_clr(1'b0),
+        .s_awid(xs_awid[1*4+:4]), .s_awaddr(xs_awaddr[1*32+:32]), .s_awlen(xs_awlen[1*8+:8]),
+        .s_awsize(xs_awsize[1*3+:3]), .s_awburst(xs_awburst[1*2+:2]),
+        .s_awvalid(xs_awvalid[1]), .s_awready(xs_awready[1]),
+        .s_wdata(xs_wdata[1*32+:32]), .s_wstrb(xs_wstrb[1*4+:4]), .s_wlast(xs_wlast[1]),
+        .s_wvalid(xs_wvalid[1]), .s_wready(xs_wready[1]),
+        .s_bid(xs_bid[1*4+:4]), .s_bresp(xs_bresp[1*2+:2]),
+        .s_bvalid(xs_bvalid[1]), .s_bready(xs_bready[1]),
+        .s_arid(xs_arid[1*4+:4]), .s_araddr(xs_araddr[1*32+:32]), .s_arlen(xs_arlen[1*8+:8]),
+        .s_arsize(xs_arsize[1*3+:3]), .s_arburst(xs_arburst[1*2+:2]),
+        .s_arvalid(xs_arvalid[1]), .s_arready(xs_arready[1]),
+        .s_rid(xs_rid[1*4+:4]), .s_rdata(xs_rdata[1*32+:32]), .s_rresp(xs_rresp[1*2+:2]),
+        .s_rlast(xs_rlast[1]), .s_rvalid(xs_rvalid[1]), .s_rready(xs_rready[1]),
+        .m_awid(s1_awid), .m_awaddr(s1_awaddr), .m_awlen(s1_awlen),
+        .m_awsize(s1_awsize), .m_awburst(s1_awburst), .m_awvalid(s1_awvalid), .m_awready(s1_awready),
+        .m_wdata(s1_wdata), .m_wstrb(s1_wstrb), .m_wlast(s1_wlast), .m_wvalid(s1_wvalid), .m_wready(s1_wready),
+        .m_bid(s1_bid), .m_bresp(s1_bresp), .m_bvalid(s1_bvalid), .m_bready(s1_bready),
+        .m_arid(s1_arid), .m_araddr(s1_araddr), .m_arlen(s1_arlen),
+        .m_arsize(s1_arsize), .m_arburst(s1_arburst), .m_arvalid(s1_arvalid), .m_arready(s1_arready),
+        .m_rid(s1_rid), .m_rdata(s1_rdata), .m_rresp(s1_rresp), .m_rlast(s1_rlast),
+        .m_rvalid(s1_rvalid), .m_rready(s1_rready),
+        .timeout_irq(s1_timeout_irq), .timeout_is_write(), .timeout_addr(), .timeout_count(s1_timeout_cnt)
+    );
+
+    axi_timeout_guard #(.IDW(4), .AW(32), .DW(32), .TIMEOUT_CYCLES(4096)) u_s2_flash_guard (
+        .clk(clk), .rst_n(rst_n), .timeout_clr(1'b0),
+        .s_awid(xs_awid[2*4+:4]), .s_awaddr(xs_awaddr[2*32+:32]), .s_awlen(xs_awlen[2*8+:8]),
+        .s_awsize(xs_awsize[2*3+:3]), .s_awburst(xs_awburst[2*2+:2]),
+        .s_awvalid(xs_awvalid[2]), .s_awready(xs_awready[2]),
+        .s_wdata(xs_wdata[2*32+:32]), .s_wstrb(xs_wstrb[2*4+:4]), .s_wlast(xs_wlast[2]),
+        .s_wvalid(xs_wvalid[2]), .s_wready(xs_wready[2]),
+        .s_bid(xs_bid[2*4+:4]), .s_bresp(xs_bresp[2*2+:2]),
+        .s_bvalid(xs_bvalid[2]), .s_bready(xs_bready[2]),
+        .s_arid(xs_arid[2*4+:4]), .s_araddr(xs_araddr[2*32+:32]), .s_arlen(xs_arlen[2*8+:8]),
+        .s_arsize(xs_arsize[2*3+:3]), .s_arburst(xs_arburst[2*2+:2]),
+        .s_arvalid(xs_arvalid[2]), .s_arready(xs_arready[2]),
+        .s_rid(xs_rid[2*4+:4]), .s_rdata(xs_rdata[2*32+:32]), .s_rresp(xs_rresp[2*2+:2]),
+        .s_rlast(xs_rlast[2]), .s_rvalid(xs_rvalid[2]), .s_rready(xs_rready[2]),
+        .m_awid(s2_awid), .m_awaddr(s2_awaddr), .m_awlen(s2_awlen),
+        .m_awsize(s2_awsize), .m_awburst(s2_awburst), .m_awvalid(s2_awvalid), .m_awready(s2_awready),
+        .m_wdata(s2_wdata), .m_wstrb(s2_wstrb), .m_wlast(s2_wlast), .m_wvalid(s2_wvalid), .m_wready(s2_wready),
+        .m_bid(s2_bid), .m_bresp(s2_bresp), .m_bvalid(s2_bvalid), .m_bready(s2_bready),
+        .m_arid(s2_arid), .m_araddr(s2_araddr), .m_arlen(s2_arlen),
+        .m_arsize(s2_arsize), .m_arburst(s2_arburst), .m_arvalid(s2_arvalid), .m_arready(s2_arready),
+        .m_rid(s2_rid), .m_rdata(s2_rdata), .m_rresp(s2_rresp), .m_rlast(s2_rlast),
+        .m_rvalid(s2_rvalid), .m_rready(s2_rready),
+        .timeout_irq(s2_timeout_irq), .timeout_is_write(), .timeout_addr(), .timeout_count(s2_timeout_cnt)
+    );
+
+    axi_timeout_guard #(.IDW(4), .AW(32), .DW(32), .TIMEOUT_CYCLES(4096)) u_s3_ddr_guard (
+        .clk(clk), .rst_n(rst_n), .timeout_clr(1'b0),
+        .s_awid(xs_awid[3*4+:4]), .s_awaddr(xs_awaddr[3*32+:32]), .s_awlen(xs_awlen[3*8+:8]),
+        .s_awsize(xs_awsize[3*3+:3]), .s_awburst(xs_awburst[3*2+:2]),
+        .s_awvalid(xs_awvalid[3]), .s_awready(xs_awready[3]),
+        .s_wdata(xs_wdata[3*32+:32]), .s_wstrb(xs_wstrb[3*4+:4]), .s_wlast(xs_wlast[3]),
+        .s_wvalid(xs_wvalid[3]), .s_wready(xs_wready[3]),
+        .s_bid(xs_bid[3*4+:4]), .s_bresp(xs_bresp[3*2+:2]),
+        .s_bvalid(xs_bvalid[3]), .s_bready(xs_bready[3]),
+        .s_arid(xs_arid[3*4+:4]), .s_araddr(xs_araddr[3*32+:32]), .s_arlen(xs_arlen[3*8+:8]),
+        .s_arsize(xs_arsize[3*3+:3]), .s_arburst(xs_arburst[3*2+:2]),
+        .s_arvalid(xs_arvalid[3]), .s_arready(xs_arready[3]),
+        .s_rid(xs_rid[3*4+:4]), .s_rdata(xs_rdata[3*32+:32]), .s_rresp(xs_rresp[3*2+:2]),
+        .s_rlast(xs_rlast[3]), .s_rvalid(xs_rvalid[3]), .s_rready(xs_rready[3]),
+        .m_awid(s3_awid), .m_awaddr(s3_awaddr), .m_awlen(s3_awlen),
+        .m_awsize(s3_awsize), .m_awburst(s3_awburst), .m_awvalid(s3_awvalid), .m_awready(s3_awready),
+        .m_wdata(s3_wdata), .m_wstrb(s3_wstrb), .m_wlast(s3_wlast), .m_wvalid(s3_wvalid), .m_wready(s3_wready),
+        .m_bid(s3_bid), .m_bresp(s3_bresp), .m_bvalid(s3_bvalid), .m_bready(s3_bready),
+        .m_arid(s3_arid), .m_araddr(s3_araddr), .m_arlen(s3_arlen),
+        .m_arsize(s3_arsize), .m_arburst(s3_arburst), .m_arvalid(s3_arvalid), .m_arready(s3_arready),
+        .m_rid(s3_rid), .m_rdata(s3_rdata), .m_rresp(s3_rresp), .m_rlast(s3_rlast),
+        .m_rvalid(s3_rvalid), .m_rready(s3_rready),
+        .timeout_irq(s3_timeout_irq), .timeout_is_write(), .timeout_addr(), .timeout_count(s3_timeout_cnt)
+    );
+
+    wire _unused_fabric_guards = &{1'b0, s1_timeout_irq, s2_timeout_irq, s3_timeout_irq,
+                                   s1_timeout_cnt, s2_timeout_cnt, s3_timeout_cnt};
 
     axi_crossbar #(
         .N_M(NM), .N_S(NS), .N_OT(`SOC_XBAR_N_OT),

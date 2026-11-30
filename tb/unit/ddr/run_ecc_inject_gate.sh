@@ -22,6 +22,7 @@ vcs -full64 -sverilog -timescale=1ns/1ps \
     "${ROOT_DIR}/rtl/perips/axi_ddr4_controller.v" \
     "${ROOT_DIR}/rtl/ddr/axi_ddr4_dfi_controller.v" \
     "${ROOT_DIR}/rtl/ddr/ddr4_phy_wrapper.v" \
+    "${ROOT_DIR}/rtl/ddr/ddr4_cmd_scheduler.v" \
     "${ROOT_DIR}/rtl/ddr/ddr_subsys_wrapper.v" \
     "${ROOT_DIR}/tb/models/dfi_phy_stub.sv" \
     "${SCRIPT_DIR}/tb_ddr4_ecc_inject.sv" \

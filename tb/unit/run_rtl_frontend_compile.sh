@@ -78,6 +78,7 @@ run_ddr4_dfi_compile() {
             +incdir+"${ROOT_DIR}/rtl/include" \
             "${ROOT_DIR}/rtl/ddr/axi_ddr4_dfi_controller.v" \
             "${ROOT_DIR}/rtl/ddr/ddr4_phy_wrapper.v" \
+            "${ROOT_DIR}/rtl/ddr/ddr4_cmd_scheduler.v" \
             "${ROOT_DIR}/rtl/ddr/ddr_subsys_wrapper.v" \
             -l compile.log
     )

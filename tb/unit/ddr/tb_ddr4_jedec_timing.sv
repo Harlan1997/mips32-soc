@@ -49,6 +49,12 @@ module tb_ddr4_jedec_timing;
     wire [15:0] ddr_dq;
     wire [1:0]  ddr_dqs_t, ddr_dqs_c, ddr_dm_n;
 
+    reg         cfg_psel = 1'b0, cfg_penable = 1'b0, cfg_pwrite = 1'b0;
+    reg  [7:0]  cfg_paddr = 8'd0;
+    reg  [31:0] cfg_pwdata = 32'd0;
+    wire [31:0] cfg_prdata;
+    wire        cfg_pready, cfg_pslverr;
+
     ddr_subsys_wrapper #(
         .T_RCD       (T_RCD),
         .T_RP        (T_RP),
@@ -102,6 +108,14 @@ module tb_ddr4_jedec_timing;
         .last_row_miss           (last_row_miss),
         .ecc_correctable_error   (ecc_corr),
         .ecc_uncorrectable_error (ecc_uncorr),
+        .cfg_psel                (cfg_psel),
+        .cfg_penable             (cfg_penable),
+        .cfg_pwrite              (cfg_pwrite),
+        .cfg_paddr               (cfg_paddr),
+        .cfg_pwdata              (cfg_pwdata),
+        .cfg_prdata              (cfg_prdata),
+        .cfg_pready              (cfg_pready),
+        .cfg_pslverr             (cfg_pslverr),
         .ddr_ck_t                (ddr_ck_t),
         .ddr_ck_c                (ddr_ck_c),
         .ddr_cke                 (ddr_cke),
@@ -214,6 +228,20 @@ module tb_ddr4_jedec_timing;
         end
     endtask
 
+    task automatic apb_cfg_write(input [7:0] addr, input [31:0] data);
+        begin
+            @(negedge clk);
+            cfg_psel = 1'b1; cfg_penable = 1'b0; cfg_pwrite = 1'b1;
+            cfg_paddr = addr; cfg_pwdata = data;
+            @(posedge clk);
+            @(negedge clk);
+            cfg_penable = 1'b1;
+            @(posedge clk);
+            @(negedge clk);
+            cfg_psel = 1'b0; cfg_penable = 1'b0; cfg_pwrite = 1'b0;
+        end
+    endtask
+
     integer i;
     reg [31:0] a;
     initial begin
@@ -241,6 +269,40 @@ module tb_ddr4_jedec_timing;
 
         // 3. Idle intervals to verify periodic auto-refresh fires cleanly multiple times
         repeat (320) @(posedge clk);
+
+        // 4. Runtime APB CSR speed-bin reconfiguration (slower JEDEC timings via ddr4_cmd_scheduler)
+        //    CSR 0x00: {tRFC=20, tRAS=14, tRP=8, tRCD=8}; CSR 0x04: {tREFI=120, tFAW=16, tWR=6}
+        apb_cfg_write(8'h00, {8'd20, 8'd14, 8'd8, 8'd8});
+        apb_cfg_write(8'h04, {16'd120, 8'd16, 8'd6});
+        @(posedge clk);
+        if ((dut.u_ddr4_ctrl.eff_t_rcd !== 16'd8) || (dut.u_ddr4_ctrl.eff_t_ras !== 16'd14)) begin
+            $display("ERROR: runtime CSR timing override did not propagate to DFI controller");
+            err_count = err_count + 1;
+        end
+        for (i = 0; i < 8; i = i + 1) begin
+            a = `SOC_DDR_BASE + 32'h0002_0000 + (i * 32'h0000_1000);
+            axi_write_word(a, 32'hC0DE_0000 + i);
+            axi_read_word (a, 32'hC0DE_0000 + i);
+        end
+
+        // 5. Real Self-Refresh entry/exit via ddr4_cmd_scheduler CSR 0x08 -> external ddr_cke=0
+        apb_cfg_write(8'h08, 32'h0000_0003); // sr_req=1, fr_fcfs_en=1
+        repeat (40) @(posedge clk);
+        if (ddr_cke !== 1'b0) begin
+            $display("ERROR: ddr_cke did not drop to 0 in Self-Refresh");
+            err_count = err_count + 1;
+        end
+        apb_cfg_write(8'h08, 32'h0000_0002); // sr_req=0 (exit SR)
+        repeat (20) @(posedge clk);
+        if (ddr_cke !== 1'b1) begin
+            $display("ERROR: ddr_cke did not return to 1 after Self-Refresh exit");
+            err_count = err_count + 1;
+        end
+        // Verify DRAM data retained across self-refresh
+        for (i = 0; i < 8; i = i + 1) begin
+            a = `SOC_DDR_BASE + 32'h0002_0000 + (i * 32'h0000_1000);
+            axi_read_word(a, 32'hC0DE_0000 + i);
+        end
 
         if (vio_cnt != 0) begin
             $display("ERROR: JEDEC timing checker reported %0d violations", vio_cnt);

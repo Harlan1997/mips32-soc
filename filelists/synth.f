@@ -70,6 +70,7 @@ rtl/cpu/scu_mesi.v
 
 // AXI interconnect
 rtl/axi/axi2apb_bridge.v
+rtl/axi/axi_timeout_guard.v
 rtl/axi/axi_crossbar.v
 rtl/axi/axi_id_tracker.v
 rtl/axi/axi_read_timeout_guard.v
@@ -93,6 +94,7 @@ rtl/cache/l2_cache.v
 rtl/ddr/axi_ddr4_dfi_controller.v
 rtl/ddr/ddr4_cmd_scheduler.v
 rtl/ddr/ddr4_phy_wrapper.v
+rtl/ddr/ddr4_cmd_scheduler.v
 rtl/ddr/ddr_subsys_wrapper.v
 
 // Synthesizable peripherals & on-chip memory controllers (WP1/WP2/WP4)

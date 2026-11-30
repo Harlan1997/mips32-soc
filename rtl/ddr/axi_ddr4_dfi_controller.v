@@ -69,6 +69,17 @@ module axi_ddr4_dfi_controller #(
     output wire        ecc_correctable_error,
     output wire        ecc_uncorrectable_error,
 
+    // Runtime programmable JEDEC timing override & Self-Refresh control (from ddr4_cmd_scheduler)
+    input  wire        cfg_timing_en,
+    input  wire [7:0]  cfg_t_rcd,
+    input  wire [7:0]  cfg_t_rp,
+    input  wire [7:0]  cfg_t_ras,
+    input  wire [7:0]  cfg_t_rfc,
+    input  wire [7:0]  cfg_t_wr,
+    input  wire [15:0] cfg_t_refi,
+    input  wire        self_refresh_req,
+    output wire        self_refresh_active,
+
     // DFI 4.0 Subset Interface
     output reg  [16:0] dfi_address,
     output reg  [1:0]  dfi_bank,
@@ -110,8 +121,16 @@ module axi_ddr4_dfi_controller #(
     localparam [3:0] ST_WRITE_DATA = 4'd9;
     localparam [3:0] ST_REFRESH    = 4'd10;
     localparam [3:0] ST_REF_WAIT   = 4'd11;
-    localparam [3:0] ST_PHYUPD     = 4'd12;
-    localparam [3:0] ST_FATAL      = 4'd13;
+    localparam [3:0] ST_PHYUPD       = 4'd12;
+    localparam [3:0] ST_FATAL        = 4'd13;
+    localparam [3:0] ST_SELF_REFRESH = 4'd14;
+
+    wire [15:0] eff_t_rcd  = cfg_timing_en ? {8'd0, cfg_t_rcd} : T_RCD[15:0];
+    wire [15:0] eff_t_rp   = cfg_timing_en ? {8'd0, cfg_t_rp}  : T_RP[15:0];
+    wire [15:0] eff_t_ras  = cfg_timing_en ? {8'd0, cfg_t_ras} : T_RAS[15:0];
+    wire [15:0] eff_t_rfc  = cfg_timing_en ? {8'd0, cfg_t_rfc} : T_RFC[15:0];
+    wire [15:0] eff_t_wr   = cfg_timing_en ? {8'd0, cfg_t_wr}  : T_WR[15:0];
+    wire [15:0] eff_t_refi = cfg_timing_en ? cfg_t_refi        : T_REFI[15:0];
 
     reg [3:0]  state;
     reg [15:0] timer;
@@ -121,6 +140,7 @@ module axi_ddr4_dfi_controller #(
 
     reg        pending_is_write;
     reg        pre_for_refresh;
+    reg        pre_for_sr;
 
     reg        write_active;
     reg [3:0]  write_id;
@@ -168,25 +188,27 @@ module axi_ddr4_dfi_controller #(
     wire controller_ready = (state == ST_READY) && !write_active &&
                             !read_active && !s_bvalid && !s_rvalid;
     wire refresh_due = refresh_req ||
-                       ((!FAST_MODE) && (T_REFI > 0) &&
-                        (refresh_timer >= (T_REFI - 1)) && controller_ready);
+                       ((!FAST_MODE) && (eff_t_refi > 16'd0) &&
+                        (refresh_timer >= (eff_t_refi - 16'd1)) && controller_ready);
 
     assign controller_present      = 1'b1;
     assign init_done               = (state != ST_INIT) && (state != ST_FATAL);
     assign training_done           = init_done;
     assign refresh_busy            = (state == ST_REFRESH) || (state == ST_REF_WAIT) ||
-                                     ((state == ST_PRE || state == ST_PRE_WAIT) && pre_for_refresh);
+                                     (state == ST_SELF_REFRESH) ||
+                                     ((state == ST_PRE || state == ST_PRE_WAIT) && (pre_for_refresh || pre_for_sr));
+    assign self_refresh_active     = (state == ST_SELF_REFRESH);
     assign fatal_error             = (state == ST_FATAL);
     assign error_code              = error_code_r;
     assign ecc_correctable_error   = 1'b0;
     assign ecc_uncorrectable_error = 1'b0;
 
-    assign dfi_cke         = rst_n;
+    assign dfi_cke         = rst_n && (state != ST_SELF_REFRESH);
     assign dfi_reset_n     = rst_n;
     assign dfi_ctrlupd_req = 1'b0;
 
-    assign s_awready = controller_ready && !refresh_due && !dfi_phyupd_req;
-    assign s_arready = controller_ready && !refresh_due && !dfi_phyupd_req && !s_awvalid;
+    assign s_awready = controller_ready && !refresh_due && !self_refresh_req && !dfi_phyupd_req;
+    assign s_arready = controller_ready && !refresh_due && !self_refresh_req && !dfi_phyupd_req && !s_awvalid;
     assign s_wready  = (state == ST_WRITE_DATA) && write_active;
 
     // Separate small always block for row-hit/miss telemetry flops
@@ -222,6 +244,7 @@ module axi_ddr4_dfi_controller #(
             refresh_timer    <= 16'd0;
             pending_is_write <= 1'b0;
             pre_for_refresh  <= 1'b0;
+            pre_for_sr       <= 1'b0;
 
             write_active     <= 1'b0;
             write_id         <= 4'd0;
@@ -309,17 +332,27 @@ module axi_ddr4_dfi_controller #(
                         if (controller_ready && dfi_phyupd_req) begin
                             dfi_phyupd_ack <= 1'b1;
                             state          <= ST_PHYUPD;
+                        end else if (controller_ready && self_refresh_req) begin
+                            if (bank_open) begin
+                                pre_for_sr      <= 1'b1;
+                                pre_for_refresh <= 1'b0;
+                                state           <= ST_PRE;
+                            end else begin
+                                pre_for_sr      <= 1'b0;
+                                state           <= ST_SELF_REFRESH;
+                            end
                         end else if (refresh_due) begin
                             refresh_timer <= 16'd0;
                             if (bank_open) begin
                                 pre_for_refresh <= 1'b1;
+                                pre_for_sr      <= 1'b0;
                                 state           <= ST_PRE;
                             end else begin
                                 pre_for_refresh <= 1'b0;
                                 state           <= ST_REFRESH;
                             end
                         end else if (controller_ready) begin
-                            if (!FAST_MODE && (T_REFI > 0))
+                            if (!FAST_MODE && (eff_t_refi > 16'd0))
                                 refresh_timer <= refresh_timer + 16'd1;
 
                             if (s_awvalid && s_awready) begin
@@ -379,7 +412,7 @@ module axi_ddr4_dfi_controller #(
                             dfi_bank    <= active_bank[1:0];
                             dfi_address <= 17'd0; // single-bank precharge
                             bank_open   <= 1'b0;
-                            timer       <= (T_RP > 1) ? (T_RP - 16'd1) : 16'd0;
+                            timer       <= (eff_t_rp > 16'd1) ? (eff_t_rp - 16'd1) : 16'd0;
                             state       <= ST_PRE_WAIT;
                         end
                     end
@@ -387,6 +420,9 @@ module axi_ddr4_dfi_controller #(
                     ST_PRE_WAIT: begin
                         if (timer > 16'd0) begin
                             timer <= timer - 16'd1;
+                        end else if (pre_for_sr) begin
+                            pre_for_sr <= 1'b0;
+                            state      <= ST_SELF_REFRESH;
                         end else if (pre_for_refresh) begin
                             pre_for_refresh <= 1'b0;
                             state           <= ST_REFRESH;
@@ -407,8 +443,8 @@ module axi_ddr4_dfi_controller #(
                         active_bank <= cmd_bank;
                         active_row  <= cmd_row;
                         bank_open   <= 1'b1;
-                        ras_timer   <= (T_RAS > 0) ? T_RAS[15:0] : 16'd1;
-                        timer       <= (T_RCD > 1) ? (T_RCD - 16'd1) : 16'd0;
+                        ras_timer   <= (eff_t_ras > 16'd0) ? eff_t_ras : 16'd1;
+                        timer       <= (eff_t_rcd > 16'd1) ? (eff_t_rcd - 16'd1) : 16'd0;
                         state       <= ST_ACT_WAIT;
                     end
 
@@ -484,7 +520,7 @@ module axi_ddr4_dfi_controller #(
                                 dfi_wrdata_en   <= 1'b1;
                                 dfi_wrdata      <= s_wdata;
                                 dfi_wrdata_mask <= ~s_wstrb;
-                                wr_rec_timer    <= (T_WR > 0) ? T_WR[15:0] : 16'd1;
+                                wr_rec_timer    <= (eff_t_wr > 16'd0) ? eff_t_wr : 16'd1;
                             end
 
                             if (s_wlast || (write_left == 8'd0)) begin
@@ -510,7 +546,7 @@ module axi_ddr4_dfi_controller #(
                         dfi_cas_n   <= 1'b0;
                         dfi_we_n    <= 1'b1;
                         dfi_address <= 17'd0;
-                        timer       <= (T_RFC > 1) ? (T_RFC - 16'd1) : 16'd0;
+                        timer       <= (eff_t_rfc > 16'd1) ? (eff_t_rfc - 16'd1) : 16'd0;
                         state       <= ST_REF_WAIT;
                     end
 
@@ -519,6 +555,13 @@ module axi_ddr4_dfi_controller #(
                             timer <= timer - 16'd1;
                         else
                             state <= ST_READY;
+                    end
+
+                    ST_SELF_REFRESH: begin
+                        if (!self_refresh_req) begin
+                            refresh_timer <= 16'd0;
+                            state         <= ST_READY;
+                        end
                     end
 
                     ST_PHYUPD: begin

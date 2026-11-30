@@ -2,7 +2,7 @@
 
 > 基线：`frontend-signoff-v1.0`（`8324455`）。v1.0 保持冻结，v2.0 在新分支 `v2-gateway` 上开发。
 > 范围：仅前端 RTL 设计与验证（不含 DFT 插入、APR、STA 签核、厂商硬核替换，不跑重内存综合）。
-> 状态：**迭代中（`v2.0-rc2` 已完成 R0–R5：R5 已将 `scu_mesi` + `scu_axi_bridge` 接入双核写回 MESI `dcache.v` 与 `mips_soc_impl.v`，SWMR 与 LL/SC 形式化完全证明，并发 `fork...join` Litmus、整芯 `coherency-stress` / `llsc-coherency` / `gateway-smp-soc-e2e` 与 `P3_GATEWAY_SMP` 矩阵全部通过；R6–R8 为下一里程碑）**。
+> 状态：**迭代中（`v2.0-rc3` 已完成 R0–R6：R6 已将 `ddr4_cmd_scheduler` 运行时可编程 JEDEC 时序与自刷新 `ddr_cke` 接入 `axi_ddr4_dfi_controller`/`ddr_subsys_wrapper`，并将 `axi_timeout_guard` 挂接到 `soc_fabric` 的 APB/Flash/DDR4 从口前，通过多配置 JEDEC 时序 + 自刷新与真实 `soc_fabric` bus-hang 注入回归；R7–R8 为下一里程碑）**。
 
 ---
 

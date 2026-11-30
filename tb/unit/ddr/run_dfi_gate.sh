@@ -18,6 +18,7 @@ vcs -full64 -sverilog +v2k -timescale=1ns/1ps \
     +incdir+"${ROOT_DIR}/rtl/include" \
     "${ROOT_DIR}/rtl/ddr/axi_ddr4_dfi_controller.v" \
     "${ROOT_DIR}/rtl/ddr/ddr4_phy_wrapper.v" \
+    "${ROOT_DIR}/rtl/ddr/ddr4_cmd_scheduler.v" \
     "${ROOT_DIR}/rtl/ddr/ddr_subsys_wrapper.v" \
     "${ROOT_DIR}/tb/models/dfi_phy_stub.sv" \
     "${ROOT_DIR}/tb/models/ddr4_dram_behavioral.sv" \

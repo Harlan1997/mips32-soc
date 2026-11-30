@@ -65,6 +65,7 @@ run_verilator_ddr_dfi() {
         --top-module ddr_subsys_wrapper \
         -I"${ROOT_DIR}/rtl/include" \
         -y "${ROOT_DIR}/rtl/ddr" \
+        "${ROOT_DIR}/rtl/ddr/ddr4_cmd_scheduler.v" \
         "${ROOT_DIR}/rtl/ddr/ddr_subsys_wrapper.v" >"${log}" 2>&1 || true
 
     local errs high_sev

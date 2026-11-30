@@ -68,6 +68,16 @@ module ddr_subsys_wrapper #(
     output wire        ecc_correctable_error,
     output wire        ecc_uncorrectable_error,
 
+    // Programmable Timing & Self-Refresh APB CSR Interface (ddr4_cmd_scheduler)
+    input  wire        cfg_psel,
+    input  wire        cfg_penable,
+    input  wire        cfg_pwrite,
+    input  wire [7:0]  cfg_paddr,
+    input  wire [31:0] cfg_pwdata,
+    output wire [31:0] cfg_prdata,
+    output wire        cfg_pready,
+    output wire        cfg_pslverr,
+
     // External DDR4 x16 Single-Rank Pins
     output wire        ddr_ck_t,
     output wire        ddr_ck_c,
@@ -109,6 +119,63 @@ module ddr_subsys_wrapper #(
     wire        dfi_ctrlupd_ack;
     wire        dfi_phyupd_req;
     wire        dfi_phyupd_ack;
+
+    // Runtime programmable JEDEC timing & Self-Refresh CSR block (ddr4_cmd_scheduler)
+    wire [7:0]  sched_t_rcd, sched_t_rp, sched_t_ras, sched_t_rfc, sched_t_wr, sched_t_faw;
+    wire [15:0] sched_t_refi;
+    wire        sched_dfi_cke_out;
+    wire        sched_in_self_refresh;
+    wire        ctrl_self_refresh_active;
+    reg         sched_csr_written;
+
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            sched_csr_written <= 1'b0;
+        end else if (cfg_psel && cfg_penable && cfg_pwrite &&
+                     ((cfg_paddr[5:2] == 4'h0) || (cfg_paddr[5:2] == 4'h1))) begin
+            sched_csr_written <= 1'b1;
+        end
+    end
+
+    ddr4_cmd_scheduler u_ddr4_sched (
+        .clk                   (clk),
+        .rst_n                 (rst_n),
+        .psel                  (cfg_psel),
+        .penable               (cfg_penable),
+        .pwrite                (cfg_pwrite),
+        .paddr                 (cfg_paddr),
+        .pwdata                (cfg_pwdata),
+        .prdata                (cfg_prdata),
+        .pready                (cfg_pready),
+        .pslverr               (cfg_pslverr),
+        .cfg_t_rcd             (sched_t_rcd),
+        .cfg_t_rp              (sched_t_rp),
+        .cfg_t_ras             (sched_t_ras),
+        .cfg_t_rfc             (sched_t_rfc),
+        .cfg_t_wr              (sched_t_wr),
+        .cfg_t_faw             (sched_t_faw),
+        .cfg_t_refi            (sched_t_refi),
+        .dfi_cke_out           (sched_dfi_cke_out),
+        .in_self_refresh       (sched_in_self_refresh),
+        .in_valid              (1'b0),
+        .in_ready              (),
+        .in_is_write           (1'b0),
+        .in_id                 (4'd0),
+        .in_bank               (3'd0),
+        .in_row                (17'd0),
+        .in_col                (10'd0),
+        .out_valid             (),
+        .out_ready             (1'b1),
+        .out_is_write          (),
+        .out_id                (),
+        .out_bank              (),
+        .out_row               (),
+        .out_col               (),
+        .out_row_hit           (),
+        .stat_row_hit_reorders ()
+    );
+
+    wire _unused_ddr4_sched = &{1'b0, sched_t_faw, sched_dfi_cke_out, ctrl_self_refresh_active};
 
     axi_ddr4_dfi_controller #(
         .T_RCD        (T_RCD),
@@ -162,6 +229,15 @@ module ddr_subsys_wrapper #(
         .last_row_miss           (last_row_miss),
         .ecc_correctable_error   (ecc_correctable_error),
         .ecc_uncorrectable_error (ecc_uncorrectable_error),
+        .cfg_timing_en           (sched_csr_written),
+        .cfg_t_rcd               (sched_t_rcd),
+        .cfg_t_rp                (sched_t_rp),
+        .cfg_t_ras               (sched_t_ras),
+        .cfg_t_rfc               (sched_t_rfc),
+        .cfg_t_wr                (sched_t_wr),
+        .cfg_t_refi              (sched_t_refi),
+        .self_refresh_req        (sched_in_self_refresh),
+        .self_refresh_active     (ctrl_self_refresh_active),
         .dfi_address             (dfi_address),
         .dfi_bank                (dfi_bank),
         .dfi_bg                  (dfi_bg),
