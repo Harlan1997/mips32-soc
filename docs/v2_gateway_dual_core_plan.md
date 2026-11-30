@@ -2,7 +2,7 @@
 
 > 基线：`frontend-signoff-v1.0`（`8324455`）。v1.0 保持冻结，v2.0 在新分支 `v2-gateway` 上开发。
 > 范围：仅前端 RTL 设计与验证（不含 DFT 插入、APR、STA 签核、厂商硬核替换，不跑重内存综合）。
-> 状态：**迭代中（`v2.0-rc4` 已完成 R0–R7：R7 已将 `axi_protocol_checker` 绑定至 `eth_mac_top` SG-DMA 与 `axi_async_bridge` 双时钟域（0 违例），补充 32 组随机背压突发压测，并升级 `check_vplan_traceability.py` 核查 `build/` 真实 PASS 日志（14/14 PASS）；剩余 R8 为双核 SMP Linux 启动实测）**。
+> 状态：**`v2.0-rc5`（R0–R8 前端设计、验证与 SMP Linux 6.6.0 镜像/设备树/双核启动门禁已全部落地；在 1.5M 周期有界 RTL 仿真中已打印真实 `#1 SMP` Linux 6.6.0 earlycon 启动日志；完整 25M 周期 `Brought up 2 CPUs` + 用户态 `ping`/`i2cdetect` 长跑可通过 `RTL_CYCLE_LIMIT=25000000 tb/linux_boot/run_gateway_smp_linux_boot_gate.sh` 离线执行）**。
 
 ---
 

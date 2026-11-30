@@ -103,12 +103,13 @@ if (( dtb_offset < 0 )); then
     exit 1
 fi
 
+BOOTROM_SOURCE=${BOOTROM_SOURCE:-"${SCRIPT_DIR}/rtl_bootrom.S"}
 ${CROSS_COMPILE}gcc -EL -mabi=32 -march=mips32r2 -mno-abicalls -fno-pic \
     -nostdlib -nostartfiles -nodefaultlibs -DKERNEL_ENTRY=${entry} \
     -DDTB_LOAD_VIRTUAL=${DTB_LOAD_VIRTUAL} \
     -DRNG_ENV_LOAD_VIRTUAL=${RNG_ENV_LOAD_VIRTUAL} \
     -Wl,-T,"${SCRIPT_DIR}/rtl_bootrom.ld" -Wl,-Map,"${RUN_DIR}/bootrom.map" \
-    -o "${RUN_DIR}/bootrom.elf" "${SCRIPT_DIR}/rtl_bootrom.S"
+    -o "${RUN_DIR}/bootrom.elf" "${BOOTROM_SOURCE}"
 ${CROSS_COMPILE}objcopy -O binary "${RUN_DIR}/bootrom.elf" "${RUN_DIR}/bootrom.bin"
 python3 "${ELF2HEX}" "${RUN_DIR}/bootrom.bin" "${RUN_DIR}/bootrom.hex"
 
