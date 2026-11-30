@@ -14,7 +14,8 @@ module dcache #(
     // Product mips_core disables the prototype physical-address alias check;
     // standalone block tests retain it by default.
     parameter ENABLE_LEGACY_ADDR_HEURISTIC = 1'b1,
-    parameter ENABLE_COHERENCY = 1'b0
+    parameter ENABLE_COHERENCY = 1'b0,
+    parameter ENABLE_SCU_MESI  = 1'b0
 ) (
     input  wire        clk,
     input  wire        rst_n,
@@ -96,13 +97,31 @@ module dcache #(
     input  wire        rvalid,
     output reg         rready,
 
-    // Minimal dual-core write-invalidate contract. In coherency mode stores
-    // bypass this cache; a completed store invalidates a matching line in the
-    // peer cache through the fabric-level broadcast.
+    // Minimal dual-core write-invalidate contract. In legacy coherency mode
+    // (ENABLE_COHERENCY=1, ENABLE_SCU_MESI=0) stores bypass this cache;
+    // in MESI mode (ENABLE_SCU_MESI=1) cached stores are write-back via SCU.
     output wire        coh_store_valid,
     output wire [31:0] coh_store_addr,
     input  wire        coh_snoop_valid,
-    input  wire [31:0] coh_snoop_addr
+    input  wire [31:0] coh_snoop_addr,
+
+    // SCU MESI Coherency Port (active when ENABLE_SCU_MESI=1)
+    output reg          scu_req_valid,
+    input  wire         scu_req_ready,
+    output reg  [1:0]   scu_req_cmd,
+    output reg  [26:0]  scu_req_addr,
+    output reg  [255:0] scu_req_wdata,
+    input  wire         scu_resp_valid,
+    input  wire [1:0]   scu_resp_state,
+    input  wire         scu_resp_from_peer,
+    input  wire [255:0] scu_resp_data,
+    input  wire         scu_snp_valid,
+    input  wire [1:0]   scu_snp_cmd,
+    input  wire [26:0]  scu_snp_addr,
+    output reg          scu_snp_resp_valid,
+    output reg          scu_snp_resp_hit,
+    output reg          scu_snp_resp_dirty,
+    output reg  [255:0] scu_snp_resp_data
 );
 
     wire uncacheable;
@@ -150,6 +169,24 @@ module dcache #(
     localparam CACHE_WB_DATA  = 5'd15;
     localparam CACHE_WB_RESP  = 5'd16;
     localparam CACHE_DONE     = 5'd17;
+    localparam SCU_WB_REQ     = 5'd18;
+    localparam SCU_WB_WAIT    = 5'd19;
+    localparam SCU_MISS_REQ   = 5'd20;
+    localparam SCU_MISS_WAIT  = 5'd21;
+    localparam SCU_UPGRADE_REQ  = 5'd22;
+    localparam SCU_UPGRADE_WAIT = 5'd23;
+
+    localparam [1:0] MESI_I = 2'b00;
+    localparam [1:0] MESI_S = 2'b01;
+    localparam [1:0] MESI_E = 2'b10;
+    localparam [1:0] MESI_M = 2'b11;
+
+    localparam [1:0] CMD_READ_SHARED  = 2'b00;
+    localparam [1:0] CMD_READ_UNIQUE  = 2'b01;
+    localparam [1:0] CMD_CLEAN_UNIQUE = 2'b10;
+    localparam [1:0] CMD_WRITEBACK    = 2'b11;
+
+    localparam [1:0] SNP_READ_SHARED  = 2'b00;
 
     reg [4:0] state, next_state;
 
@@ -158,6 +195,12 @@ module dcache #(
     reg [1:0]  maint_way;
     reg        coh_refill_snoop_pending;
     reg        coh_snoop_block;
+    reg        scu_snp_block;
+    reg [1:0]  scu_grant_state;
+    reg [1:0]  upgrade_way;
+    reg [255:0] upgrade_line_buf;
+    reg        upgrade_became_rfo;
+    reg        scu_wb_cancelled;
     reg [31:0] maint_tag_wdata;
     reg [255:0] maint_line;
     reg         maint_error;
@@ -188,15 +231,16 @@ module dcache #(
     // legacy uncached aliases. Product MMU mode must honor the translated
     // EntryLo C attribute instead: a cacheable kseg2 mapping may legitimately
     // target physical APB/alias-looking addresses.
+    wire force_wt_store = ENABLE_COHERENCY && !ENABLE_SCU_MESI;
     wire legacy_addr_uncacheable = ENABLE_LEGACY_ADDR_HEURISTIC;
     wire legacy_cpu_uncacheable = legacy_addr_uncacheable &&
                                   (cpu_addr[31:28] == 4'h4 || cpu_addr[31:28] == 4'hA);
     wire legacy_req_uncacheable = legacy_addr_uncacheable &&
                                   (req_buf_addr[31:28] == 4'h4 || req_buf_addr[31:28] == 4'hA);
     assign uncacheable = req_buf_valid ? (req_buf_uncacheable || legacy_req_uncacheable ||
-                                          (ENABLE_COHERENCY && req_buf_we))
+                                          (force_wt_store && req_buf_we))
                                        : (cpu_uncacheable || legacy_cpu_uncacheable ||
-                                          (ENABLE_COHERENCY && cpu_we));
+                                          (force_wt_store && cpu_we));
 
     // Coherency tags are physical. Prototype SRAM accesses may arrive through
     // the A000xxxx alias, so normalize that alias before broadcasting or
@@ -231,10 +275,30 @@ module dcache #(
 
     // SRAM arrays (4-way). tag entry = {valid[22], dirty[21], tag[20:0]}
     reg [TAG_BITS+1:0] tag_ram  [0:WAYS-1][0:SETS-1];
+    reg                shared_ram [0:WAYS-1][0:SETS-1];
     reg                tag_parity_ram [0:WAYS-1][0:SETS-1];
     reg                data_parity_ram [0:WAYS-1][0:SETS-1];
     reg [2:0]          plru_ram [0:SETS-1];   // tree-PLRU: b0=top, b1=left, b2=right
     wire [255:0]       data_ram_c [0:WAYS-1];
+
+    // Combinational SCU peer snoop tag lookup
+    wire [5:0]          scu_snp_index = scu_snp_addr[5:0];
+    wire [TAG_BITS-1:0] scu_snp_tag   = scu_snp_addr[26:6];
+    wire [WAYS-1:0]     scu_snp_way_hit;
+    assign scu_snp_way_hit[0] = tag_ram[0][scu_snp_index][TAG_BITS+1] && (tag_ram[0][scu_snp_index][TAG_BITS-1:0] == scu_snp_tag);
+    assign scu_snp_way_hit[1] = tag_ram[1][scu_snp_index][TAG_BITS+1] && (tag_ram[1][scu_snp_index][TAG_BITS-1:0] == scu_snp_tag);
+    assign scu_snp_way_hit[2] = tag_ram[2][scu_snp_index][TAG_BITS+1] && (tag_ram[2][scu_snp_index][TAG_BITS-1:0] == scu_snp_tag);
+    assign scu_snp_way_hit[3] = tag_ram[3][scu_snp_index][TAG_BITS+1] && (tag_ram[3][scu_snp_index][TAG_BITS-1:0] == scu_snp_tag);
+    wire                scu_snp_any_hit = |scu_snp_way_hit;
+    reg  [1:0]          scu_snp_hit_way;
+    always @(*) begin
+        if      (scu_snp_way_hit[0]) scu_snp_hit_way = 2'd0;
+        else if (scu_snp_way_hit[1]) scu_snp_hit_way = 2'd1;
+        else if (scu_snp_way_hit[2]) scu_snp_hit_way = 2'd2;
+        else                         scu_snp_hit_way = 2'd3;
+    end
+    wire                scu_snp_active = ENABLE_SCU_MESI && scu_snp_valid;
+    wire                _unused_scu_fp = scu_resp_from_peer;
 
 `ifdef DCACHE_ARRAY_TRACE
     // Diagnostic-only array write attribution.  The trace is deliberately
@@ -328,6 +392,7 @@ module dcache #(
 
     // Registered read-out of the indexed set
     reg  [TAG_BITS+1:0] tag_rdata  [0:WAYS-1];
+    reg                 shared_rdata [0:WAYS-1];
     wire [255:0]        data_rdata [0:WAYS-1];
     reg                tag_parity_rdata [0:WAYS-1];
     reg                data_parity_rdata [0:WAYS-1];
@@ -361,12 +426,16 @@ module dcache #(
     wire cache_hit = |way_hit;
     wire coh_snoop_hits_lookup = ENABLE_COHERENCY && coh_snoop_valid &&
                                   (lookup_addr[31:5] == coh_snoop_addr_norm[31:5]);
-    wire cache_hit_for_request = cache_hit && !coh_snoop_hits_lookup && !coh_snoop_block;
     reg [1:0] hit_way;
     always @(*) begin
         hit_way = 2'd0;
         for (wi=0; wi<WAYS; wi=wi+1) if (way_hit[wi]) hit_way = wi[1:0];
     end
+    wire hit_is_shared       = ENABLE_SCU_MESI && shared_rdata[hit_way];
+    wire store_needs_upgrade = ENABLE_SCU_MESI && req_buf_we && cache_hit && hit_is_shared;
+    wire scu_snoop_retry     = ENABLE_SCU_MESI && (scu_snp_valid || scu_snp_block);
+    wire cache_hit_for_request = cache_hit && !coh_snoop_hits_lookup && !coh_snoop_block &&
+                                 !scu_snoop_retry && !store_needs_upgrade;
 
     // Victim selection: prefer an invalid way, else tree-PLRU.
     // Tree bits: b0 top (0=>left pair {0,1}, 1=>right pair {2,3}),
@@ -414,14 +483,16 @@ module dcache #(
     reg         refill_error;
     reg         cache_error_pending;
 
-    wire sram_read_en = !coh_snoop_valid &&
-                        ((state == IDLE && ((cpu_req && !uncacheable) || cache_op_valid)) ||
+    wire sram_read_en = !coh_snoop_valid && !scu_snp_active &&
+                        ((state == IDLE && (((cpu_req || req_buf_valid) && !uncacheable) || cache_op_valid)) ||
                          (state == COMPARE && cache_hit_for_request && cpu_req && cpu_addr_ok && !uncacheable));
 
     // CPU handshakes
-    assign cpu_addr_ok = (state == IDLE) || (state == COMPARE && cache_hit_for_request && !uncacheable);
+    assign cpu_addr_ok = (state == IDLE && !req_buf_valid) || (state == COMPARE && cache_hit_for_request && !uncacheable);
     assign cpu_data_ok = (state == COMPARE && cache_hit_for_request && !uncacheable &&
                           !dcache_parity_error) ||
+                         (ENABLE_SCU_MESI && (state == WRITE_MERGE)) ||
+                         (ENABLE_SCU_MESI && (state == SCU_UPGRADE_WAIT) && scu_resp_valid) ||
                          (state == UC_WRESP && bvalid) || (state == UC_RDATA && rvalid) ||
                          (state == ERROR_RESP);
     assign cpu_bus_error = ((state == UC_WRESP) && bvalid && (bresp != 2'b00)) ||
@@ -460,6 +531,8 @@ module dcache #(
             for (ri=0; ri<WAYS; ri=ri+1) begin
                 tag_rdata[ri]  <= tag_ram[ri][((state == IDLE) && cache_op_valid) ?
                                                 cache_op_addr[10:5] : lookup_addr[10:5]];
+                shared_rdata[ri] <= shared_ram[ri][((state == IDLE) && cache_op_valid) ?
+                                                cache_op_addr[10:5] : lookup_addr[10:5]];
                 tag_parity_rdata[ri] <= tag_parity_ram[ri][((state == IDLE) && cache_op_valid) ?
                                                 cache_op_addr[10:5] : lookup_addr[10:5]] ^
                     (sim_parity_target && (sim_parity_inject_way == ri) &&
@@ -472,7 +545,7 @@ module dcache #(
             plru_rdata <= plru_ram[((state == IDLE) && cache_op_valid) ?
                                    cache_op_addr[10:5] : lookup_addr[10:5]];
         end
-        if (ENABLE_COHERENCY && coh_snoop_valid) begin
+        if ((ENABLE_COHERENCY && coh_snoop_valid) || (scu_snp_active && scu_snp_any_hit)) begin
             // tag_rdata is a registered lookup snapshot and can still describe a
             // line invalidated on this same clock edge. Drop its valid bits for
             // the duration of the snoop; the next lookup repopulates it.
@@ -492,14 +565,36 @@ module dcache #(
                 // Keep a buffered request live if the upstream master drops
                 // its pulse after address acceptance; this is required by
                 // adapters that decouple address and completion handshakes.
-                if (cpu_req || req_buf_valid)
+                if ((cpu_req || req_buf_valid) && (uncacheable || !scu_snp_active))
                     next_state = uncacheable ? UC_REQ : COMPARE;
-                else if (cache_op_valid) next_state = CACHE_LOOKUP;
+                else if (cache_op_valid && !scu_snp_active) next_state = CACHE_LOOKUP;
             end
             COMPARE: begin
                 if (dcache_parity_error) next_state = ERROR_RESP;
+                else if (scu_snoop_retry) next_state = IDLE;
+                else if (store_needs_upgrade) next_state = SCU_UPGRADE_REQ;
                 else if (cache_hit_for_request) next_state = IDLE;
+                else if (ENABLE_SCU_MESI) next_state = victim_dirty ? SCU_WB_REQ : SCU_MISS_REQ;
                 else next_state = victim_dirty ? WRITEBACK_REQ : REFILL_REQ;
+            end
+            SCU_WB_REQ: begin
+                if (scu_wb_cancelled) next_state = SCU_MISS_REQ;
+                else if (scu_req_valid && scu_req_ready) next_state = SCU_WB_WAIT;
+            end
+            SCU_WB_WAIT: begin
+                if (scu_resp_valid) next_state = SCU_MISS_REQ;
+            end
+            SCU_MISS_REQ: begin
+                if (scu_req_valid && scu_req_ready) next_state = SCU_MISS_WAIT;
+            end
+            SCU_MISS_WAIT: begin
+                if (scu_resp_valid) next_state = WRITE_MERGE;
+            end
+            SCU_UPGRADE_REQ: begin
+                if (scu_req_valid && scu_req_ready) next_state = SCU_UPGRADE_WAIT;
+            end
+            SCU_UPGRADE_WAIT: begin
+                if (scu_resp_valid) next_state = IDLE;
             end
             WRITEBACK_REQ:  if (awready && awvalid) next_state = WRITEBACK_DATA;
             WRITEBACK_DATA: if (wready && wvalid && wlast) next_state = WRITEBACK_RESP;
@@ -524,7 +619,7 @@ module dcache #(
     end
 
     // Line merge for writes: target line = hit way's line (hit) or refilled buf (miss)
-    wire [255:0] target_line = cache_hit_for_request ? data_rdata[hit_way] : line_buf;
+    wire [255:0] target_line = (state == COMPARE && cache_hit_for_request) ? data_rdata[hit_way] : line_buf;
     wire [31:0] orig_word = target_line[lookup_word*32 +: 32];
     wire [31:0] merged_word;
     assign merged_word[7:0]   = req_buf_be[0] ? req_buf_wdata[7:0]   : orig_word[7:0];
@@ -564,10 +659,25 @@ module dcache #(
             maint_clear_valid <= 1'b0; maint_clear_dirty <= 1'b0;
             coh_refill_snoop_pending <= 1'b0;
             coh_snoop_block <= 1'b0;
+            scu_snp_block <= 1'b0;
+            scu_grant_state <= MESI_I;
+            upgrade_way <= 2'd0;
+            upgrade_line_buf <= 256'd0;
+            upgrade_became_rfo <= 1'b0;
+            scu_wb_cancelled <= 1'b0;
+            scu_req_valid <= 1'b0;
+            scu_req_cmd <= CMD_READ_SHARED;
+            scu_req_addr <= 27'd0;
+            scu_req_wdata <= 256'd0;
+            scu_snp_resp_valid <= 1'b0;
+            scu_snp_resp_hit <= 1'b0;
+            scu_snp_resp_dirty <= 1'b0;
+            scu_snp_resp_data <= 256'd0;
             for (si=0; si<SETS; si=si+1) begin
                 plru_ram[si] <= 3'd0;
                 for (sw=0; sw<WAYS; sw=sw+1) begin
                     tag_ram[sw][si] <= {(TAG_BITS+2){1'b0}};
+                    shared_ram[sw][si] <= 1'b0;
                     tag_parity_ram[sw][si] <= 1'b0;
                     data_parity_ram[sw][si] <= 1'b0;
                 end
@@ -578,6 +688,38 @@ module dcache #(
 `endif
             state <= next_state;
             coh_snoop_block <= ENABLE_COHERENCY && coh_snoop_valid;
+            scu_snp_block <= scu_snp_active;
+            scu_snp_resp_valid <= 1'b0;
+            if (scu_snp_active && !scu_snp_resp_valid) begin
+                scu_snp_resp_valid <= 1'b1;
+                scu_snp_resp_hit   <= scu_snp_any_hit;
+                scu_snp_resp_dirty <= scu_snp_any_hit && tag_ram[scu_snp_hit_way][scu_snp_index][TAG_BITS];
+                scu_snp_resp_data  <= data_ram_c[scu_snp_hit_way];
+                if (scu_snp_any_hit) begin
+                    if (scu_snp_cmd == SNP_READ_SHARED) begin
+                        tag_ram[scu_snp_hit_way][scu_snp_index][TAG_BITS] <= 1'b0;
+                        tag_parity_ram[scu_snp_hit_way][scu_snp_index]    <= ^{1'b1, 1'b0, scu_snp_tag};
+                        shared_ram[scu_snp_hit_way][scu_snp_index]        <= 1'b1;
+                    end else begin
+                        tag_ram[scu_snp_hit_way][scu_snp_index][TAG_BITS+1] <= 1'b0;
+                        tag_ram[scu_snp_hit_way][scu_snp_index][TAG_BITS]   <= 1'b0;
+                        tag_parity_ram[scu_snp_hit_way][scu_snp_index]      <= ^{1'b0, 1'b0, scu_snp_tag};
+                        shared_ram[scu_snp_hit_way][scu_snp_index]          <= 1'b0;
+                    end
+                end
+                // Concurrent race handling: if peer invalidates our unsent CLEAN_UNIQUE,
+                // upgrade to READ_UNIQUE (RFO); if peer snoops our unsent WRITEBACK, cancel it.
+                if (state == SCU_UPGRADE_REQ && scu_req_valid && !scu_req_ready &&
+                    (scu_snp_cmd != SNP_READ_SHARED) && (scu_snp_addr == scu_req_addr)) begin
+                    scu_req_cmd        <= CMD_READ_UNIQUE;
+                    upgrade_became_rfo <= 1'b1;
+                end
+                if (state == SCU_WB_REQ && scu_req_valid && !scu_req_ready &&
+                    (scu_snp_addr == scu_req_addr)) begin
+                    scu_req_valid    <= 1'b0;
+                    scu_wb_cancelled <= 1'b1;
+                end
+            end
             if (ENABLE_COHERENCY && coh_snoop_valid) begin
                 // Invalidates matching tag_ram entries (tag_rdata snapshot valid
                 // bits are cleared in the dedicated read-snapshot block above).
@@ -769,6 +911,17 @@ module dcache #(
             COMPARE: begin
                 if (dcache_parity_error) begin
                     cache_error_pending <= 1'b1;
+                end else if (scu_snoop_retry) begin
+                    // Snoop arrived during COMPARE: keep req_buf_valid=1 and re-lookup from IDLE
+                end else if (store_needs_upgrade) begin
+                    // Hit in S state on store: issue SCU CLEAN_UNIQUE (S -> M)
+                    upgrade_way        <= hit_way;
+                    upgrade_line_buf   <= data_rdata[hit_way];
+                    upgrade_became_rfo <= 1'b0;
+                    scu_req_valid      <= 1'b1;
+                    scu_req_cmd        <= CMD_CLEAN_UNIQUE;
+                    scu_req_addr       <= normalize_coh_addr(req_buf_addr) >> 5;
+                    scu_req_wdata      <= 256'd0;
                 end else if (cache_hit_for_request) begin
                         // Update PLRU: accessed (hit) way is MRU
                         plru_ram[lookup_index] <= plru_touch(plru_rdata, hit_way);
@@ -783,6 +936,7 @@ module dcache #(
 `endif
                             data_parity_ram[hit_way][lookup_index] <= ^new_line;
                             tag_ram[hit_way][lookup_index]  <= {1'b1, 1'b1, lookup_tag};
+                            shared_ram[hit_way][lookup_index] <= 1'b0;
                             tag_parity_ram[hit_way][lookup_index] <=
                                 ^{1'b1, 1'b1, lookup_tag};
                         end
@@ -791,7 +945,20 @@ module dcache #(
                         // Miss: launch writeback (dirty victim) or refill
                         refill_error <= 1'b0;
                         cache_error_pending <= 1'b0;
-                        if (victim_dirty) begin
+                        if (ENABLE_SCU_MESI) begin
+                            scu_wb_cancelled <= 1'b0;
+                            if (victim_dirty) begin
+                                scu_req_valid <= 1'b1;
+                                scu_req_cmd   <= CMD_WRITEBACK;
+                                scu_req_addr  <= {victim_tag_entry[TAG_BITS-1:0], req_buf_addr[10:5]};
+                                scu_req_wdata <= data_rdata[victim_way];
+                            end else begin
+                                scu_req_valid <= 1'b1;
+                                scu_req_cmd   <= req_buf_we ? CMD_READ_UNIQUE : CMD_READ_SHARED;
+                                scu_req_addr  <= normalize_coh_addr(req_buf_addr) >> 5;
+                                scu_req_wdata <= 256'd0;
+                            end
+                        end else if (victim_dirty) begin
                             awvalid <= 1'b1;
                             awaddr  <= {victim_tag_entry[TAG_BITS-1:0], req_buf_addr[10:5], 5'd0};
                             word_cnt <= 3'd0;
@@ -800,6 +967,64 @@ module dcache #(
                             araddr  <= {req_buf_addr[31:5], 5'd0};
                             word_cnt <= 3'd0;
                         end
+                    end
+                end
+
+                SCU_WB_REQ: begin
+                    if (scu_wb_cancelled) begin
+                        scu_wb_cancelled <= 1'b0;
+                        scu_req_valid    <= 1'b1;
+                        scu_req_cmd      <= req_buf_we ? CMD_READ_UNIQUE : CMD_READ_SHARED;
+                        scu_req_addr     <= normalize_coh_addr(req_buf_addr) >> 5;
+                        scu_req_wdata    <= 256'd0;
+                    end else if (scu_req_valid && scu_req_ready) begin
+                        scu_req_valid <= 1'b0;
+                    end
+                end
+
+                SCU_WB_WAIT: begin
+                    if (scu_resp_valid) begin
+                        // Victim written back; now issue miss request to SCU
+                        tag_ram[victim_way][lookup_index][TAG_BITS+1] <= 1'b0;
+                        tag_ram[victim_way][lookup_index][TAG_BITS]   <= 1'b0;
+                        shared_ram[victim_way][lookup_index]          <= 1'b0;
+                        scu_req_valid <= 1'b1;
+                        scu_req_cmd   <= req_buf_we ? CMD_READ_UNIQUE : CMD_READ_SHARED;
+                        scu_req_addr  <= normalize_coh_addr(req_buf_addr) >> 5;
+                        scu_req_wdata <= 256'd0;
+                    end
+                end
+
+                SCU_MISS_REQ: begin
+                    if (scu_req_valid && scu_req_ready) begin
+                        scu_req_valid <= 1'b0;
+                    end
+                end
+
+                SCU_MISS_WAIT: begin
+                    if (scu_resp_valid) begin
+                        line_buf        <= scu_resp_data;
+                        scu_grant_state <= scu_resp_state;
+                    end
+                end
+
+                SCU_UPGRADE_REQ: begin
+                    if (scu_req_valid && scu_req_ready) begin
+                        scu_req_valid <= 1'b0;
+                    end
+                end
+
+                SCU_UPGRADE_WAIT: begin
+                    if (scu_resp_valid) begin
+                        data_parity_ram[upgrade_way][lookup_index] <=
+                            ^merge_coh_word(upgrade_became_rfo ? scu_resp_data : upgrade_line_buf,
+                                            req_buf_wdata, req_buf_be, lookup_word);
+                        tag_ram[upgrade_way][lookup_index]        <= {1'b1, 1'b1, lookup_tag};
+                        shared_ram[upgrade_way][lookup_index]     <= 1'b0;
+                        tag_parity_ram[upgrade_way][lookup_index] <= ^{1'b1, 1'b1, lookup_tag};
+                        plru_ram[lookup_index]                    <= plru_touch(plru_rdata, upgrade_way);
+                        upgrade_became_rfo                        <= 1'b0;
+                        req_buf_valid                             <= 1'b0;
                     end
                 end
 
@@ -861,9 +1086,15 @@ module dcache #(
                     // A peer store may have arrived after the refill had
                     // already read the affected word. Do not publish this
                     // stale line; the next access must refill from memory.
-                    tag_ram[victim_way][lookup_index]  <= {~coh_refill_collision, req_buf_we, lookup_tag};
+                    tag_ram[victim_way][lookup_index]  <= {~coh_refill_collision,
+                        ENABLE_SCU_MESI ? (req_buf_we || (scu_grant_state == MESI_M)) : req_buf_we,
+                        lookup_tag};
+                    shared_ram[victim_way][lookup_index] <=
+                        ENABLE_SCU_MESI ? (!req_buf_we && (scu_grant_state == MESI_S)) : 1'b0;
                     tag_parity_ram[victim_way][lookup_index] <=
-                        ^{~coh_refill_collision, req_buf_we, lookup_tag};
+                        ^{~coh_refill_collision,
+                          ENABLE_SCU_MESI ? (req_buf_we || (scu_grant_state == MESI_M)) : req_buf_we,
+                          lookup_tag};
                     // Accessed way becomes MRU
                     plru_ram[lookup_index] <= plru_touch(plru_rdata, victim_way);
                     req_buf_valid <= 1'b0;
@@ -892,8 +1123,9 @@ module dcache #(
     // 4-way Data SRAM macro wrappers (16,384 bits per way)
     wire [5:0] dcache_sram_raddr = ((state == IDLE) && cache_op_valid) ?
                                    cache_op_addr[10:5] : lookup_addr[10:5];
-    wire [5:0] dcache_sram_caddr = (state == UC_WRESP) ?
-                                   req_buf_addr[10:5] : lookup_index;
+    wire [5:0] dcache_sram_caddr = scu_snp_active ? scu_snp_index :
+                                   ((state == UC_WRESP) ?
+                                    req_buf_addr[10:5] : lookup_index);
     genvar gw;
     generate
         for (gw = 0; gw < WAYS; gw = gw + 1) begin : g_data_sram
@@ -906,10 +1138,15 @@ module dcache #(
                                     cache_hit_for_request && req_buf_we &&
                                     (hit_way == gw[1:0]);
             wire way_refill_we = (state == WRITE_MERGE) && (victim_way == gw[1:0]);
-            wire way_we = way_uc_coh_we || way_hit_store_we || way_refill_we;
+            wire way_upgrade_we = (state == SCU_UPGRADE_WAIT) && scu_resp_valid &&
+                                  (upgrade_way == gw[1:0]);
+            wire way_we = way_uc_coh_we || way_hit_store_we || way_refill_we || way_upgrade_we;
             wire [5:0] way_waddr = way_uc_coh_we ? req_buf_addr[10:5] : lookup_index;
             wire [255:0] way_wdata = way_uc_coh_we ?
                 merge_coh_word(data_ram_c[gw], req_buf_wdata, req_buf_be, req_buf_addr[4:2]) :
+                way_upgrade_we ?
+                merge_coh_word(upgrade_became_rfo ? scu_resp_data : upgrade_line_buf,
+                               req_buf_wdata, req_buf_be, lookup_word) :
                 new_line;
             sram_sp_wrapper #(
                 .DEPTH      (SETS),
@@ -938,7 +1175,7 @@ module dcache #(
         if (!f_past_valid)
             assume (!rst_n);
         if (rst_n) begin
-            assert (state <= CACHE_DONE);
+            assert (state <= SCU_UPGRADE_WAIT);
             cover (state == REFILL_REQ);
             cover (state == WRITEBACK_REQ);
             cover (state == CACHE_LOOKUP);

@@ -272,7 +272,8 @@ module l1_cache_nb_cpu_axi #(
 
     dcache #(
         .ENABLE_LEGACY_ADDR_HEURISTIC(ENABLE_LEGACY_ADDR_HEURISTIC),
-        .ENABLE_COHERENCY(ENABLE_COHERENCY)
+        .ENABLE_COHERENCY(ENABLE_COHERENCY),
+        .ENABLE_SCU_MESI(1'b0)
     ) u_legacy_dcache (
         .clk(clk), .rst_n(rst_n), .cpu_req(legacy_cpu_req), .cpu_we(legacy_cpu_we),
         .cpu_addr(legacy_cpu_addr), .cpu_wdata(legacy_cpu_wdata), .cpu_be(legacy_cpu_be),
@@ -297,7 +298,11 @@ module l1_cache_nb_cpu_axi #(
         .arready(arready), .rid(rid), .rdata(rdata), .rresp(rresp),
         .rlast(rlast), .rvalid(rvalid), .rready(l_rready),
         .coh_store_valid(legacy_coh_store_valid), .coh_store_addr(legacy_coh_store_addr),
-        .coh_snoop_valid(coh_snoop_valid), .coh_snoop_addr(coh_snoop_addr)
+        .coh_snoop_valid(coh_snoop_valid), .coh_snoop_addr(coh_snoop_addr),
+        .scu_req_valid(), .scu_req_ready(1'b0), .scu_req_cmd(), .scu_req_addr(), .scu_req_wdata(),
+        .scu_resp_valid(1'b0), .scu_resp_state(2'b00), .scu_resp_from_peer(1'b0), .scu_resp_data(256'd0),
+        .scu_snp_valid(1'b0), .scu_snp_cmd(2'b00), .scu_snp_addr(27'd0),
+        .scu_snp_resp_valid(), .scu_snp_resp_hit(), .scu_snp_resp_dirty(), .scu_snp_resp_data()
     );
 
     wire l1_coh_store_valid;

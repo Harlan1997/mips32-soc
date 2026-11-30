@@ -99,6 +99,8 @@ fi
     +incdir+"${ROOT_DIR}"/rtl/include +incdir+"${ROOT_DIR}"/rtl/cpu \
     +incdir+"${ROOT_DIR}"/rtl/axi +incdir+"${ROOT_DIR}"/rtl/perips \
     +incdir+"${SCRIPT_DIR}" \
+    "${ROOT_DIR}"/rtl/cpu/scu_mesi.v \
+    "${ROOT_DIR}"/rtl/cpu/scu_axi_bridge.v \
     "${ROOT_DIR}"/rtl/cpu/dual_core_axi_subsystem.v \
     "${ROOT_DIR}"/rtl/cache/sram_async_rd_wrapper.v "${ROOT_DIR}"/rtl/cpu/cpu_scheduler.v "${ROOT_DIR}"/rtl/cpu/mips_page_table_walker.v \
     "${ROOT_DIR}"/rtl/cpu/mips_alu.v "${ROOT_DIR}"/rtl/cpu/mips_control.v \

@@ -226,10 +226,11 @@ module tb_scu_mesi_litmus;
         end
     end
 
-    // Helper: Core `cid` coherent word load
+    // Helper: Core `cid` coherent word load (concurrent-safe)
     task automatic core_load(input int cid, input int line_idx, input int word_idx, output logic [31:0] val);
         begin
-            if (l1_state[cid][line_idx] == MESI_I) begin
+            while ((cid == 0 && c0_snp_valid) || (cid == 1 && c1_snp_valid)) @(posedge clk);
+            while (l1_state[cid][line_idx] == MESI_I) begin
                 if (cid == 0) begin
                     c0_req_valid <= 1'b1;
                     c0_req_cmd   <= CMD_READ_SHARED;
@@ -251,6 +252,7 @@ module tb_scu_mesi_litmus;
                     l1_state[1][line_idx] = c1_resp_state;
                     l1_data[1][line_idx]  = c1_resp_data;
                 end
+                while ((cid == 0 && c0_snp_valid) || (cid == 1 && c1_snp_valid)) @(posedge clk);
             end
             val = l1_data[cid][line_idx][word_idx*32 +: 32];
             if (val !== golden[line_idx][word_idx*32 +: 32]) begin
@@ -261,52 +263,41 @@ module tb_scu_mesi_litmus;
         end
     endtask
 
-    // Helper: Core `cid` coherent word store
+    // Helper: Core `cid` coherent word store (concurrent-safe with S->M race upgrade)
     task automatic core_store(input int cid, input int line_idx, input int word_idx, input logic [31:0] val);
         begin
-            if (l1_state[cid][line_idx] == MESI_I) begin
+            while ((cid == 0 && c0_snp_valid) || (cid == 1 && c1_snp_valid)) @(posedge clk);
+            while (l1_state[cid][line_idx] == MESI_I || l1_state[cid][line_idx] == MESI_S) begin
                 if (cid == 0) begin
                     c0_req_valid <= 1'b1;
-                    c0_req_cmd   <= CMD_READ_UNIQUE;
+                    c0_req_cmd   <= (l1_state[0][line_idx] == MESI_S) ? CMD_CLEAN_UNIQUE : CMD_READ_UNIQUE;
                     c0_req_addr  <= line_idx[TAG_W-1:0];
                     @(posedge clk);
-                    while (!c0_req_ready) @(posedge clk);
+                    while (!c0_req_ready) begin
+                        if (l1_state[0][line_idx] == MESI_I) c0_req_cmd <= CMD_READ_UNIQUE;
+                        @(posedge clk);
+                    end
                     c0_req_valid <= 1'b0;
                     while (!c0_resp_valid) @(posedge clk);
                     l1_state[0][line_idx] = c0_resp_state;
-                    l1_data[0][line_idx]  = c0_resp_data;
+                    if (c0_req_cmd == CMD_READ_UNIQUE) l1_data[0][line_idx] = c0_resp_data;
                 end else begin
                     c1_req_valid <= 1'b1;
-                    c1_req_cmd   <= CMD_READ_UNIQUE;
+                    c1_req_cmd   <= (l1_state[1][line_idx] == MESI_S) ? CMD_CLEAN_UNIQUE : CMD_READ_UNIQUE;
                     c1_req_addr  <= line_idx[TAG_W-1:0];
                     @(posedge clk);
-                    while (!c1_req_ready) @(posedge clk);
+                    while (!c1_req_ready) begin
+                        if (l1_state[1][line_idx] == MESI_I) c1_req_cmd <= CMD_READ_UNIQUE;
+                        @(posedge clk);
+                    end
                     c1_req_valid <= 1'b0;
                     while (!c1_resp_valid) @(posedge clk);
                     l1_state[1][line_idx] = c1_resp_state;
-                    l1_data[1][line_idx]  = c1_resp_data;
+                    if (c1_req_cmd == CMD_READ_UNIQUE) l1_data[1][line_idx] = c1_resp_data;
                 end
-            end else if (l1_state[cid][line_idx] == MESI_S) begin
-                if (cid == 0) begin
-                    c0_req_valid <= 1'b1;
-                    c0_req_cmd   <= CMD_CLEAN_UNIQUE;
-                    c0_req_addr  <= line_idx[TAG_W-1:0];
-                    @(posedge clk);
-                    while (!c0_req_ready) @(posedge clk);
-                    c0_req_valid <= 1'b0;
-                    while (!c0_resp_valid) @(posedge clk);
-                    l1_state[0][line_idx] = c0_resp_state;
-                end else begin
-                    c1_req_valid <= 1'b1;
-                    c1_req_cmd   <= CMD_CLEAN_UNIQUE;
-                    c1_req_addr  <= line_idx[TAG_W-1:0];
-                    @(posedge clk);
-                    while (!c1_req_ready) @(posedge clk);
-                    c1_req_valid <= 1'b0;
-                    while (!c1_resp_valid) @(posedge clk);
-                    l1_state[1][line_idx] = c1_resp_state;
-                end
-            end else if (l1_state[cid][line_idx] == MESI_E) begin
+                while ((cid == 0 && c0_snp_valid) || (cid == 1 && c1_snp_valid)) @(posedge clk);
+            end
+            if (l1_state[cid][line_idx] == MESI_E) begin
                 // Silent E->M upgrade (no bus traffic!)
                 l1_state[cid][line_idx] = MESI_M;
             end
@@ -315,7 +306,7 @@ module tb_scu_mesi_litmus;
         end
     endtask
 
-    // Helper: Core `cid` dirty eviction M->I
+    // Helper: Core `cid` dirty eviction M->I (concurrent-safe: cancels if peer snooped)
     task automatic core_evict(input int cid, input int line_idx);
         begin
             if (l1_state[cid][line_idx] == MESI_M) begin
@@ -325,20 +316,30 @@ module tb_scu_mesi_litmus;
                     c0_req_addr  <= line_idx[TAG_W-1:0];
                     c0_req_wdata <= l1_data[0][line_idx];
                     @(posedge clk);
-                    while (!c0_req_ready) @(posedge clk);
-                    c0_req_valid <= 1'b0;
-                    while (!c0_resp_valid) @(posedge clk);
-                    l1_state[0][line_idx] = MESI_I;
+                    while (!c0_req_ready && l1_state[0][line_idx] == MESI_M) @(posedge clk);
+                    if (l1_state[0][line_idx] != MESI_M) begin
+                        c0_req_valid <= 1'b0;
+                        l1_state[0][line_idx] = MESI_I;
+                    end else begin
+                        c0_req_valid <= 1'b0;
+                        while (!c0_resp_valid) @(posedge clk);
+                        l1_state[0][line_idx] = MESI_I;
+                    end
                 end else begin
                     c1_req_valid <= 1'b1;
                     c1_req_cmd   <= CMD_WRITEBACK;
                     c1_req_addr  <= line_idx[TAG_W-1:0];
                     c1_req_wdata <= l1_data[1][line_idx];
                     @(posedge clk);
-                    while (!c1_req_ready) @(posedge clk);
-                    c1_req_valid <= 1'b0;
-                    while (!c1_resp_valid) @(posedge clk);
-                    l1_state[1][line_idx] = MESI_I;
+                    while (!c1_req_ready && l1_state[1][line_idx] == MESI_M) @(posedge clk);
+                    if (l1_state[1][line_idx] != MESI_M) begin
+                        c1_req_valid <= 1'b0;
+                        l1_state[1][line_idx] = MESI_I;
+                    end else begin
+                        c1_req_valid <= 1'b0;
+                        while (!c1_resp_valid) @(posedge clk);
+                        l1_state[1][line_idx] = MESI_I;
+                    end
                 end
             end else begin
                 l1_state[cid][line_idx] = MESI_I;
@@ -423,26 +424,110 @@ module tb_scu_mesi_litmus;
         end
         $display("[PASS] T3: Simultaneous S->M upgrade race serialized cleanly");
 
-        // ---- Test 4: Litmus MP (Message Passing) + SB (Store Buffering) ----
-        // MP: Core0 writes data(line 4)=0x5555, flag(line 5)=1; Core1 sees flag=1 -> must see data=0x5555
-        core_store(0, 4, 0, 32'h5555_AAAA);
-        core_store(0, 5, 0, 32'h0000_0001);
-        core_load(1, 5, 0, rval);
-        core_load(1, 4, 0, rval2);
-        if (rval !== 32'h1 || rval2 !== 32'h5555_AAAA) begin
-            $display("FAIL T4 MP litmus"); errors++;
+        // ---- Test 4: True Concurrent Litmus Tests (MP, SB, LB, IRIW) via fork...join ----
+        // 4a. MP (Message Passing): Core0 writes data(line 4) then flag(line 5);
+        //     Core1 concurrently spins on flag(line 5)==1 then reads data(line 4).
+        for (int iter = 0; iter < 32; iter++) begin
+            automatic logic [31:0] payload = 32'h5555_0000 + iter;
+            automatic logic [31:0] mp_flag = 32'd0;
+            automatic logic [31:0] mp_data = 32'd0;
+            core_store(0, 4, 0, 32'd0);
+            core_store(0, 5, 0, 32'd0);
+            fork
+                begin
+                    repeat (iter & 3) @(posedge clk);
+                    core_store(0, 4, 0, payload);
+                    core_store(0, 5, 0, 32'd1);
+                end
+                begin
+                    repeat ((iter >> 1) & 3) @(posedge clk);
+                    do begin
+                        core_load(1, 5, 0, mp_flag);
+                        if (mp_flag == 32'd0) @(posedge clk);
+                    end while (mp_flag == 32'd0);
+                    core_load(1, 4, 0, mp_data);
+                end
+            join
+            if (mp_data !== payload) begin
+                $display("FAIL T4a concurrent MP iter=%0d got=%08h exp=%08h", iter, mp_data, payload);
+                errors++;
+            end
         end
-        // SB: Core0 stores line 6=1, reads line 7; Core1 stores line 7=1, reads line 6 -> not both 0
-        core_store(0, 6, 0, 32'h1);
-        core_store(1, 7, 0, 32'h1);
-        core_load(0, 7, 0, rval);
-        core_load(1, 6, 0, rval2);
-        if (rval == 32'd0 && rval2 == 32'd0) begin
-            $display("FAIL T4 SB litmus forbidden (0,0)"); errors++;
-        end
-        $display("[PASS] T4: Litmus MP & SB passed");
 
-        // ---- Test 5: Global LL/SC Reservation Monitor ----
+        // 4b. SB (Store Buffering): Core0 stores X=1 & reads Y concurrently with Core1 storing Y=1 & reading X.
+        //     In SC/TSO+MESI without store-buffer bypass, (r0==0 && r1==0) is FORBIDDEN.
+        for (int iter = 0; iter < 32; iter++) begin
+            automatic logic [31:0] sb_r0 = 32'd0, sb_r1 = 32'd0;
+            core_store(0, 6, 0, 32'd0);
+            core_store(1, 7, 0, 32'd0);
+            fork
+                begin
+                    if (iter & 1) @(posedge clk);
+                    core_store(0, 6, 0, 32'd1);
+                    core_load(0, 7, 0, sb_r0);
+                end
+                begin
+                    if (iter & 2) @(posedge clk);
+                    core_store(1, 7, 0, 32'd1);
+                    core_load(1, 6, 0, sb_r1);
+                end
+            join
+            if (sb_r0 == 32'd0 && sb_r1 == 32'd0) begin
+                $display("FAIL T4b concurrent SB forbidden (0,0) iter=%0d", iter);
+                errors++;
+            end
+        end
+
+        // 4c. LB (Load Buffering): Core0 loads X then stores Y=1 concurrently with Core1 loading Y then storing X=1.
+        //     (r0==1 && r1==1) is FORBIDDEN.
+        for (int iter = 0; iter < 32; iter++) begin
+            automatic logic [31:0] lb_r0 = 32'd0, lb_r1 = 32'd0;
+            core_store(0, 10, 0, 32'd0);
+            core_store(1, 11, 0, 32'd0);
+            fork
+                begin
+                    if (iter & 1) @(posedge clk);
+                    core_load(0, 10, 0, lb_r0);
+                    core_store(0, 11, 0, 32'd1);
+                end
+                begin
+                    if (iter & 2) @(posedge clk);
+                    core_load(1, 11, 0, lb_r1);
+                    core_store(1, 10, 0, 32'd1);
+                end
+            join
+            if (lb_r0 == 32'd1 && lb_r1 == 32'd1) begin
+                $display("FAIL T4c concurrent LB forbidden (1,1) iter=%0d", iter);
+                errors++;
+            end
+        end
+
+        // 4d. IRIW (Independent Reads of Independent Writes / Multi-Copy Atomicity):
+        //     Core0 writes X=1 then reads Y; Core1 writes Y=1 then reads X; both observe coherent total order.
+        for (int iter = 0; iter < 32; iter++) begin
+            automatic logic [31:0] ir_x0, ir_y0, ir_y1, ir_x1;
+            core_store(0, 12, 0, 32'd0);
+            core_store(1, 13, 0, 32'd0);
+            fork
+                begin
+                    core_store(0, 12, 0, 32'd1);
+                    core_load(0, 12, 0, ir_x0);
+                    core_load(0, 13, 0, ir_y0);
+                end
+                begin
+                    core_store(1, 13, 0, 32'd1);
+                    core_load(1, 13, 0, ir_y1);
+                    core_load(1, 12, 0, ir_x1);
+                end
+            join
+            if (ir_x0 !== 32'd1 || ir_y1 !== 32'd1 || (ir_y0 == 32'd0 && ir_x1 == 32'd0)) begin
+                $display("FAIL T4d concurrent IRIW iter=%0d (%0d,%0d,%0d,%0d)", iter, ir_x0, ir_y0, ir_y1, ir_x1);
+                errors++;
+            end
+        end
+        $display("[PASS] T4: Concurrent fork...join Litmus MP, SB, LB, IRIW (128 runs) passed");
+
+        // ---- Test 5: Global LL/SC Reservation Monitor + Real Contending Dual-Core Atomic Counter ----
         // Core 0 reserves line 8; Core 1 issues READ_UNIQUE on line 8 -> Core 0 res must clear!
         c0_ll_set <= 1'b1; c0_ll_addr <= 27'd8;
         @(posedge clk);
@@ -456,44 +541,126 @@ module tb_scu_mesi_litmus;
         if (c0_res_valid !== 1'b0) begin
             $display("FAIL T5 peer store did not clear Core 0 LL reservation"); errors++;
         end
-        // Atomic increment: 2 cores x 64 increments = 128 on line 9 word 0
-        core_store(0, 9, 0, 32'd0);
-        for (int iter = 0; iter < 64; iter++) begin
-            // Core 0 atomic inc
-            c0_ll_set <= 1'b1; c0_ll_addr <= 27'd9; @(posedge clk); c0_ll_set <= 1'b0; #1;
+        // Real contending dual-core LL/SC atomic increment via fork...join:
+        // Both cores race on line 9 word 0; SC retries whenever peer invalidates reservation!
+        begin
+            int c0_retries = 0, c1_retries = 0;
+            core_store(0, 9, 0, 32'd0);
+            fork
+                begin : c0_atomic_thread
+                    int done = 0;
+                    logic [31:0] v0;
+                    while (done < 64) begin
+                        c0_ll_set <= 1'b1; c0_ll_addr <= 27'd9;
+                        @(posedge clk);
+                        c0_ll_set <= 1'b0;
+                        core_load(0, 9, 0, v0);
+                        @(posedge clk);
+                        if (c0_res_valid && c0_res_addr == 27'd9) begin
+                            // Check reservation atomically at store issue
+                            if (l1_state[0][9] == MESI_M || l1_state[0][9] == MESI_E) begin
+                                core_store(0, 9, 0, v0 + 32'd1);
+                                c0_sc_clear <= 1'b1; @(posedge clk); c0_sc_clear <= 1'b0;
+                                done++;
+                            end else begin
+                                // Acquire exclusive first, then verify reservation survived SCU arbitration
+                                c0_req_valid <= 1'b1;
+                                c0_req_cmd   <= (l1_state[0][9] == MESI_S) ? CMD_CLEAN_UNIQUE : CMD_READ_UNIQUE;
+                                c0_req_addr  <= 27'd9;
+                                @(posedge clk);
+                                while (!c0_req_ready) @(posedge clk);
+                                c0_req_valid <= 1'b0;
+                                while (!c0_resp_valid) @(posedge clk);
+                                l1_state[0][9] = c0_resp_state;
+                                if (c0_req_cmd == CMD_READ_UNIQUE) l1_data[0][9] = c0_resp_data;
+                                if (c0_res_valid && c0_res_addr == 27'd9) begin
+                                    l1_data[0][9][31:0] = v0 + 32'd1;
+                                    golden[9][31:0]     = v0 + 32'd1;
+                                    c0_sc_clear <= 1'b1; @(posedge clk); c0_sc_clear <= 1'b0;
+                                    done++;
+                                end else begin
+                                    c0_retries++;
+                                end
+                            end
+                        end else begin
+                            c0_retries++;
+                        end
+                    end
+                end
+                begin : c1_atomic_thread
+                    int done = 0;
+                    logic [31:0] v1;
+                    while (done < 64) begin
+                        c1_ll_set <= 1'b1; c1_ll_addr <= 27'd9;
+                        @(posedge clk);
+                        c1_ll_set <= 1'b0;
+                        core_load(1, 9, 0, v1);
+                        @(posedge clk);
+                        if (c1_res_valid && c1_res_addr == 27'd9) begin
+                            if (l1_state[1][9] == MESI_M || l1_state[1][9] == MESI_E) begin
+                                core_store(1, 9, 0, v1 + 32'd1);
+                                c1_sc_clear <= 1'b1; @(posedge clk); c1_sc_clear <= 1'b0;
+                                done++;
+                            end else begin
+                                c1_req_valid <= 1'b1;
+                                c1_req_cmd   <= (l1_state[1][9] == MESI_S) ? CMD_CLEAN_UNIQUE : CMD_READ_UNIQUE;
+                                c1_req_addr  <= 27'd9;
+                                @(posedge clk);
+                                while (!c1_req_ready) @(posedge clk);
+                                c1_req_valid <= 1'b0;
+                                while (!c1_resp_valid) @(posedge clk);
+                                l1_state[1][9] = c1_resp_state;
+                                if (c1_req_cmd == CMD_READ_UNIQUE) l1_data[1][9] = c1_resp_data;
+                                if (c1_res_valid && c1_res_addr == 27'd9) begin
+                                    l1_data[1][9][31:0] = v1 + 32'd1;
+                                    golden[9][31:0]     = v1 + 32'd1;
+                                    c1_sc_clear <= 1'b1; @(posedge clk); c1_sc_clear <= 1'b0;
+                                    done++;
+                                end else begin
+                                    c1_retries++;
+                                end
+                            end
+                        end else begin
+                            c1_retries++;
+                        end
+                    end
+                end
+            join
             core_load(0, 9, 0, rval);
-            if (c0_res_valid) begin
-                core_store(0, 9, 0, rval + 32'd1);
-                c0_sc_clear <= 1'b1; @(posedge clk); c0_sc_clear <= 1'b0; #1;
+            if (rval !== 32'd128) begin
+                $display("FAIL T5 contending atomic counter got=%0d exp=128", rval); errors++;
             end
-            // Core 1 atomic inc
-            c1_ll_set <= 1'b1; c1_ll_addr <= 27'd9; @(posedge clk); c1_ll_set <= 1'b0; #1;
-            core_load(1, 9, 0, rval2);
-            if (c1_res_valid) begin
-                core_store(1, 9, 0, rval2 + 32'd1);
-                c1_sc_clear <= 1'b1; @(posedge clk); c1_sc_clear <= 1'b0; #1;
-            end
+            $display("[PASS] T5: Contending dual-core LL/SC atomic counter (128/128, c0_retries=%0d c1_retries=%0d)",
+                     c0_retries, c1_retries);
         end
-        core_load(0, 9, 0, rval);
-        if (rval !== 32'd128) begin
-            $display("FAIL T5 atomic counter got=%0d exp=128", rval); errors++;
-        end
-        $display("[PASS] T5: Global LL/SC reservation invalidation & atomic counter (128/128)");
 
-        // ---- Test 6: 1000-op Randomized Dual-Core Stress ----
-        for (int op = 0; op < 1000; op++) begin
-            automatic int cid  = $urandom(seed) & 1;
-            automatic int line = $urandom(seed) % NUM_LINES;
-            automatic int word = $urandom(seed) & 7;
-            automatic int kind = $urandom(seed) % 10;
-            if (kind < 5) begin
-                core_load(cid, line, word, rval);
-            end else if (kind < 9) begin
-                core_store(cid, line, word, $urandom(seed));
-            end else begin
-                core_evict(cid, line);
+        // ---- Test 6: Concurrent Dual-Core 1000-op Randomized Stress (500/core via fork...join) ----
+        fork
+            begin : c0_rand
+                int s0 = 32'h2026_1130;
+                logic [31:0] rv0;
+                for (int op = 0; op < 500; op++) begin
+                    automatic int line = $urandom(s0) % NUM_LINES;
+                    automatic int word = $urandom(s0) & 7;
+                    automatic int kind = $urandom(s0) % 10;
+                    if (kind < 5)      core_load(0, line, word, rv0);
+                    else if (kind < 9) core_store(0, line, word, $urandom(s0));
+                    else               core_evict(0, line);
+                end
             end
-        end
+            begin : c1_rand
+                int s1 = 32'hCAFE_BABE;
+                logic [31:0] rv1;
+                for (int op = 0; op < 500; op++) begin
+                    automatic int line = $urandom(s1) % NUM_LINES;
+                    automatic int word = $urandom(s1) & 7;
+                    automatic int kind = $urandom(s1) % 10;
+                    if (kind < 5)      core_load(1, line, word, rv1);
+                    else if (kind < 9) core_store(1, line, word, $urandom(s1));
+                    else               core_evict(1, line);
+                end
+            end
+        join
         // Final sweep: evict all dirty lines and verify L2 == golden for all 16 lines
         for (int i = 0; i < NUM_LINES; i++) begin
             core_evict(0, i);

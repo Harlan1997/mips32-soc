@@ -5,7 +5,8 @@
 // owner until the complete AXI response, so cache refill state cannot change
 // while a response is in flight.
 module dual_core_axi_subsystem #(
-    parameter ENABLE_VEIC = 1'b0
+    parameter ENABLE_VEIC     = 1'b0,
+    parameter ENABLE_SCU_MESI = 1'b0
 ) (
     input wire clk, input wire rst_n,
     input wire [5:0] ext_int,
@@ -16,6 +17,15 @@ module dual_core_axi_subsystem #(
     input wire sim_exception_req, input wire [4:0] sim_exception_code,
     output wire coh_store_valid, output wire [31:0] coh_store_addr,
     input wire coh_snoop_valid, input wire [31:0] coh_snoop_addr,
+    output wire scu_req_valid, input wire scu_req_ready,
+    output wire [1:0] scu_req_cmd, output wire [26:0] scu_req_addr,
+    output wire [255:0] scu_req_wdata, input wire scu_resp_valid,
+    input wire [1:0] scu_resp_state, input wire scu_resp_from_peer,
+    input wire [255:0] scu_resp_data,
+    input wire scu_snp_valid, input wire [1:0] scu_snp_cmd,
+    input wire [26:0] scu_snp_addr, output wire scu_snp_resp_valid,
+    output wire scu_snp_resp_hit, output wire scu_snp_resp_dirty,
+    output wire [255:0] scu_snp_resp_data,
     output wire [3:0] ext_awid, output wire [31:0] ext_awaddr,
     output wire [7:0] ext_awlen, output wire [2:0] ext_awsize,
     output wire [1:0] ext_awburst, output wire [1:0] ext_awlock,
@@ -72,7 +82,7 @@ module dual_core_axi_subsystem #(
         end
     endfunction
 
-    mips_core #(.ENABLE_COHERENCY(1'b1), .ENABLE_VEIC(ENABLE_VEIC), .CPUNUM(10'd1)) u_core1 (
+    mips_core #(.ENABLE_COHERENCY(1'b1), .ENABLE_SCU_MESI(ENABLE_SCU_MESI), .ENABLE_VEIC(ENABLE_VEIC), .CPUNUM(10'd1)) u_core1 (
         .clk(clk), .rst_n(rst_n), .ext_int(ext_int),
         .tlb_inv_en(tlb_inv_en), .tlb_inv_vpn2(tlb_inv_vpn2),
         .tlb_inv_asid(tlb_inv_asid), .tlb_inv_scope(tlb_inv_scope),
@@ -81,6 +91,15 @@ module dual_core_axi_subsystem #(
         .external_vec_id(external_vec_id),
         .coh_store_valid(coh_store_valid), .coh_store_addr(coh_store_addr),
         .coh_snoop_valid(coh_snoop_valid), .coh_snoop_addr(coh_snoop_addr),
+        .scu_req_valid(scu_req_valid), .scu_req_ready(scu_req_ready),
+        .scu_req_cmd(scu_req_cmd), .scu_req_addr(scu_req_addr),
+        .scu_req_wdata(scu_req_wdata), .scu_resp_valid(scu_resp_valid),
+        .scu_resp_state(scu_resp_state), .scu_resp_from_peer(scu_resp_from_peer),
+        .scu_resp_data(scu_resp_data),
+        .scu_snp_valid(scu_snp_valid), .scu_snp_cmd(scu_snp_cmd),
+        .scu_snp_addr(scu_snp_addr), .scu_snp_resp_valid(scu_snp_resp_valid),
+        .scu_snp_resp_hit(scu_snp_resp_hit), .scu_snp_resp_dirty(scu_snp_resp_dirty),
+        .scu_snp_resp_data(scu_snp_resp_data),
         .scheduler_enable(1'b0), .scheduler_timer_tick(1'b0),
         .scheduler_ipi_resched(1'b0), .scheduler_yield_req(1'b0),
         .scheduler_active_mask(4'b0001),

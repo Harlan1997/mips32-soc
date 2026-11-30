@@ -30,6 +30,8 @@ rtl/clock/sync_2ff.v
 
 // CPU & MMU subsystem
 rtl/cpu/cpu_scheduler.v
+rtl/cpu/scu_mesi.v
+rtl/cpu/scu_axi_bridge.v
 rtl/cpu/dual_core_axi_subsystem.v
 rtl/cpu/mips_alu.v
 rtl/cpu/mips_bpu.v

@@ -2,7 +2,7 @@
 
 > 基线：`frontend-signoff-v1.0`（`8324455`）。v1.0 保持冻结，v2.0 在新分支 `v2-gateway` 上开发。
 > 范围：仅前端 RTL 设计与验证（不含 DFT 插入、APR、STA 签核、厂商硬核替换，不跑重内存综合）。
-> 状态：**迭代中（`v2.0-rc1` 收敛 R0–R4：P3 真实双核矩阵、SMP 控制/中断连线、chip_top 外设管脚与 3 域异步 CDC、`ethoc`/`i2c-ocores` 驱动兼容性修复；R5 `scu_mesi` 接入 `dcache.v` 与 R8 SMP Linux 引导为下一里程碑）**。
+> 状态：**迭代中（`v2.0-rc2` 已完成 R0–R5：R5 已将 `scu_mesi` + `scu_axi_bridge` 接入双核写回 MESI `dcache.v` 与 `mips_soc_impl.v`，SWMR 与 LL/SC 形式化完全证明，并发 `fork...join` Litmus、整芯 `coherency-stress` / `llsc-coherency` / `gateway-smp-soc-e2e` 与 `P3_GATEWAY_SMP` 矩阵全部通过；R6–R8 为下一里程碑）**。
 
 ---
 

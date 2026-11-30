@@ -44,6 +44,25 @@ c1_wait_ipi:
   bne   $t1,$t2,fail
   nop
 
+  /* Cached MESI M->S intervention from Core 0 + S->M CLEAN_UNIQUE upgrade on 0x0000_8200 */
+  lui   $s5,0x0000
+  ori   $s5,$s5,0x8200
+  lw    $t4,0x00($s5)        /* M->S dirty intervention: must see 0xA5A51111 */
+  lui   $t5,0xA5A5
+  ori   $t5,$t5,0x1111
+  addiu $v1,$zero,7
+  bne   $t4,$t5,fail
+  nop
+  lw    $t4,0x04($s5)        /* must see 0x5A5A2222 */
+  lui   $t5,0x5A5A
+  ori   $t5,$t5,0x2222
+  addiu $v1,$zero,8
+  bne   $t4,$t5,fail
+  nop
+  lui   $t5,0xC0DE
+  ori   $t5,$t5,0x7777
+  sw    $t5,0x04($s5)        /* S->M upgrade via SCU CLEAN_UNIQUE (invalidates Core 0) */
+
   /* Clear Core 1 IPI bit 0, reply 0xBEEF5678 in MBOX_C1_TO_C0, raise Core 0 IPI bit 0 */
   addiu $t0,$zero,1
   sw    $t0,0x24($s0)        /* IPI_C1_CLR */
@@ -58,7 +77,16 @@ c1_idle:
 
 /* ---------------- CORE 0 ---------------- */
 core0_main:
-  /* 1. Dual-Core SMP Mailbox + IPI ping-pong via apb_smp_ctrl (0x4000_D800) */
+  /* 1. Write-back cached stores to 0x0000_8200 (M state in Core 0 L1D) + SMP IPI ping-pong */
+  lui   $s5,0x0000
+  ori   $s5,$s5,0x8200
+  lui   $t4,0xA5A5
+  ori   $t4,$t4,0x1111
+  sw    $t4,0x00($s5)
+  lui   $t4,0x5A5A
+  ori   $t4,$t4,0x2222
+  sw    $t4,0x04($s5)
+
   lui   $s0,0x4000
   ori   $s0,$s0,0xD800
   lui   $t1,0xCAFE
@@ -81,6 +109,20 @@ c0_wait_ipi:
   nop
   addiu $t0,$zero,1
   sw    $t0,0x14($s0)        /* IPI_C0_CLR */
+
+  /* Verify cached M->S dirty intervention back from Core 1 on 0x0000_8200..8204 */
+  lw    $t4,0x00($s5)
+  lui   $t5,0xA5A5
+  ori   $t5,$t5,0x1111
+  addiu $v1,$zero,9
+  bne   $t4,$t5,fail
+  nop
+  lw    $t4,0x04($s5)
+  lui   $t5,0xC0DE
+  ori   $t5,$t5,0x7777
+  addiu $v1,$zero,10
+  bne   $t4,$t5,fail
+  nop
 
   /* 2. I2C Master (0x4000_D000): configure PRER/CTR + issue STA|STO|WR NACK probe */
   lui   $s1,0x4000

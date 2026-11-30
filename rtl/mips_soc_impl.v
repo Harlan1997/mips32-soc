@@ -645,8 +645,70 @@ module mips_soc_impl #(
     // =========================================================================
     // Instantiations
     // =========================================================================
+    localparam ENABLE_SCU_MESI = ENABLE_DUAL_CORE && (`SOC_L1_NONBLOCKING_ENABLE == 0);
 
-    soc_core_subsystem #(.ENABLE_COHERENCY(ENABLE_DUAL_CORE), .ENABLE_VEIC(ENABLE_VEIC),
+    // Core 0 D-Cache AXI wires (arbitrated with SCU L2 AXI bridge when ENABLE_SCU_MESI=1)
+    wire [3:0]  c0d_awid;
+    wire [31:0] c0d_awaddr;
+    wire [7:0]  c0d_awlen;
+    wire [2:0]  c0d_awsize;
+    wire [1:0]  c0d_awburst;
+    wire [1:0]  c0d_awlock;
+    wire [3:0]  c0d_awcache;
+    wire [2:0]  c0d_awprot;
+    wire        c0d_awvalid, c0d_awready;
+    wire [31:0] c0d_wdata;
+    wire [3:0]  c0d_wstrb;
+    wire        c0d_wlast, c0d_wvalid, c0d_wready;
+    wire [3:0]  c0d_bid;
+    wire [1:0]  c0d_bresp;
+    wire        c0d_bvalid, c0d_bready;
+    wire [3:0]  c0d_arid;
+    wire [31:0] c0d_araddr;
+    wire [7:0]  c0d_arlen;
+    wire [2:0]  c0d_arsize;
+    wire [1:0]  c0d_arburst;
+    wire [1:0]  c0d_arlock;
+    wire [3:0]  c0d_arcache;
+    wire [2:0]  c0d_arprot;
+    wire        c0d_arvalid, c0d_arready;
+    wire [3:0]  c0d_rid;
+    wire [31:0] c0d_rdata;
+    wire [1:0]  c0d_rresp;
+    wire        c0d_rlast, c0d_rvalid, c0d_rready;
+
+    // SCU MESI Coherency Wires (Core 0 & Core 1)
+    wire         c0_scu_req_valid, c0_scu_req_ready;
+    wire [1:0]   c0_scu_req_cmd;
+    wire [26:0]  c0_scu_req_addr;
+    wire [255:0] c0_scu_req_wdata;
+    wire         c0_scu_resp_valid, c0_scu_resp_from_peer;
+    wire [1:0]   c0_scu_resp_state;
+    wire [255:0] c0_scu_resp_data;
+    wire         c0_scu_snp_valid;
+    wire [1:0]   c0_scu_snp_cmd;
+    wire [26:0]  c0_scu_snp_addr;
+    wire         c0_scu_snp_resp_valid, c0_scu_snp_resp_hit, c0_scu_snp_resp_dirty;
+    wire [255:0] c0_scu_snp_resp_data;
+
+    wire         c1_scu_req_valid, c1_scu_req_ready;
+    wire [1:0]   c1_scu_req_cmd;
+    wire [26:0]  c1_scu_req_addr;
+    wire [255:0] c1_scu_req_wdata;
+    wire         c1_scu_resp_valid, c1_scu_resp_from_peer;
+    wire [1:0]   c1_scu_resp_state;
+    wire [255:0] c1_scu_resp_data;
+    wire         c1_scu_snp_valid;
+    wire [1:0]   c1_scu_snp_cmd;
+    wire [26:0]  c1_scu_snp_addr;
+    wire         c1_scu_snp_resp_valid, c1_scu_snp_resp_hit, c1_scu_snp_resp_dirty;
+    wire [255:0] c1_scu_snp_resp_data;
+
+    wire c0_scu_inv_snoop = ENABLE_SCU_MESI && c0_scu_snp_valid && (c0_scu_snp_cmd != 2'b00);
+    wire c1_scu_inv_snoop = ENABLE_SCU_MESI && c1_scu_snp_valid && (c1_scu_snp_cmd != 2'b00);
+
+    soc_core_subsystem #(.ENABLE_COHERENCY(ENABLE_DUAL_CORE), .ENABLE_SCU_MESI(ENABLE_SCU_MESI),
+        .ENABLE_VEIC(ENABLE_VEIC),
         .ENABLE_HARDWARE_WALKER(ENABLE_HARDWARE_WALKER),
         .HARDWARE_WALKER_PTBR(HARDWARE_WALKER_PTBR)) u_core_subsystem (
         .clk             (clk),
@@ -666,8 +728,24 @@ module mips_soc_impl #(
         .perf_mdu_stall_count(perf_mdu_stall_count),
         .coh_store_valid(core0_coh_store_valid),
         .coh_store_addr(core0_coh_store_addr),
-        .coh_snoop_valid(ENABLE_DUAL_CORE && core1_coh_store_valid),
-        .coh_snoop_addr(core1_coh_store_addr),
+        .coh_snoop_valid((ENABLE_DUAL_CORE && core1_coh_store_valid) || c0_scu_inv_snoop),
+        .coh_snoop_addr(c0_scu_inv_snoop ? {c0_scu_snp_addr, 5'd0} : core1_coh_store_addr),
+        .scu_req_valid(c0_scu_req_valid),
+        .scu_req_ready(c0_scu_req_ready),
+        .scu_req_cmd(c0_scu_req_cmd),
+        .scu_req_addr(c0_scu_req_addr),
+        .scu_req_wdata(c0_scu_req_wdata),
+        .scu_resp_valid(c0_scu_resp_valid),
+        .scu_resp_state(c0_scu_resp_state),
+        .scu_resp_from_peer(c0_scu_resp_from_peer),
+        .scu_resp_data(c0_scu_resp_data),
+        .scu_snp_valid(c0_scu_snp_valid),
+        .scu_snp_cmd(c0_scu_snp_cmd),
+        .scu_snp_addr(c0_scu_snp_addr),
+        .scu_snp_resp_valid(c0_scu_snp_resp_valid),
+        .scu_snp_resp_hit(c0_scu_snp_resp_hit),
+        .scu_snp_resp_dirty(c0_scu_snp_resp_dirty),
+        .scu_snp_resp_data(c0_scu_snp_resp_data),
         .tlb_inv_applied(core0_tlb_inv_applied),
 
         .inst_awid       (m0_awid),
@@ -706,41 +784,41 @@ module mips_soc_impl #(
         .inst_rvalid     (m0_rvalid),
         .inst_rready     (m0_rready),
 
-        .data_awid       (m1_awid),
-        .data_awaddr     (m1_awaddr),
-        .data_awlen      (m1_awlen),
-        .data_awsize     (m1_awsize),
-        .data_awburst    (m1_awburst),
-        .data_awlock     (m1_awlock),
-        .data_awcache    (m1_awcache),
-        .data_awprot     (m1_awprot),
-        .data_awvalid    (m1_awvalid),
-        .data_awready    (m1_awready),
-        .data_wdata      (m1_wdata),
-        .data_wstrb      (m1_wstrb),
-        .data_wlast      (m1_wlast),
-        .data_wvalid     (m1_wvalid),
-        .data_wready     (m1_wready),
-        .data_bid        (m1_bid),
-        .data_bresp      (m1_bresp),
-        .data_bvalid     (m1_bvalid),
-        .data_bready     (m1_bready),
-        .data_arid       (m1_arid),
-        .data_araddr     (m1_araddr),
-        .data_arlen      (m1_arlen),
-        .data_arsize     (m1_arsize),
-        .data_arburst    (m1_arburst),
-        .data_arlock     (m1_arlock),
-        .data_arcache    (m1_arcache),
-        .data_arprot     (m1_arprot),
-        .data_arvalid    (m1_arvalid),
-        .data_arready    (m1_arready),
-        .data_rid        (m1_rid),
-        .data_rdata      (m1_rdata),
-        .data_rresp      (m1_rresp),
-        .data_rlast      (m1_rlast),
-        .data_rvalid     (m1_rvalid),
-        .data_rready     (m1_rready),
+        .data_awid       (c0d_awid),
+        .data_awaddr     (c0d_awaddr),
+        .data_awlen      (c0d_awlen),
+        .data_awsize     (c0d_awsize),
+        .data_awburst    (c0d_awburst),
+        .data_awlock     (c0d_awlock),
+        .data_awcache    (c0d_awcache),
+        .data_awprot     (c0d_awprot),
+        .data_awvalid    (c0d_awvalid),
+        .data_awready    (c0d_awready),
+        .data_wdata      (c0d_wdata),
+        .data_wstrb      (c0d_wstrb),
+        .data_wlast      (c0d_wlast),
+        .data_wvalid     (c0d_wvalid),
+        .data_wready     (c0d_wready),
+        .data_bid        (c0d_bid),
+        .data_bresp      (c0d_bresp),
+        .data_bvalid     (c0d_bvalid),
+        .data_bready     (c0d_bready),
+        .data_arid       (c0d_arid),
+        .data_araddr     (c0d_araddr),
+        .data_arlen      (c0d_arlen),
+        .data_arsize     (c0d_arsize),
+        .data_arburst    (c0d_arburst),
+        .data_arlock     (c0d_arlock),
+        .data_arcache    (c0d_arcache),
+        .data_arprot     (c0d_arprot),
+        .data_arvalid    (c0d_arvalid),
+        .data_arready    (c0d_arready),
+        .data_rid        (c0d_rid),
+        .data_rdata      (c0d_rdata),
+        .data_rresp      (c0d_rresp),
+        .data_rlast      (c0d_rlast),
+        .data_rvalid     (c0d_rvalid),
+        .data_rready     (c0d_rready),
 
         .debug_stall     (),
         .debug_flush     ()
@@ -752,12 +830,22 @@ module mips_soc_impl #(
 
     generate
         if (ENABLE_DUAL_CORE) begin : g_dual_core
-            dual_core_axi_subsystem #(.ENABLE_VEIC(ENABLE_VEIC)) u_core1 (
+            dual_core_axi_subsystem #(.ENABLE_VEIC(ENABLE_VEIC), .ENABLE_SCU_MESI(ENABLE_SCU_MESI)) u_core1 (
                 .clk(clk), .rst_n(soc_rst_n & ~core1_reset_req & ~smp_core1_soft_reset), .ext_int({4'd0, smp_ipi_irq_c1, core1_ipi_int}),
                 .external_vec_id(vic_vec_id),
                 .sim_exception_req(core1_sim_exception_req), .sim_exception_code(core1_sim_exception_code),
                 .coh_store_valid(core1_coh_store_valid), .coh_store_addr(core1_coh_store_addr),
-                .coh_snoop_valid(core0_coh_store_valid), .coh_snoop_addr(core0_coh_store_addr),
+                .coh_snoop_valid(core0_coh_store_valid || c1_scu_inv_snoop),
+                .coh_snoop_addr(c1_scu_inv_snoop ? {c1_scu_snp_addr, 5'd0} : core0_coh_store_addr),
+                .scu_req_valid(c1_scu_req_valid), .scu_req_ready(c1_scu_req_ready),
+                .scu_req_cmd(c1_scu_req_cmd), .scu_req_addr(c1_scu_req_addr),
+                .scu_req_wdata(c1_scu_req_wdata), .scu_resp_valid(c1_scu_resp_valid),
+                .scu_resp_state(c1_scu_resp_state), .scu_resp_from_peer(c1_scu_resp_from_peer),
+                .scu_resp_data(c1_scu_resp_data),
+                .scu_snp_valid(c1_scu_snp_valid), .scu_snp_cmd(c1_scu_snp_cmd),
+                .scu_snp_addr(c1_scu_snp_addr), .scu_snp_resp_valid(c1_scu_snp_resp_valid),
+                .scu_snp_resp_hit(c1_scu_snp_resp_hit), .scu_snp_resp_dirty(c1_scu_snp_resp_dirty),
+                .scu_snp_resp_data(c1_scu_snp_resp_data),
                 .tlb_inv_en((ipi_invalidate_valid && ipi_invalidate_target) || ipi_core1_core1_invalidate),
                 .tlb_inv_vpn2(ipi_core1_core1_invalidate ? ipi_core1_invalidate_vpn[18:0] : ipi_invalidate_vpn[18:0]),
                 .tlb_inv_asid(ipi_core1_core1_invalidate ? ipi_core1_invalidate_asid : ipi_invalidate_asid),
@@ -780,6 +868,14 @@ module mips_soc_impl #(
         end else begin : g_no_dual_core
             assign core1_coh_store_valid = 1'b0;
             assign core1_coh_store_addr = 32'd0;
+            assign c1_scu_req_valid = 1'b0;
+            assign c1_scu_req_cmd = 2'b00;
+            assign c1_scu_req_addr = 27'd0;
+            assign c1_scu_req_wdata = 256'd0;
+            assign c1_scu_snp_resp_valid = 1'b0;
+            assign c1_scu_snp_resp_hit = 1'b0;
+            assign c1_scu_snp_resp_dirty = 1'b0;
+            assign c1_scu_snp_resp_data = 256'd0;
             assign fx_awid = 4'd0; assign fx_awaddr = 32'd0; assign fx_awlen = 8'd0;
             assign fx_awsize = 3'd0; assign fx_awburst = 2'd0; assign fx_awlock = 2'd0;
             assign fx_awcache = 4'd0; assign fx_awprot = 3'd0; assign fx_awvalid = 1'b0;
@@ -789,6 +885,266 @@ module mips_soc_impl #(
             assign fx_arsize = 3'd0; assign fx_arburst = 2'd0; assign fx_arlock = 2'd0;
             assign fx_arcache = 4'd0; assign fx_arprot = 3'd0; assign fx_arvalid = 1'b0;
             assign fx_rready = 1'b0;
+        end
+    endgenerate
+
+    generate
+        if (ENABLE_SCU_MESI) begin : g_scu_mesi
+            wire         scu_l2_req_valid, scu_l2_req_ready, scu_l2_req_we;
+            wire [26:0]  scu_l2_req_addr;
+            wire [255:0] scu_l2_req_wdata;
+            wire         scu_l2_resp_valid;
+            wire [255:0] scu_l2_resp_rdata;
+            wire [31:0]  scu_stat_snoop_count;
+            wire [31:0]  scu_stat_intervention_count;
+            wire [31:0]  scu_stat_upgrade_count;
+
+            wire [3:0]  scu_awid;
+            wire [31:0] scu_awaddr;
+            wire [7:0]  scu_awlen;
+            wire [2:0]  scu_awsize;
+            wire [1:0]  scu_awburst;
+            wire [1:0]  scu_awlock;
+            wire [3:0]  scu_awcache;
+            wire [2:0]  scu_awprot;
+            wire        scu_awvalid, scu_awready;
+            wire [31:0] scu_wdata;
+            wire [3:0]  scu_wstrb;
+            wire        scu_wlast, scu_wvalid, scu_wready;
+            wire [3:0]  scu_bid;
+            wire [1:0]  scu_bresp;
+            wire        scu_bvalid, scu_bready;
+            wire [3:0]  scu_arid;
+            wire [31:0] scu_araddr;
+            wire [7:0]  scu_arlen;
+            wire [2:0]  scu_arsize;
+            wire [1:0]  scu_arburst;
+            wire [1:0]  scu_arlock;
+            wire [3:0]  scu_arcache;
+            wire [2:0]  scu_arprot;
+            wire        scu_arvalid, scu_arready;
+            wire [3:0]  scu_rid;
+            wire [31:0] scu_rdata;
+            wire [1:0]  scu_rresp;
+            wire        scu_rlast, scu_rvalid, scu_rready;
+
+            wire core1_in_reset = core1_reset_req || smp_core1_soft_reset;
+
+            scu_mesi #(.LINE_BITS(256), .TAG_W(27)) u_scu_mesi (
+                .clk                     (clk),
+                .rst_n                   (soc_rst_n),
+                .c0_req_valid            (c0_scu_req_valid),
+                .c0_req_ready            (c0_scu_req_ready),
+                .c0_req_cmd              (c0_scu_req_cmd),
+                .c0_req_addr             (c0_scu_req_addr),
+                .c0_req_wdata            (c0_scu_req_wdata),
+                .c0_resp_valid           (c0_scu_resp_valid),
+                .c0_resp_state           (c0_scu_resp_state),
+                .c0_resp_from_peer       (c0_scu_resp_from_peer),
+                .c0_resp_data            (c0_scu_resp_data),
+                .c0_snp_valid            (c0_scu_snp_valid),
+                .c0_snp_cmd              (c0_scu_snp_cmd),
+                .c0_snp_addr             (c0_scu_snp_addr),
+                .c0_snp_resp_valid       (c0_scu_snp_resp_valid),
+                .c0_snp_resp_hit         (c0_scu_snp_resp_hit),
+                .c0_snp_resp_dirty       (c0_scu_snp_resp_dirty),
+                .c0_snp_resp_data        (c0_scu_snp_resp_data),
+                .c1_req_valid            (core1_in_reset ? 1'b0 : c1_scu_req_valid),
+                .c1_req_ready            (c1_scu_req_ready),
+                .c1_req_cmd              (c1_scu_req_cmd),
+                .c1_req_addr             (c1_scu_req_addr),
+                .c1_req_wdata            (c1_scu_req_wdata),
+                .c1_resp_valid           (c1_scu_resp_valid),
+                .c1_resp_state           (c1_scu_resp_state),
+                .c1_resp_from_peer       (c1_scu_resp_from_peer),
+                .c1_resp_data            (c1_scu_resp_data),
+                .c1_snp_valid            (c1_scu_snp_valid),
+                .c1_snp_cmd              (c1_scu_snp_cmd),
+                .c1_snp_addr             (c1_scu_snp_addr),
+                .c1_snp_resp_valid       (core1_in_reset ? c1_scu_snp_valid : c1_scu_snp_resp_valid),
+                .c1_snp_resp_hit         (core1_in_reset ? 1'b0 : c1_scu_snp_resp_hit),
+                .c1_snp_resp_dirty       (core1_in_reset ? 1'b0 : c1_scu_snp_resp_dirty),
+                .c1_snp_resp_data        (core1_in_reset ? 256'd0 : c1_scu_snp_resp_data),
+                .l2_req_valid            (scu_l2_req_valid),
+                .l2_req_ready            (scu_l2_req_ready),
+                .l2_req_we               (scu_l2_req_we),
+                .l2_req_addr             (scu_l2_req_addr),
+                .l2_req_wdata            (scu_l2_req_wdata),
+                .l2_resp_valid           (scu_l2_resp_valid),
+                .l2_resp_rdata           (scu_l2_resp_rdata),
+                .c0_ll_set               (1'b0),
+                .c0_ll_addr              (27'd0),
+                .c0_sc_clear             (1'b0),
+                .c0_res_valid            (),
+                .c0_res_addr             (),
+                .c1_ll_set               (1'b0),
+                .c1_ll_addr              (27'd0),
+                .c1_sc_clear             (1'b0),
+                .c1_res_valid            (),
+                .c1_res_addr             (),
+                .stat_snoop_count        (scu_stat_snoop_count),
+                .stat_intervention_count (scu_stat_intervention_count),
+                .stat_upgrade_count      (scu_stat_upgrade_count)
+            );
+
+            scu_axi_bridge #(.LINE_BITS(256), .TAG_W(27)) u_scu_axi_bridge (
+                .clk           (clk),
+                .rst_n         (soc_rst_n),
+                .l2_req_valid  (scu_l2_req_valid),
+                .l2_req_ready  (scu_l2_req_ready),
+                .l2_req_we     (scu_l2_req_we),
+                .l2_req_addr   (scu_l2_req_addr),
+                .l2_req_wdata  (scu_l2_req_wdata),
+                .l2_resp_valid (scu_l2_resp_valid),
+                .l2_resp_rdata (scu_l2_resp_rdata),
+                .awid          (scu_awid),
+                .awaddr        (scu_awaddr),
+                .awlen         (scu_awlen),
+                .awsize        (scu_awsize),
+                .awburst       (scu_awburst),
+                .awlock        (scu_awlock),
+                .awcache       (scu_awcache),
+                .awprot        (scu_awprot),
+                .awvalid       (scu_awvalid),
+                .awready       (scu_awready),
+                .wdata         (scu_wdata),
+                .wstrb         (scu_wstrb),
+                .wlast         (scu_wlast),
+                .wvalid        (scu_wvalid),
+                .wready        (scu_wready),
+                .bid           (scu_bid),
+                .bresp         (scu_bresp),
+                .bvalid        (scu_bvalid),
+                .bready        (scu_bready),
+                .arid          (scu_arid),
+                .araddr        (scu_araddr),
+                .arlen         (scu_arlen),
+                .arsize        (scu_arsize),
+                .arburst       (scu_arburst),
+                .arlock        (scu_arlock),
+                .arcache       (scu_arcache),
+                .arprot        (scu_arprot),
+                .arvalid       (scu_arvalid),
+                .arready       (scu_arready),
+                .rid           (scu_rid),
+                .rdata         (scu_rdata),
+                .rresp         (scu_rresp),
+                .rlast         (scu_rlast),
+                .rvalid        (scu_rvalid),
+                .rready        (scu_rready)
+            );
+
+            // Transaction-level 2-to-1 AXI4 arbiter: Core 0 D-Cache (owner=0) vs SCU L2 Bridge (owner=1) -> m1
+            reg m1_wr_busy, m1_wr_owner;
+            reg m1_rd_busy, m1_rd_owner;
+
+            wire m1_wr_sel = m1_wr_busy ? m1_wr_owner : (scu_awvalid ? 1'b1 : 1'b0);
+            assign m1_awid    = m1_wr_sel ? scu_awid    : c0d_awid;
+            assign m1_awaddr  = m1_wr_sel ? scu_awaddr  : c0d_awaddr;
+            assign m1_awlen   = m1_wr_sel ? scu_awlen   : c0d_awlen;
+            assign m1_awsize  = m1_wr_sel ? scu_awsize  : c0d_awsize;
+            assign m1_awburst = m1_wr_sel ? scu_awburst : c0d_awburst;
+            assign m1_awlock  = m1_wr_sel ? scu_awlock  : c0d_awlock;
+            assign m1_awcache = m1_wr_sel ? scu_awcache : c0d_awcache;
+            assign m1_awprot  = m1_wr_sel ? scu_awprot  : c0d_awprot;
+            assign m1_awvalid = m1_wr_busy ? (m1_wr_owner ? scu_awvalid : c0d_awvalid) : (scu_awvalid | c0d_awvalid);
+            assign scu_awready = m1_wr_busy ? (m1_wr_owner && m1_awready) : (scu_awvalid && m1_awready);
+            assign c0d_awready = m1_wr_busy ? (!m1_wr_owner && m1_awready) : (!scu_awvalid && c0d_awvalid && m1_awready);
+
+            assign m1_wdata   = m1_wr_sel ? scu_wdata  : c0d_wdata;
+            assign m1_wstrb   = m1_wr_sel ? scu_wstrb  : c0d_wstrb;
+            assign m1_wlast   = m1_wr_sel ? scu_wlast  : c0d_wlast;
+            assign m1_wvalid  = m1_wr_sel ? scu_wvalid : c0d_wvalid;
+            assign scu_wready = m1_wr_sel && m1_wready;
+            assign c0d_wready = !m1_wr_sel && m1_wready;
+
+            assign scu_bid    = m1_bid;
+            assign scu_bresp  = m1_bresp;
+            assign scu_bvalid = m1_wr_busy && m1_wr_owner && m1_bvalid;
+            assign c0d_bid    = m1_bid;
+            assign c0d_bresp  = m1_bresp;
+            assign c0d_bvalid = m1_wr_busy && !m1_wr_owner && m1_bvalid;
+            assign m1_bready  = m1_wr_owner ? scu_bready : c0d_bready;
+
+            wire m1_rd_sel = m1_rd_busy ? m1_rd_owner : (scu_arvalid ? 1'b1 : 1'b0);
+            assign m1_arid    = m1_rd_sel ? scu_arid    : c0d_arid;
+            assign m1_araddr  = m1_rd_sel ? scu_araddr  : c0d_araddr;
+            assign m1_arlen   = m1_rd_sel ? scu_arlen   : c0d_arlen;
+            assign m1_arsize  = m1_rd_sel ? scu_arsize  : c0d_arsize;
+            assign m1_arburst = m1_rd_sel ? scu_arburst : c0d_arburst;
+            assign m1_arlock  = m1_rd_sel ? scu_arlock  : c0d_arlock;
+            assign m1_arcache = m1_rd_sel ? scu_arcache : c0d_arcache;
+            assign m1_arprot  = m1_rd_sel ? scu_arprot  : c0d_arprot;
+            assign m1_arvalid = m1_rd_busy ? 1'b0 : (scu_arvalid | c0d_arvalid);
+            assign scu_arready = !m1_rd_busy && scu_arvalid && m1_arready;
+            assign c0d_arready = !m1_rd_busy && !scu_arvalid && c0d_arvalid && m1_arready;
+
+            assign scu_rid    = m1_rid;
+            assign scu_rdata  = m1_rdata;
+            assign scu_rresp  = m1_rresp;
+            assign scu_rlast  = m1_rlast;
+            assign scu_rvalid = m1_rd_busy && m1_rd_owner && m1_rvalid;
+            assign c0d_rid    = m1_rid;
+            assign c0d_rdata  = m1_rdata;
+            assign c0d_rresp  = m1_rresp;
+            assign c0d_rlast  = m1_rlast;
+            assign c0d_rvalid = m1_rd_busy && !m1_rd_owner && m1_rvalid;
+            assign m1_rready  = m1_rd_owner ? scu_rready : c0d_rready;
+
+            always @(posedge clk or negedge soc_rst_n) begin
+                if (!soc_rst_n) begin
+                    m1_wr_busy  <= 1'b0;
+                    m1_wr_owner <= 1'b0;
+                    m1_rd_busy  <= 1'b0;
+                    m1_rd_owner <= 1'b0;
+                end else begin
+                    if (!m1_wr_busy && ((m1_awvalid && m1_awready) || (m1_wvalid && m1_wready))) begin
+                        m1_wr_busy  <= 1'b1;
+                        m1_wr_owner <= scu_awvalid ? 1'b1 : 1'b0;
+                    end else if (m1_wr_busy && m1_bvalid && m1_bready) begin
+                        m1_wr_busy <= 1'b0;
+                    end
+
+                    if (!m1_rd_busy && m1_arvalid && m1_arready) begin
+                        m1_rd_busy  <= 1'b1;
+                        m1_rd_owner <= scu_arvalid ? 1'b1 : 1'b0;
+                    end else if (m1_rd_busy && m1_rvalid && m1_rready && m1_rlast) begin
+                        m1_rd_busy <= 1'b0;
+                    end
+                end
+            end
+        end else begin : g_no_scu_mesi
+            assign c0_scu_req_ready      = 1'b0;
+            assign c0_scu_resp_valid     = 1'b0;
+            assign c0_scu_resp_state     = 2'b00;
+            assign c0_scu_resp_from_peer = 1'b0;
+            assign c0_scu_resp_data      = 256'd0;
+            assign c0_scu_snp_valid      = 1'b0;
+            assign c0_scu_snp_cmd        = 2'b00;
+            assign c0_scu_snp_addr       = 27'd0;
+            assign c1_scu_req_ready      = 1'b0;
+            assign c1_scu_resp_valid     = 1'b0;
+            assign c1_scu_resp_state     = 2'b00;
+            assign c1_scu_resp_from_peer = 1'b0;
+            assign c1_scu_resp_data      = 256'd0;
+            assign c1_scu_snp_valid      = 1'b0;
+            assign c1_scu_snp_cmd        = 2'b00;
+            assign c1_scu_snp_addr       = 27'd0;
+
+            assign m1_awid = c0d_awid; assign m1_awaddr = c0d_awaddr; assign m1_awlen = c0d_awlen;
+            assign m1_awsize = c0d_awsize; assign m1_awburst = c0d_awburst; assign m1_awlock = c0d_awlock;
+            assign m1_awcache = c0d_awcache; assign m1_awprot = c0d_awprot; assign m1_awvalid = c0d_awvalid;
+            assign c0d_awready = m1_awready;
+            assign m1_wdata = c0d_wdata; assign m1_wstrb = c0d_wstrb; assign m1_wlast = c0d_wlast;
+            assign m1_wvalid = c0d_wvalid; assign c0d_wready = m1_wready;
+            assign c0d_bid = m1_bid; assign c0d_bresp = m1_bresp; assign c0d_bvalid = m1_bvalid;
+            assign m1_bready = c0d_bready;
+            assign m1_arid = c0d_arid; assign m1_araddr = c0d_araddr; assign m1_arlen = c0d_arlen;
+            assign m1_arsize = c0d_arsize; assign m1_arburst = c0d_arburst; assign m1_arlock = c0d_arlock;
+            assign m1_arcache = c0d_arcache; assign m1_arprot = c0d_arprot; assign m1_arvalid = c0d_arvalid;
+            assign c0d_arready = m1_arready;
+            assign c0d_rid = m1_rid; assign c0d_rdata = m1_rdata; assign c0d_rresp = m1_rresp;
+            assign c0d_rlast = m1_rlast; assign c0d_rvalid = m1_rvalid; assign m1_rready = c0d_rready;
         end
     endgenerate
 

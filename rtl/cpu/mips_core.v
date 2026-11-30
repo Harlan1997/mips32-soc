@@ -8,6 +8,7 @@
 
 module mips_core #(
     parameter ENABLE_COHERENCY = 1'b0,
+    parameter ENABLE_SCU_MESI  = 1'b0,
     parameter ENABLE_SCHEDULER = 1'b0,
     parameter ENABLE_VEIC = 1'b0,
     parameter [9:0] CPUNUM = 10'd0,
@@ -28,6 +29,22 @@ module mips_core #(
     output wire [31:0] coh_store_addr,
     input  wire        coh_snoop_valid,
     input  wire [31:0] coh_snoop_addr,
+    output wire        scu_req_valid,
+    input  wire        scu_req_ready,
+    output wire [1:0]  scu_req_cmd,
+    output wire [26:0] scu_req_addr,
+    output wire [255:0] scu_req_wdata,
+    input  wire        scu_resp_valid,
+    input  wire [1:0]  scu_resp_state,
+    input  wire        scu_resp_from_peer,
+    input  wire [255:0] scu_resp_data,
+    input  wire        scu_snp_valid,
+    input  wire [1:0]  scu_snp_cmd,
+    input  wire [26:0] scu_snp_addr,
+    output wire        scu_snp_resp_valid,
+    output wire        scu_snp_resp_hit,
+    output wire        scu_snp_resp_dirty,
+    output wire [255:0] scu_snp_resp_data,
     input  wire        scheduler_enable,
     input  wire        scheduler_timer_tick,
     input  wire        scheduler_ipi_resched,
@@ -470,12 +487,21 @@ module mips_core #(
             .coh_store_valid(coh_store_valid), .coh_store_addr(coh_store_addr),
             .coh_snoop_valid(coh_snoop_valid), .coh_snoop_addr(coh_snoop_addr)
         );
+        assign scu_req_valid      = 1'b0;
+        assign scu_req_cmd        = 2'b00;
+        assign scu_req_addr       = 27'd0;
+        assign scu_req_wdata      = 256'd0;
+        assign scu_snp_resp_valid = 1'b0;
+        assign scu_snp_resp_hit   = 1'b0;
+        assign scu_snp_resp_dirty = 1'b0;
+        assign scu_snp_resp_data  = 256'd0;
     end else begin : g_blocking
     // Instantiating the legacy blocking D-Cache
     dcache #(
         .ENABLE_LEGACY_ADDR_HEURISTIC ((`SOC_MMU_ENABLE == 0) &&
                                         (`SOC_PRODUCT_BOOT_ENABLE == 0)),
-        .ENABLE_COHERENCY             (ENABLE_COHERENCY)
+        .ENABLE_COHERENCY             (ENABLE_COHERENCY),
+        .ENABLE_SCU_MESI              (ENABLE_SCU_MESI)
     ) u_dcache (
         .clk          (clk),
         .rst_n        (rst_n),
@@ -545,7 +571,23 @@ module mips_core #(
         .coh_store_valid(coh_store_valid),
         .coh_store_addr (coh_store_addr),
         .coh_snoop_valid(coh_snoop_valid),
-        .coh_snoop_addr (coh_snoop_addr)
+        .coh_snoop_addr (coh_snoop_addr),
+        .scu_req_valid     (scu_req_valid),
+        .scu_req_ready     (scu_req_ready),
+        .scu_req_cmd       (scu_req_cmd),
+        .scu_req_addr      (scu_req_addr),
+        .scu_req_wdata     (scu_req_wdata),
+        .scu_resp_valid    (scu_resp_valid),
+        .scu_resp_state    (scu_resp_state),
+        .scu_resp_from_peer(scu_resp_from_peer),
+        .scu_resp_data     (scu_resp_data),
+        .scu_snp_valid     (scu_snp_valid),
+        .scu_snp_cmd       (scu_snp_cmd),
+        .scu_snp_addr      (scu_snp_addr),
+        .scu_snp_resp_valid(scu_snp_resp_valid),
+        .scu_snp_resp_hit  (scu_snp_resp_hit),
+        .scu_snp_resp_dirty(scu_snp_resp_dirty),
+        .scu_snp_resp_data (scu_snp_resp_data)
     );
     assign cpu_data_resp_id = 4'd0;
     end
