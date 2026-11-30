@@ -10,10 +10,13 @@ set -euo pipefail
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ROOT_DIR=$(cd "${SCRIPT_DIR}/../.." && pwd)
 RUN_DIR=${RUN_DIR:-"${ROOT_DIR}/build/unit_tb/rtl_lint_hygiene"}
+SKIP_VCS=${SKIP_VCS:-0}
 
-source /etc/profile.d/modules.sh
-if [ -d /tool/module ]; then module use /tool/module; fi
-module load vcs
+if [ "${SKIP_VCS}" != "1" ]; then
+    source /etc/profile.d/modules.sh
+    if [ -d /tool/module ]; then module use /tool/module; fi
+    module load vcs
+fi
 
 mkdir -p "${RUN_DIR}"
 cd "${RUN_DIR}"
@@ -168,32 +171,37 @@ print(f"filelists/synth.f audit: PASS ({len(synth_files)} pure-synth RTL files, 
 PY
 
 # 2. Preprocessor strip check under default product config + -DSYNTHESIS
-if module is-avail verilator 2>/dev/null || command -v verilator >/dev/null 2>&1; then
+if command -v module >/dev/null 2>&1 && module is-avail verilator 2>/dev/null; then
     module load verilator 2>/dev/null || true
-    if command -v verilator >/dev/null 2>&1; then
-        verilator -E -P -DSYNTHESIS \
-            -I"${ROOT_DIR}/rtl/include" \
-            -I"${ROOT_DIR}/rtl/cpu" \
-            -I"${ROOT_DIR}/rtl/axi" \
-            -I"${ROOT_DIR}/rtl/cache" \
-            -I"${ROOT_DIR}/rtl/perips" \
-            -I"${ROOT_DIR}/rtl/clock" \
-            "${ROOT_DIR}"/rtl/clock/*.v \
-            "${ROOT_DIR}"/rtl/cpu/*.v \
-            "${ROOT_DIR}"/rtl/axi/*.v \
-            "${ROOT_DIR}"/rtl/cache/*.v \
-            "${ROOT_DIR}"/rtl/perips/*.v \
-            "${ROOT_DIR}"/rtl/soc_*.v \
-            "${ROOT_DIR}"/rtl/mips_soc*.v > preproc_product.v
-        if grep -n -E 'DCACHE_ARRAY_TRACE|L1NB |DIRECT_JAL|BRLIKELY|ROBF |EXCEPTION TAKEN' preproc_product.v; then
-            echo "ERROR: debug trace strings leaked into preprocessed product RTL" >&2
-            exit 1
-        fi
-        echo "RTL product macro strip check: PASS (0 debug trace artifacts under default + -DSYNTHESIS)"
+fi
+if command -v verilator >/dev/null 2>&1; then
+    verilator -E -P -DSYNTHESIS \
+        -I"${ROOT_DIR}/rtl/include" \
+        -I"${ROOT_DIR}/rtl/cpu" \
+        -I"${ROOT_DIR}/rtl/axi" \
+        -I"${ROOT_DIR}/rtl/cache" \
+        -I"${ROOT_DIR}/rtl/perips" \
+        -I"${ROOT_DIR}/rtl/clock" \
+        "${ROOT_DIR}"/rtl/clock/*.v \
+        "${ROOT_DIR}"/rtl/cpu/*.v \
+        "${ROOT_DIR}"/rtl/axi/*.v \
+        "${ROOT_DIR}"/rtl/cache/*.v \
+        "${ROOT_DIR}"/rtl/perips/*.v \
+        "${ROOT_DIR}"/rtl/soc_*.v \
+        "${ROOT_DIR}"/rtl/mips_soc*.v > preproc_product.v
+    if grep -n -E 'DCACHE_ARRAY_TRACE|L1NB |DIRECT_JAL|BRLIKELY|ROBF |EXCEPTION TAKEN' preproc_product.v; then
+        echo "ERROR: debug trace strings leaked into preprocessed product RTL" >&2
+        exit 1
     fi
+    echo "RTL product macro strip check: PASS (0 debug trace artifacts under default + -DSYNTHESIS)"
 fi
 
-# 2. VCS lint compile check on soc_top (default product/RTL config)
+if [ "${SKIP_VCS}" = "1" ]; then
+    echo "RTL lint hygiene audit (open-source mode, SKIP_VCS=1): PASS"
+    exit 0
+fi
+
+# 3. VCS lint compile check on soc_top (default product/RTL config)
 vcs -full64 -sverilog +lint=TFIPC-L -timescale=1ns/1ps \
     +incdir+"${ROOT_DIR}/rtl/include" \
     +incdir+"${ROOT_DIR}/rtl/cpu" \
