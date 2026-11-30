@@ -161,7 +161,13 @@ module load vcs
 
 ### 常用验证门禁命令
 ```bash
-# 1. 前端基线整链验证（编译 / 卫生 / Lint / X-prop / Formal / 块级 / 性能 / 覆盖率）
+# 0. 查看主要签核与验证门禁帮助
+make help
+
+# 1. 一键运行 v1.0 全量前端签核回归（基线 + CDC/RDC + 配置矩阵 + DDR4/RAS/EJTAG/ICG/RAL/ISA/vPlan）
+make signoff-full-regression
+
+# 2. 前端基线整链验证（11 项核心基线门禁）
 make frontend-baseline-gate
 
 # 2. 纯可综合芯片顶层 SpyGlass Lint / CDC / RDC

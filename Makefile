@@ -286,7 +286,7 @@ dcache-parity-gate:
 	chmod +x tb/unit/dcache/run_parity.sh
 	RUN_DIR=$(BUILD_DIR)/unit_tb/dcache_parity tb/unit/dcache/run_parity.sh
 
-.PHONY: bpu-redirect-gate sva-gate verification-foundation-gate micro-tlb-gate interrupt-priority-gate mdu-flush-gate mips-control-fpu-cond-gate mips-fpu-compare-gate firmware firmwares uvm uvm-regression uvm-directed-regression regression phase2-regression phase2-complete phase3-regression phase3-complete phase3b-regression phase3b-complete phase3c-regression current-contract-signoff soc-smoke cpu-cp0-gate cpu-mmu-complete p1-current-complete dual-core-frontend-compile dual-core-soc-gate dcache-coherency-gate coherency-stress-gate mdu-cpu-gate dma-cpu-gate dma-axi-error-gate vic-cpu-gate vic-full-sources-gate uart-cpu-gate uart-external-rx-gate uart-external-rx-soc-gate uart-cts-soc-gate l2-cpu-gate l2-end-to-end-gate llsc-gate llsc-coherency-gate product-mmu-boot-gate product-mmu-micro-tlb-gate product-mmu-ebase-modified-gate product-mmu-asid-context-gate product-mmu-process-pressure-gate product-mmu-pagemask-gate product-vectored-interrupt-gate spi-flash-unit-gate xip-read-timeout-unit-gate qspi-status-integration-gate qspi-cmd-behavioral-gate qspi-flash-behavioral-gate qspi-pad-wrapper-gate qspi-axi-xip-gate qspi-axi-xip-quad-gate qspi-soc-memory-quad-xip-gate qspi-shared-pin-arbiter-gate qspi-soc-pad-mux-gate qspi-soc-quad-gate qspi-vendor-neutral-boot-gate product-manifest-handoff-gate product-manifest-handoff-quad-gate product-kseg0-runtime-gate product-kseg0-runtime-depth-gate product-kseg0-runtime-layout-gate product-kseg0-runtime-abi-gate product-kseg0-runtime-multi-gate product-kernel-boot-gate tlb-asid-policy-gate tlb-os-context-gate tlb-invalidate-gate mmu-active-gate mmu-hardware-walker-soc-gate wdt-unit-gate wdt-peripheral-gate boot-status-unit-gate wdt-boot-failure-gate product-wdt-boot-failure-gate cpu-cache-error-gate cpu-cache-op-gate cpu-cache-tag-gate cpu-icache-exec-gate cpu-icache-error-gate cpu-icache-product-error-gate cpu-icache-stress-gate cpu-icache-tag-gate product-cacheerr-gate ddr-contract-entry-audit ddr4-phy-behavioral-gate ddr4-status-gate ddr4-pic-integration-gate ddr4-controller-gate ddr4-controller-stress-gate ddr4-complete-gate ecc-secded-gate rtl-frontend-compile rob-fifo-gate soc-random-regression stage-sim dut-block-unit-gate cpu-dside-hardware-walker-gate page-table-walker-page-sizes-gate cpu-hardware-walker-page-size-gate cpu-hardware-walker-page-sizes-gate coverage-strict-clean-gate commercial-coverage-closure linux-boot-fetch-sources linux-boot-dependency-gate qemu-linux-user project-tree clean-firmware clean-build clean-legacy-artifacts clean
+.PHONY: bpu-redirect-gate sva-gate verification-foundation-gate micro-tlb-gate interrupt-priority-gate mdu-flush-gate mips-control-fpu-cond-gate mips-fpu-compare-gate firmware firmwares uvm uvm-regression uvm-directed-regression regression soc-smoke cpu-cp0-gate cpu-mmu-complete p1-current-complete dual-core-frontend-compile dual-core-soc-gate dcache-coherency-gate coherency-stress-gate mdu-cpu-gate dma-cpu-gate dma-axi-error-gate vic-cpu-gate vic-full-sources-gate uart-cpu-gate uart-external-rx-gate uart-external-rx-soc-gate uart-cts-soc-gate l2-cpu-gate l2-end-to-end-gate llsc-gate llsc-coherency-gate product-mmu-boot-gate product-mmu-micro-tlb-gate product-mmu-ebase-modified-gate product-mmu-asid-context-gate product-mmu-process-pressure-gate product-mmu-pagemask-gate product-vectored-interrupt-gate spi-flash-unit-gate xip-read-timeout-unit-gate qspi-status-integration-gate qspi-cmd-behavioral-gate qspi-flash-behavioral-gate qspi-pad-wrapper-gate qspi-axi-xip-gate qspi-axi-xip-quad-gate qspi-soc-memory-quad-xip-gate qspi-shared-pin-arbiter-gate qspi-soc-pad-mux-gate qspi-soc-quad-gate qspi-vendor-neutral-boot-gate product-manifest-handoff-gate product-manifest-handoff-quad-gate product-kseg0-runtime-gate product-kseg0-runtime-depth-gate product-kseg0-runtime-layout-gate product-kseg0-runtime-abi-gate product-kseg0-runtime-multi-gate product-kernel-boot-gate tlb-asid-policy-gate tlb-os-context-gate tlb-invalidate-gate mmu-active-gate mmu-hardware-walker-soc-gate wdt-unit-gate wdt-peripheral-gate boot-status-unit-gate wdt-boot-failure-gate product-wdt-boot-failure-gate cpu-cache-error-gate cpu-cache-op-gate cpu-cache-tag-gate cpu-icache-exec-gate cpu-icache-error-gate cpu-icache-product-error-gate cpu-icache-stress-gate cpu-icache-tag-gate product-cacheerr-gate ddr-contract-entry-audit ddr4-phy-behavioral-gate ddr4-status-gate ddr4-pic-integration-gate ddr4-controller-gate ddr4-controller-stress-gate ddr4-complete-gate ecc-secded-gate rtl-frontend-compile rob-fifo-gate soc-random-regression stage-sim dut-block-unit-gate cpu-dside-hardware-walker-gate page-table-walker-page-sizes-gate cpu-hardware-walker-page-size-gate cpu-hardware-walker-page-sizes-gate coverage-strict-clean-gate commercial-coverage-closure linux-boot-fetch-sources linux-boot-dependency-gate qemu-linux-user project-tree clean-firmware clean-build clean-legacy-artifacts clean
 
 .PHONY: cache-concurrency-gate l1-nonblocking-gate l1-nonblocking-errors-gate l1-nonblocking-axi-bridge-gate l1-nonblocking-cpu-compat-gate l1-nonblocking-cpu-multi-gate l1-nonblocking-cpu-stress-gate l1-nonblocking-cpu-error-gate l1-nonblocking-cpu-two-error-gate l1-nonblocking-cpu-error-reset-gate mmu-ipi-shootdown-pressure-gate fpu-single-gate fpu-double-gate fpu-cop1x-unaligned-gate fpu-cop1x-unaligned-fr0-gate fpu-cu1-exception-gate fpu-fpe-exception-gate fpu-fpe-double-gate fpu-fpe-inexact-gate fpu-fpe-double-inexact-gate fpu-fpe-double-underflow-gate fpu-fpe-invalid-gate fpu-fpe-overflow-gate fpu-fpe-underflow-gate fpu-rounding-gate qemu-system-fpu-single-differential-gate qemu-system-fpu-double-differential-gate qemu-system-fpu-cop1x-unaligned-differential-gate qemu-system-fpu-cu1-exception-differential-gate qemu-system-fpu-fpe-inexact-differential-gate qemu-system-fpu-fpe-double-inexact-differential-gate qemu-system-fpu-fpe-double-underflow-differential-gate qemu-system-fpu-fpe-double-differential-gate qemu-system-fpu-fpe-invalid-differential-gate qemu-system-fpu-fpe-overflow-differential-gate qemu-system-fpu-fpe-underflow-differential-gate qemu-system-fpu-fpe-boundary-differential-gate qemu-system-branch-likely-differential-gate cpu-reference-gate cpu-lockstep-gate perf-counters-gate qemu-system-mips32-soc-ref qemu-system-sram-uart-mailbox-gate qemu-system-peripheral-contract-gate qemu-system-qspi-gate qemu-system-ddr-gate qemu-system-current-contract-gate qemu-system-selected-differential-gate qemu-system-retire-capture-gate qemu-system-retire-differential-gate qemu-system-linux-differential-gate qemu-system-isa-r2-differential-gate qemu-system-exception-differential-gate qemu-system-break-differential-gate qemu-system-trap-differential-gate qemu-system-trap-imm-differential-gate qemu-system-di-ei-differential-gate qemu-system-wait-differential-gate qemu-system-bd-exception-differential-gate qemu-system-peripheral-differential-gate qemu-system-vic-differential-gate qemu-system-vic-cpu-differential-gate qemu-system-vic-full-sources-differential-gate qemu-system-mmu-contract-gate qemu-system-mmu-process-pressure-gate qemu-system-mmu-refill-differential-gate qemu-system-dma-v2-model-gate qemu-system-dma-v2-event-contract-gate qemu-system-dma-fault-gate qemu-system-unaligned-gate qemu-system-unaligned-differential-gate qemu-system-uhi-dtb-gate
 .PHONY: isa-implementation-audit branch-likely-gate direct-jal-gate bitswap-gate fpu-branch-gate qemu-system-fpu-branch-differential-gate mips-fpu-recip-gate mips-fpu-flags-gate mips-fpu-rounding-gate mips-regfile-srs-gate mips-control-srs-gate mips-control-special2-gate srs-map-gate srs-firmware srs-gate srs-exception-firmware srs-exception-gate srs-nested-firmware srs-nested-gate srs-scheduler-context-gate srs-privilege-gate qemu-system-srs-exception-differential-gate qemu-system-srs-nested-differential-gate qemu-system-srs-map-differential-gate llsc-interrupt-boundary-gate cpu-irq-delay-slot-gate cpu-lui-lw-forward-gate rtl-linux-forwarding-gate rtl-linux-focus-differential-gate rtl-linux-fpu-abi-gate
@@ -294,7 +294,7 @@ dcache-parity-gate:
 .PHONY: l2-nonblocking-end-to-end-gate
 .PHONY: fpu-cop1x-reverse-endian-gate qemu-system-fpu-cop1x-reverse-endian-differential-gate
 .PHONY: mdu-radix4-gate mdu-cpu-radix4-gate
-.PHONY: qemu-system-mdu-radix4-differential-gate linux-delay-trace-audit linux-wait-trace-audit qemu-system-cp0-timer-wait-differential-gate linux-timer-clock-comparison-test retire-trace-fifo-gate
+.PHONY: qemu-system-mdu-radix4-differential-gate qemu-system-cp0-timer-wait-differential-gate linux-timer-clock-comparison-test retire-trace-fifo-gate
 .PHONY: qemu-system-dma-sg-data-gate qemu-system-dma-sg-differential-gate
 .PHONY: qemu-system-linux-differential-gate qemu-system-linux-full-closure-gate qemu-system-linux-terminal-closure-gate qemu-system-linux-full-differential-gate qemu-system-irq-replay-schedule-test linux-memory-owner-trace-checker-test linux-image-identity-test qemu-system-uart-vic-transaction-differential-gate
 .PHONY: qemu-system-uart-timing-test
@@ -309,7 +309,6 @@ linux-image-identity-test:
 .PHONY: mmu-os-pressure-complete-gate qemu-system-mmu-os-pressure-gate qemu-system-mmu-ipi-contract-gate qemu-system-gpio-input-gate qemu-system-ddr-fault-gate product-mmu-machine-check-gate dual-core-mmu-shootdown-gate
 .PHONY: linux-boot-build-gate linux-gpio-userspace-gate linux-soc-vic-gate linux-soc-contract-audit rtl-linux-progress-gate rtl-linux-userspace-gate rtl-linux-minimal-userspace-gate linux-exception-frame-check
 .PHONY: linux-uboot-build-gate
-.PHONY: linux-uboot-custom-machine-probe
 .PHONY: qemu-system-architecture-closure-gate qemu-system-llsc-differential-gate qemu-system-mdu-differential-gate qemu-system-state-converter-test
 .PHONY: soc-filelist-audit
 .PHONY: qspi-vendor-neutral-complete-gate
@@ -909,23 +908,9 @@ linux-exception-frame-check:
 	@test -n "$(LOG)" || (echo "LOG=/path/to/sim.log is required" >&2; exit 2)
 	python3 scripts/check_linux_exception_frame_trace.py "$(LOG)"
 
-linux-delay-trace-audit:
-	@test -n "$(LOG)" || (echo "LOG=/path/to/sim.log is required" >&2; exit 2)
-	python3 scripts/check_linux_delay_trace.py "$(LOG)" \
-		$(if $(BRANCH_PC),--branch-pc $(BRANCH_PC),) \
-		$(if $(DELAY_PC),--delay-pc $(DELAY_PC),)
-
-linux-wait-trace-audit:
-	@test -n "$(LOG)" || (echo "LOG=/path/to/sim.log is required" >&2; exit 2)
-	python3 scripts/check_linux_wait_trace.py "$(LOG)"
-
 linux-uboot-build-gate:
 	chmod +x tb/linux_boot/run_uboot_build_gate.sh
 	RUN_DIR=$(BUILD_DIR)/linux_boot/uboot tb/linux_boot/run_uboot_build_gate.sh
-
-linux-uboot-custom-machine-probe: qemu-system-mips32-soc-ref
-	chmod +x tb/linux_boot/run_uboot_custom_machine_probe.sh
-	RUN_DIR=$(BUILD_DIR)/linux_boot/uboot_custom_probe tb/linux_boot/run_uboot_custom_machine_probe.sh
 
 qemu-system-peripheral-contract-gate: qemu-system-mips32-soc-ref
 	chmod +x tb/soc_test/run_qemu_system_peripherals_gate.sh
@@ -1437,6 +1422,34 @@ frontend-baseline-gate: rtl-frontend-compile rtl-lint-hygiene-gate verilator-lin
 	@echo "Frontend baseline gate: PASS"
 .PHONY: frontend-baseline-gate
 
+signoff-full-regression: frontend-baseline-gate spyglass-cdc-gate spyglass-rdc-gate jtag-cdc-sweep-gate product-config-matrix-gate ddr-dfi-protocol-gate ddr4-jedec-timing-gate ddr4-ecc-inject-gate ddr4-memtest-gate ras-fault-injection-gate uvm-ral-periph-gate axi-checker-selftest-gate ejtag-debug-gate clk-rst-lp-gate perf-stream-memcpy-gate isa-compliance-cosim-gate vplan-traceability-gate
+	@echo "================================================================="
+	@echo "Signoff full regression (v1.0 18-gate suite): PASS"
+	@echo "Long-running optional closures:"
+	@echo "  REUSE_EXISTING=0 make commercial-coverage-closure"
+	@echo "  make qemu-system-linux-full-differential-gate"
+	@echo "  make qemu-system-linux-full-differential-nonblocking-gate"
+	@echo "================================================================="
+.PHONY: signoff-full-regression
+
+help:
+	@echo "MIPS32 SoC Frontend Signoff (v1.0) — Primary Targets:"
+	@echo "  make signoff-full-regression   Unified v1.0 signoff regression (baseline + CDC/RDC + DDR4/RAS/EJTAG/ICG/RAL/ISA/vPlan)"
+	@echo "  make frontend-baseline-gate    Core 11-gate frontend baseline"
+	@echo "  make commercial-coverage-closure  Full 124-sim + unit commercial coverage closure (41/41 groups)"
+	@echo "  make product-config-matrix-gate   P0_BASE / P1_MMU_BOOT / P2_HIGH_PERF_NB synthesis + smoke matrix"
+	@echo "  make spyglass-lint-gate spyglass-cdc-gate spyglass-rdc-gate  SpyGlass Lint/CDC/RDC (SPYGLASS_TOP=soc_chip_top)"
+	@echo "  make vc-formal-gate            VC Formal FPV (12/12 modules)"
+	@echo "  make xprop-gate                VCS -xprop + cold/warm reset combinations (6/6)"
+	@echo "  make ras-fault-injection-gate  9-pillar SoC RAS fault injection matrix"
+	@echo "  make uvm-ral-periph-gate       UVM RAL + APB/GPIO/JTAG/QSPI peripheral agent suite"
+	@echo "  make ejtag-debug-gate          EJTAG 4.10 unit + full-SoC SDBBP/DERET/SSt E2E"
+	@echo "  make clk-rst-lp-gate           Multi-clock / AASD / ICG / CDC controller gate"
+	@echo "  make isa-compliance-cosim-gate MIPS32 R2 compliance + multi-seed QEMU cosim"
+	@echo "  make vplan-traceability-gate   Verify 18/18 vPlan <-> gate/fw traceability"
+	@echo "  bash scripts/run_nightly_regression.sh  Multi-seed nightly regression + dashboard"
+.PHONY: help
+
 dut-block-unit-gate:
 	RUN_ROOT=$(DUT_BLOCK_UNIT_DIR) tb/unit/run_dut_block_unit_gate.sh
 
@@ -1493,34 +1506,6 @@ uvm-directed-regression:
 	FW_HEX=$(FW_HEX) TESTLIST=$(UVM_TESTLIST) RUN_DIR=$(UVM_DIRECTED_DIR) ENABLE_COV=$(UVM_ENABLE_COV) tb/uvm_tb/run_testlist.sh
 
 regression: firmware uvm-regression
-
-phase2-regression: firmware uvm-directed-regression
-
-phase2-complete: firmware
-	FW_HEX=$(FW_HEX) TESTLIST=$(UVM_TESTLIST) RUN_ROOT=$(BUILD_DIR)/uvm/phase2_complete tb/uvm_tb/run_phase2_complete.sh
-
-phase3-regression: firmware
-	$(MAKE) -C tb/soc_test/fw all-firmwares OUT_DIR=$(BUILD_DIR)/firmware
-	FW_HEX=$(FW_HEX) FW_ROOT_DIR=$(BUILD_DIR)/firmware FLASH_IMAGE=$(UVM_PHASE3_FLASH_IMAGE) TESTLIST=$(UVM_PHASE3_TESTLIST) RUN_DIR=$(UVM_PHASE3_DIR) ENABLE_COV=$(UVM_ENABLE_COV) tb/uvm_tb/run_testlist.sh
-
-phase3-complete: firmware
-	$(MAKE) -C tb/soc_test/fw all-firmwares OUT_DIR=$(BUILD_DIR)/firmware
-	FW_HEX=$(FW_HEX) FW_ROOT_DIR=$(BUILD_DIR)/firmware FLASH_IMAGE=$(UVM_PHASE3_FLASH_IMAGE) TESTLIST=$(UVM_PHASE3_TESTLIST) RUN_ROOT=$(UVM_PHASE3_COMPLETE_DIR) L2_WRITEBACK=$(L2_WRITEBACK) tb/uvm_tb/run_phase3_complete.sh
-
-phase3b-regression: firmware
-	FW_HEX=$(FW_HEX) TESTLIST=$(UVM_PHASE3B_TESTLIST) RUN_DIR=$(UVM_PHASE3B_DIR) ENABLE_COV=$(UVM_ENABLE_COV) tb/uvm_tb/run_testlist.sh
-
-phase3b-complete: firmware
-	FW_HEX=$(FW_HEX) TESTLIST=$(UVM_PHASE3B_TESTLIST) RUN_ROOT=$(UVM_PHASE3B_COMPLETE_DIR) tb/uvm_tb/run_phase3b_complete.sh
-
-phase3c-regression: firmware
-	FW_HEX=$(FW_HEX) TESTLIST=$(UVM_PHASE3C_TESTLIST) RUN_DIR=$(UVM_PHASE3C_DIR) ENABLE_COV=$(UVM_ENABLE_COV) tb/uvm_tb/run_testlist.sh
-
-phase3c-complete: firmware
-	FW_HEX=$(FW_HEX) TESTLIST=$(UVM_PHASE3C_TESTLIST) RUN_ROOT=$(UVM_PHASE3C_COMPLETE_DIR) tb/uvm_tb/run_phase3c_complete.sh
-
-current-contract-signoff: soc-filelist-audit rtl-frontend-compile firmware firmwares micro-tlb-gate product-mmu-micro-tlb-gate interrupt-priority-gate cpu-irq-delay-slot-gate cpu-irq-mem-pending-gate mem-stage-gate dcache-parity-gate verification-foundation-gate irq-contract-audit cache-concurrency-gate l2-nonblocking-downstream-gate l1-nonblocking-gate l1-nonblocking-sync-gate l1-nonblocking-maintenance-compat-gate l1-nonblocking-cpu-error-gate l1-nonblocking-cpu-two-error-reset-gate mmu-page-frame-allocator-gate sva-gate qspi-vendor-neutral-complete-gate qspi-vendor-neutral-boot-gate ddr-contract-entry-audit ecc-secded-gate ddr4-complete-gate linux-gpio-userspace-gate
-	FW_HEX=$(FW_HEX) FW_ROOT_DIR=$(BUILD_DIR)/firmware RUN_ROOT=$(SIGNOFF_DIR) NUM_TESTS=$(NUM_TESTS) SEED_BASE=$(SEED_BASE) ALLOW_EXTERNAL_RUN_ROOT=1 tb/uvm_tb/run_current_contract_signoff.sh
 
 soc-smoke: firmware
 	FW_HEX=$(FW_HEX) RUN_DIR=$(SOC_TEST_RUN_DIR) L2_WRITEBACK=$(L2_WRITEBACK) L2_NONBLOCKING=$(L2_NONBLOCKING) tb/soc_test/run.sh
