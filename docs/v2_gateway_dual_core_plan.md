@@ -2,7 +2,7 @@
 
 > 基线：`frontend-signoff-v1.0`（`8324455`）。v1.0 保持冻结，v2.0 在新分支 `v2-gateway` 上开发。
 > 范围：仅前端 RTL 设计与验证（不含 DFT 插入、APR、STA 签核、厂商硬核替换，不跑重内存综合）。
-> 状态：**P0–P7 全部完成并通过门禁，冻结为 `frontend-signoff-v2.0`**。
+> 状态：**迭代中（`v2.0-rc1` 收敛 R0–R4：P3 真实双核矩阵、SMP 控制/中断连线、chip_top 外设管脚与 3 域异步 CDC、`ethoc`/`i2c-ocores` 驱动兼容性修复；R5 `scu_mesi` 接入 `dcache.v` 与 R8 SMP Linux 引导为下一里程碑）**。
 
 ---
 

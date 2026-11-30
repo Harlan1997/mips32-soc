@@ -13,7 +13,11 @@
 `include "soc_config.vh"
 
 module soc_chip_top #(
+`ifdef SOC_ENABLE_DUAL_CORE
+    parameter ENABLE_DUAL_CORE       = 1'b1,
+`else
     parameter ENABLE_DUAL_CORE       = 1'b0,
+`endif
     parameter ENABLE_VEIC            = 1'b0,
     parameter ENABLE_HARDWARE_WALKER = 1'b0,
     parameter [31:0] HARDWARE_WALKER_PTBR = 32'd0,
@@ -64,7 +68,26 @@ module soc_chip_top #(
     inout  wire [15:0] ddr_dq,
     inout  wire [1:0]  ddr_dqs_t,
     inout  wire [1:0]  ddr_dqs_c,
-    output wire [1:0]  ddr_dm_n
+    output wire [1:0]  ddr_dm_n,
+
+    // External I2C Open-Drain Pad Pins (v2.0 Gateway)
+    input  wire        i2c_scl_i,
+    output wire        i2c_scl_o,
+    output wire        i2c_scl_oen,
+    input  wire        i2c_sda_i,
+    output wire        i2c_sda_o,
+    output wire        i2c_sda_oen,
+
+    // External Ethernet MDIO & 50 MHz RMII Pins (v2.0 Gateway)
+    output wire        eth_mdc,
+    output wire        eth_mdio_o,
+    output wire        eth_mdio_oen,
+    input  wire        eth_mdio_i,
+    input  wire        rmii_ref_clk,
+    output wire        rmii_txen,
+    output wire [1:0]  rmii_txd,
+    input  wire        rmii_crs_dv,
+    input  wire [1:0]  rmii_rxd
 );
 
     wire        ext_awready;
@@ -215,7 +238,23 @@ module soc_chip_top #(
         .ext_rresp    (ext_rresp),
         .ext_rlast    (ext_rlast),
         .ext_rvalid   (ext_rvalid),
-        .ext_rready   (1'b1)
+        .ext_rready   (1'b1),
+
+        .i2c_scl_i    (i2c_scl_i),
+        .i2c_scl_o    (i2c_scl_o),
+        .i2c_scl_oen  (i2c_scl_oen),
+        .i2c_sda_i    (i2c_sda_i),
+        .i2c_sda_o    (i2c_sda_o),
+        .i2c_sda_oen  (i2c_sda_oen),
+        .eth_mdc      (eth_mdc),
+        .eth_mdio_o   (eth_mdio_o),
+        .eth_mdio_oen (eth_mdio_oen),
+        .eth_mdio_i   (eth_mdio_i),
+        .rmii_ref_clk (rmii_ref_clk),
+        .rmii_txen    (rmii_txen),
+        .rmii_txd     (rmii_txd),
+        .rmii_crs_dv  (rmii_crs_dv),
+        .rmii_rxd     (rmii_rxd)
     );
 
 endmodule

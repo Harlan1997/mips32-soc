@@ -134,6 +134,8 @@ module tb_eth_mac_top;
     reg [15:0] phy_regs [0:31];
     reg [5:0]  mdio_cnt = 0;
     reg [31:0] mdio_frame = 0;
+    reg [4:0]  phy_rd_reg = 0;
+    reg        phy_rd_active = 0;
     reg        mdc_prev = 0;
 
     always @(posedge clk) begin
@@ -142,30 +144,35 @@ module tb_eth_mac_top;
             // Rising edge of MDC: sample master bit
             mdio_frame <= {mdio_frame[30:0], mdio_bus};
             if (mdio_cnt == 0 && mdio_bus == 1'b0) begin
-                mdio_cnt <= 1; // Start bit '0' seen
+                mdio_cnt      <= 1; // Start bit '0' seen
+                phy_rd_active <= 0;
             end else if (mdio_cnt > 0) begin
-                if (mdio_cnt == 15) begin
-                    // Check opcode: mdio_frame[12:11] = 2'b10 for READ
-                    if (mdio_frame[12:11] == 2'b10) begin
-                        phy_mdio_oen <= 1'b0;
-                        phy_mdio_o   <= phy_regs[mdio_frame[4:0]][15];
-                    end
-                end else if (mdio_cnt >= 16 && mdio_cnt <= 30) begin
-                    if (mdio_frame[12 + (mdio_cnt-15) -: 2] == 2'b10 || !phy_mdio_oen) begin
-                        // Shift out read bits
-                        phy_mdio_o <= phy_regs[mdio_frame[4 + (mdio_cnt-15) -: 5]][30 - mdio_cnt];
+                // After 14 bits (cnt==13: ST[1:0], OP[1:0], PHY[4:0], REG[4:0] with REG[0] on mdio_bus)
+                if (mdio_cnt == 13) begin
+                    if (mdio_frame[10:9] == 2'b10) begin
+                        phy_rd_active <= 1'b1;
+                        phy_rd_reg    <= {mdio_frame[3:0], mdio_bus};
                     end
                 end
                 if (mdio_cnt == 31) begin
                     if (mdio_frame[28:27] == 2'b01) begin
-                        // Write completed
                         phy_regs[mdio_frame[21:17]] <= {mdio_frame[14:0], mdio_bus};
                     end
-                    phy_mdio_oen <= 1'b1;
-                    mdio_cnt     <= 0;
+                    phy_mdio_oen  <= 1'b1;
+                    phy_rd_active <= 1'b0;
+                    mdio_cnt      <= 0;
                 end else begin
                     mdio_cnt <= mdio_cnt + 1;
                 end
+            end
+        end else if (mdc_prev && !mdc) begin
+            // Falling edge of MDC: PHY drives TA[0]='0' then data[15:0] on READ
+            if (phy_rd_active && mdio_cnt == 15) begin
+                phy_mdio_oen <= 1'b0;
+                phy_mdio_o   <= 1'b0; // TA second bit = 0
+            end else if (phy_rd_active && mdio_cnt >= 16 && mdio_cnt <= 31) begin
+                phy_mdio_oen <= 1'b0;
+                phy_mdio_o   <= phy_regs[phy_rd_reg][31 - mdio_cnt];
             end
         end
     end
@@ -199,7 +206,7 @@ module tb_eth_mac_top;
         rst_n = 1; rmii_rst_n = 1;
         repeat (4) @(posedge clk);
 
-        // ---- T1: MDIO PHY Write & Readback ----
+        // ---- T1: MDIO Clause-22 PHY Write & Readback ----
         apb_wr(12'h028, 32'h0000_0002); // MIIMODER divider=2
         apb_wr(12'h030, {19'd0, 5'd2, 3'd0, 5'd1}); // PHY=1, REG=2
         apb_wr(12'h034, 32'h0000_5A3C); // MIITX_DATA
@@ -209,7 +216,15 @@ module tb_eth_mac_top;
         if (phy_regs[2] !== 16'h5A3C) begin
             $display("FAIL T1 MDIO write phy_regs[2]=%04h exp=5A3C", phy_regs[2]); errors++;
         end
-        $display("[PASS] T1: MDIO Clause-22 PHY register write (0x5A3C)");
+        // Now test MDIO Clause-22 READBACK (RSTAT=bit 1)
+        apb_wr(12'h02C, 32'h0000_0002); // RSTAT
+        apb_rd(12'h03C, rval);
+        while (rval[1]) begin @(posedge clk); apb_rd(12'h03C, rval); end
+        apb_rd(12'h038, rval);
+        if (rval[15:0] !== 16'h5A3C) begin
+            $display("FAIL T1 MDIO readback got=%04h exp=5A3C", rval[15:0]); errors++;
+        end
+        $display("[PASS] T1: MDIO Clause-22 PHY register write & readback (0x5A3C)");
 
         // ---- T2: MAC Internal Loopback TX->RX SG-DMA with IEEE 802.3 CRC32 ----
         // Prepare 16-byte TX packet at DMA addr 0x0000_0000 (words 0..3)
@@ -230,8 +245,8 @@ module tb_eth_mac_top;
         apb_wr(12'h404, 32'h0000_0000);
         apb_wr(12'h400, {16'd16, 16'hE800}); // READY|IRQ|WR|CRC
 
-        // Enable RXEN|TXEN|LOOPBCK|CRCEN
-        apb_wr(12'h000, 32'h0000_2023);
+        // Enable RXEN|TXEN|LOOPBCK(bit7)|CRCEN (0x2083; PAD=0)
+        apb_wr(12'h000, 32'h0000_2083);
 
         // Wait for both TXB (bit 0) and RXB (bit 2)
         for (int t = 0; t < 5000; t++) begin
@@ -277,6 +292,26 @@ module tb_eth_mac_top;
             $display("FAIL T3 ext RMII loopback ctrl=%08h w0=%08h", rval, dma_ram[128]); errors++;
         end
         $display("[PASS] T3: External RMII 50 MHz async pin loopback SG-DMA verified (12B+4B FCS)");
+
+        // ---- T4: Short-frame IEEE 802.3 PAD=1 (12B payload -> 60B padded + 4B FCS = 64B) ----
+        apb_wr(12'h004, 32'h0000_000F); // clear IRQs
+        apb_wr(12'h000, 32'h0000_A083); // PAD(bit15)|CRCEN(bit13)|LOOPBCK(bit7)|TXEN|RXEN
+        apb_wr(12'h444, 32'h0000_0300); // word 192
+        apb_wr(12'h440, 32'h0000_E000);
+        apb_wr(12'h404, 32'h0000_0020); // word 8 (12 bytes)
+        apb_wr(12'h400, {16'd12, 16'hE800});
+
+        for (int t = 0; t < 15000; t++) begin
+            apb_rd(12'h004, rval);
+            if ((rval & 32'h5) == 32'h5) break;
+            @(posedge clk);
+        end
+        apb_rd(12'h440, rval);
+        if (rval[31:16] !== 16'd64 || rval[1] !== 1'b0 ||
+            dma_ram[192] !== 32'hDEAD_BEEF || dma_ram[195] !== 32'h0000_0000) begin
+            $display("FAIL T4 PAD=1 ctrl=%08h w0=%08h w3=%08h", rval, dma_ram[192], dma_ram[195]); errors++;
+        end
+        $display("[PASS] T4: Short-frame IEEE 802.3 PAD=1 (12B -> 60B + 4B FCS = 64B, CRC OK)");
 
         if (errors == 0) begin
             $display("ETH_LOOPBACK_GATE_PASS");

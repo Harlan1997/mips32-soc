@@ -30,6 +30,12 @@ c1_wait_ipi:
   beq   $t0,$zero,c1_wait_ipi
   nop
 
+  /* Verify Core 1 received real hardware smp_ipi_irq_c1 on CP0.Cause.IP[3] (bit 11) */
+  mfc0  $t3,$13,0            /* CP0 Cause */
+  andi  $t3,$t3,0x0800       /* IP[3] = ext_int[1] = smp_ipi_irq_c1 */
+  beq   $t3,$zero,fail
+  nop
+
   /* Verify Core 0 -> Core 1 mailbox == 0xCAFE1234 */
   lw    $t1,0x30($s0)        /* MBOX_C0_TO_C1 */
   lui   $t2,0xCAFE
@@ -148,8 +154,8 @@ i2c_wait_tip:
   ori   $t0,$t0,0xE800
   sw    $t0,0x400($s4)
 
-  /* Enable MODER = CRCEN|LOOPBCK|TXEN|RXEN (0x2023) */
-  ori   $t0,$zero,0x2023
+  /* Enable MODER = CRCEN(bit13)|LOOPBCK(bit7)|TXEN|RXEN (0x2083) */
+  ori   $t0,$zero,0x2083
   sw    $t0,0x00($s4)
 
 eth_wait_txrx:

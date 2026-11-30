@@ -4,7 +4,7 @@
 // Description:
 //   Pure-synthesizable industrial gateway Ethernet MAC (P6) with:
 //     - APB3/4 CSR compatible with Linux `drivers/net/ethernet/ethoc.c`:
-//         0x00 MODER       RW   [0]=RXEN,[1]=TXEN,[5]=LOOPBCK,[10]=FULLD,[13]=CRCEN,[15]=PAD
+//         0x00 MODER       RW   [0]=RXEN,[1]=TXEN,[5]=PRO,[7]=LOOPBCK,[10]=FULLD,[13]=CRCEN,[15]=PAD
 //         0x04 INT_SOURCE  RW1C [0]=TXB,[1]=TXE,[2]=RXB,[3]=RXE,[4]=BUSY
 //         0x08 INT_MASK    RW   Interrupt enable mask
 //         0x20 TX_BD_NUM   RW   Number of TX buffer descriptors (default 8, max 16 total)
@@ -24,7 +24,7 @@
 
 module eth_mac_top #(
     parameter integer NUM_BDS   = 16,
-    parameter integer FIFO_LOG2 = 6   // 64-byte TX/RX async FIFOs
+    parameter integer FIFO_LOG2 = 8   // 256-byte TX/RX async FIFOs
 ) (
     // ---- System / AXI / APB Clock Domain ----
     input  wire        clk,
@@ -145,8 +145,9 @@ module eth_mac_top #(
 
     wire rx_en    = moder[0];
     wire tx_en    = moder[1];
-    wire loopback = moder[5];
+    wire loopback = moder[7];  // Linux ethoc.c: MODER_LOOPBCK = 1<<7 (bit 5 is PRO)
     wire crc_en   = moder[13];
+    wire pad_en   = moder[15]; // Linux ethoc.c: MODER_PAD = 1<<15 (pad short frames to 60B)
 
     assign eth_irq = |(int_source & int_mask);
 
@@ -247,7 +248,7 @@ module eth_mac_top #(
                     rmii_txen <= 1'b0;
                     rmii_txd  <= 2'b00;
                     if (!tx_fifo_empty) begin
-                        rt_pre_cnt <= 3'd3; // 4 preamble bytes (0x55)
+                        rt_pre_cnt <= 3'd6; // IEEE 802.3: 7 preamble bytes (0x55) + 1 SFD (0xD5)
                         rt_dibit   <= 2'd0;
                         rt_state   <= RT_PRE;
                     end
@@ -397,12 +398,14 @@ module eth_mac_top #(
     localparam [2:0] TX_AR      = 3'd1;
     localparam [2:0] TX_R       = 3'd2;
     localparam [2:0] TX_PUSH    = 3'd3;
-    localparam [2:0] TX_CRC     = 3'd4;
-    localparam [2:0] TX_DONE    = 3'd5;
+    localparam [2:0] TX_PAD     = 3'd4;
+    localparam [2:0] TX_CRC     = 3'd5;
+    localparam [2:0] TX_DONE    = 3'd6;
 
     reg [2:0]  tx_state;
     reg [3:0]  tx_bd_idx;
     reg [15:0] tx_rem_bytes;
+    reg [15:0] tx_pad_rem;
     reg [31:0] tx_cur_addr;
     reg [31:0] tx_word_buf;
     reg [1:0]  tx_byte_in_word;
@@ -459,6 +462,7 @@ module eth_mac_top #(
             tx_state        <= TX_IDLE;
             tx_bd_idx       <= 4'd0;
             tx_rem_bytes    <= 16'd0;
+            tx_pad_rem      <= 16'd0;
             tx_cur_addr     <= 32'd0;
             tx_word_buf     <= 32'd0;
             tx_byte_in_word <= 2'd0;
@@ -565,6 +569,8 @@ module eth_mac_top #(
                 TX_IDLE: begin
                     if (tx_en && bd_ctrl[tx_bd_idx][15]) begin
                         tx_rem_bytes  <= bd_ctrl[tx_bd_idx][31:16];
+                        tx_pad_rem    <= ((pad_en || bd_ctrl[tx_bd_idx][12]) && (bd_ctrl[tx_bd_idx][31:16] < 16'd60)) ?
+                                         (16'd60 - bd_ctrl[tx_bd_idx][31:16]) : 16'd0;
                         tx_cur_addr   <= bd_ptr[tx_bd_idx];
                         tx_append_crc <= crc_en || bd_ctrl[tx_bd_idx][11];
                         tx_crc        <= 32'hFFFF_FFFF;
@@ -600,20 +606,36 @@ module eth_mac_top #(
                 TX_PUSH: begin
                     if (!tx_fifo_full) begin
                         tx_fifo_wr_en   <= 1'b1;
-                        tx_fifo_wr_data <= {(!tx_append_crc && (tx_rem_bytes == 16'd1)),
+                        tx_fifo_wr_data <= {(!tx_append_crc && (tx_pad_rem == 16'd0) && (tx_rem_bytes == 16'd1)),
                                             tx_word_buf[tx_byte_in_word*8 +: 8]};
                         tx_crc          <= crc32_next_byte(tx_crc, tx_word_buf[tx_byte_in_word*8 +: 8]);
                         tx_rem_bytes    <= tx_rem_bytes - 16'd1;
 
                         if (tx_rem_bytes == 16'd1) begin
                             tx_crc_idx <= 2'd0;
-                            tx_state   <= tx_append_crc ? TX_CRC : TX_DONE;
+                            if (tx_pad_rem != 16'd0)
+                                tx_state <= TX_PAD;
+                            else
+                                tx_state <= tx_append_crc ? TX_CRC : TX_DONE;
                         end else if (tx_byte_in_word == 2'd3) begin
                             m_araddr  <= tx_cur_addr;
                             m_arvalid <= 1'b1;
                             tx_state  <= TX_AR;
                         end else begin
                             tx_byte_in_word <= tx_byte_in_word + 2'd1;
+                        end
+                    end
+                end
+
+                TX_PAD: begin
+                    if (!tx_fifo_full) begin
+                        tx_fifo_wr_en   <= 1'b1;
+                        tx_fifo_wr_data <= {(!tx_append_crc && (tx_pad_rem == 16'd1)), 8'h00};
+                        tx_crc          <= crc32_next_byte(tx_crc, 8'h00);
+                        tx_pad_rem      <= tx_pad_rem - 16'd1;
+                        if (tx_pad_rem == 16'd1) begin
+                            tx_crc_idx <= 2'd0;
+                            tx_state   <= tx_append_crc ? TX_CRC : TX_DONE;
                         end
                     end
                 end

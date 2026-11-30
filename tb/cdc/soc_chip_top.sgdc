@@ -1,8 +1,9 @@
 current_design soc_chip_top
 
-# Primary system clock and JTAG TCK (asynchronous domains)
+# Primary system clock, JTAG TCK, and Ethernet 50 MHz RMII reference clock (3 asynchronous domains)
 clock -name soc_chip_top.clk -domain clk_sys -period 10 -edge {0 5}
 clock -name soc_chip_top.tck -domain clk_jtag -period 100 -edge {0 50}
+clock -name soc_chip_top.rmii_ref_clk -domain clk_rmii -period 20 -edge {0 10}
 
 # Active-low external asynchronous POR reset
 reset -name soc_chip_top.rst_n -value 0 -async

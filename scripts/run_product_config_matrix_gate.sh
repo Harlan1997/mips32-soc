@@ -39,7 +39,7 @@ PROFILES=(
     "P0_BASE|soc_smoke||"
     "P1_MMU_BOOT|product_boot|-DSOC_PRODUCT_BOOT_ENABLE=1 -DSOC_MMU_ENABLE=1 -DSOC_MICRO_TLB_ENABLE=1 -DSOC_PERF_COUNTERS=1|+define+SOC_PRODUCT_BOOT_ENABLE=1 +define+SOC_MMU_ENABLE=1 +define+SOC_MICRO_TLB_ENABLE=1 +define+SOC_PERF_COUNTERS=1"
     "P2_HIGH_PERF_NB|product_boot|-DSOC_PRODUCT_BOOT_ENABLE=1 -DSOC_MMU_ENABLE=1 -DSOC_MICRO_TLB_ENABLE=1 -DSOC_PERF_COUNTERS=1 -DSOC_L1_NONBLOCKING_ENABLE=1 -DSOC_CPU_NONBLOCKING_ENABLE=1 -DSOC_ROB_FIFO_ENABLE=1 -DSOC_L2_NONBLOCKING=1 -DSOC_BPU_ENABLE=1 -DSOC_MDU_DIV_RADIX=4|+define+SOC_PRODUCT_BOOT_ENABLE=1 +define+SOC_MMU_ENABLE=1 +define+SOC_MICRO_TLB_ENABLE=1 +define+SOC_PERF_COUNTERS=1 +define+SOC_L1_NONBLOCKING_ENABLE=1 +define+SOC_CPU_NONBLOCKING_ENABLE=1 +define+SOC_ROB_FIFO_ENABLE=1 +define+SOC_L2_NONBLOCKING=1 +define+SOC_BPU_ENABLE=1 +define+SOC_MDU_DIV_RADIX=4"
-    "P3_GATEWAY_SMP|product_boot|-DSOC_PRODUCT_BOOT_ENABLE=1 -DSOC_MMU_ENABLE=1 -DSOC_MICRO_TLB_ENABLE=1 -DSOC_PERF_COUNTERS=1 -DSOC_ENABLE_DUAL_CORE=1 -DSOC_EJTAG_ENABLE=1|+define+SOC_PRODUCT_BOOT_ENABLE=1 +define+SOC_MMU_ENABLE=1 +define+SOC_MICRO_TLB_ENABLE=1 +define+SOC_PERF_COUNTERS=1 +define+SOC_ENABLE_DUAL_CORE=1 +define+SOC_EJTAG_ENABLE=1"
+    "P3_GATEWAY_SMP|dual_core|-DSOC_PRODUCT_BOOT_ENABLE=1 -DSOC_MMU_ENABLE=1 -DSOC_MICRO_TLB_ENABLE=1 -DSOC_PERF_COUNTERS=1 -DSOC_ENABLE_DUAL_CORE=1 -DSOC_EJTAG_ENABLE=1|+define+SOC_PRODUCT_BOOT_ENABLE=1 +define+SOC_MMU_ENABLE=1 +define+SOC_MICRO_TLB_ENABLE=1 +define+SOC_PERF_COUNTERS=1 +define+SOC_ENABLE_DUAL_CORE=1 +define+SOC_EJTAG_ENABLE=1"
 )
 
 REPORT="${RUN_ROOT}/matrix_report.md"
@@ -95,6 +95,12 @@ for entry in "${PROFILES[@]}"; do
         echo "FAIL (${name}): VCS synth elaboration has ${tfipc} TFIPC warnings" >&2
         exit 1
     fi
+    if [ "${smoke_mode}" = "dual_core" ]; then
+        if ! grep -q "dual_core_axi_subsystem" "${pdir}/vcs_synth/compile.log"; then
+            echo "FAIL (${name}): dual_core_axi_subsystem was NOT elaborated in VCS synth" >&2
+            exit 1
+        fi
+    fi
 
     # 3. Functional smoke run with exact profile defines
     if [ "${smoke_mode}" = "soc_smoke" ]; then
@@ -108,6 +114,16 @@ for entry in "${PROFILES[@]}"; do
             exit 1
         fi
         smoke_label="\`soc_smoke\`"
+    elif [ "${smoke_mode}" = "dual_core" ]; then
+        FW_DIR="${pdir}/smoke/fw" \
+            RUN_DIR="${pdir}/smoke/sim" \
+            bash "${ROOT_DIR}/tb/soc_test/run_gateway_smp_soc_e2e_gate.sh" > "${pdir}/smoke/run.log" 2>&1
+        if ! grep -q "gateway-smp-soc-e2e-gate: PASS" "${pdir}/smoke/run.log"; then
+            echo "FAIL (${name}): gateway_smp_soc_e2e failed" >&2
+            tail -n 30 "${pdir}/smoke/run.log" >&2
+            exit 1
+        fi
+        smoke_label="\`gateway_smp_soc_e2e (dual-core)\`"
     else
         (
             cd "${pdir}/smoke"

@@ -61,7 +61,11 @@ if {[info exists ::env(CDC_RPT_PREFIX)]} {
 
 current_goal "${cdc_goal}"
 if {$cdc_goal eq "cdc/cdc_verify"} {
-    set_parameter fa_atime 15
+    set fa_atime_val 5
+    if {[info exists ::env(CDC_FA_ATIME)]} {
+        set fa_atime_val $::env(CDC_FA_ATIME)
+    }
+    set_parameter fa_atime $fa_atime_val
 }
 if {$cdc_goal eq "rdc/rdc_verify_struct"} {
     set_parameter report_all_reset_cross no

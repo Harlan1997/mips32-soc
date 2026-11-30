@@ -23,10 +23,11 @@ module tb_apb_i2c_master;
     wire       scl_o, scl_oen, sda_o, sda_oen;
     reg        slv_scl_oen = 1'b1; // 0 = slave stretches SCL low
     reg        slv_sda_oen = 1'b1; // 0 = slave pulls SDA low
+    reg        other_master_sda_oen = 1'b1; // 0 = competing master pulls SDA low
 
     // Open-drain wired-AND bus
     wire scl_bus = (scl_oen ? 1'b1 : scl_o) & slv_scl_oen;
-    wire sda_bus = (sda_oen ? 1'b1 : sda_o) & slv_sda_oen;
+    wire sda_bus = (sda_oen ? 1'b1 : sda_o) & slv_sda_oen & other_master_sda_oen;
 
     apb_i2c_master dut (
         .clk(clk), .rst_n(rst_n),
@@ -228,6 +229,17 @@ module tb_apb_i2c_master;
         wait_tip(sr);
         if (sr[7] !== 1'b1) begin $display("FAIL T3 expected NACK sr=%02h", sr); errors++; end
         $display("[PASS] T3: NACK detection on missing slave address 0x55");
+
+        // T4: Multi-master Arbitration Loss (AL) -> master must set AL=1, release bus & abort
+        other_master_sda_oen <= 1'b0; // Competing master pulls SDA low while we transmit 0xFF
+        apb_wr(8'h0C, 32'hFF);
+        apb_wr(8'h10, 32'h90); // STA | WR
+        wait_tip(sr);
+        other_master_sda_oen <= 1'b1;
+        if (sr[5] !== 1'b1 || !sda_oen || !scl_oen) begin
+            $display("FAIL T4 arbitration loss sr=%02h sda_oen=%b scl_oen=%b", sr, sda_oen, scl_oen); errors++;
+        end
+        $display("[PASS] T4: Multi-master arbitration loss (AL=1) aborts & releases bus");
 
         if (errors == 0) begin
             $display("I2C_UNIT_GATE_PASS");

@@ -105,7 +105,24 @@ module mips_soc_impl #(
     output wire [1:0]  ext_rresp,
     output wire        ext_rlast,
     output wire        ext_rvalid,
-    input  wire        ext_rready
+    input  wire        ext_rready,
+
+    // v2.0 Gateway External Peripheral Pins (I2C open-drain, MDIO, 50 MHz RMII)
+    input  wire        i2c_scl_i,
+    output wire        i2c_scl_o,
+    output wire        i2c_scl_oen,
+    input  wire        i2c_sda_i,
+    output wire        i2c_sda_o,
+    output wire        i2c_sda_oen,
+    output wire        eth_mdc,
+    output wire        eth_mdio_o,
+    output wire        eth_mdio_oen,
+    input  wire        eth_mdio_i,
+    input  wire        rmii_ref_clk,
+    output wire        rmii_txen,
+    output wire [1:0]  rmii_txd,
+    input  wire        rmii_crs_dv,
+    input  wire [1:0]  rmii_rxd
 );
 
     // The fabric external-master slot is used by core 1 in dual-core mode.
@@ -729,10 +746,14 @@ module mips_soc_impl #(
         .debug_flush     ()
     );
 
+    wire        smp_ipi_irq_c1;
+    wire        smp_core1_soft_reset;
+    wire        smp_core1_release;
+
     generate
         if (ENABLE_DUAL_CORE) begin : g_dual_core
             dual_core_axi_subsystem #(.ENABLE_VEIC(ENABLE_VEIC)) u_core1 (
-                .clk(clk), .rst_n(soc_rst_n & ~core1_reset_req), .ext_int({5'd0, core1_ipi_int}),
+                .clk(clk), .rst_n(soc_rst_n & ~core1_reset_req & ~smp_core1_soft_reset), .ext_int({4'd0, smp_ipi_irq_c1, core1_ipi_int}),
                 .external_vec_id(vic_vec_id),
                 .sim_exception_req(core1_sim_exception_req), .sim_exception_code(core1_sim_exception_code),
                 .coh_store_valid(core1_coh_store_valid), .coh_store_addr(core1_coh_store_addr),
@@ -1546,7 +1567,26 @@ module mips_soc_impl #(
         .m_rresp      (m2_rresp),
         .m_rlast      (m2_rlast),
         .m_rvalid     (m2_rvalid),
-        .m_rready     (m2_rready)
+        .m_rready     (m2_rready),
+
+        .smp_ipi_irq_c1       (smp_ipi_irq_c1),
+        .smp_core1_soft_reset (smp_core1_soft_reset),
+        .smp_core1_release    (smp_core1_release),
+        .i2c_scl_i            (i2c_scl_i),
+        .i2c_scl_o            (i2c_scl_o),
+        .i2c_scl_oen          (i2c_scl_oen),
+        .i2c_sda_i            (i2c_sda_i),
+        .i2c_sda_o            (i2c_sda_o),
+        .i2c_sda_oen          (i2c_sda_oen),
+        .eth_mdc              (eth_mdc),
+        .eth_mdio_o           (eth_mdio_o),
+        .eth_mdio_oen         (eth_mdio_oen),
+        .eth_mdio_i           (eth_mdio_i),
+        .rmii_ref_clk         (rmii_ref_clk),
+        .rmii_txen            (rmii_txen),
+        .rmii_txd             (rmii_txd),
+        .rmii_crs_dv          (rmii_crs_dv),
+        .rmii_rxd             (rmii_rxd)
     );
 
     soc_debug_subsystem u_debug_subsystem (

@@ -152,7 +152,27 @@ module soc_peripheral_subsystem #(
     input  wire [1:0]  m_rresp,
     input  wire        m_rlast,
     input  wire        m_rvalid,
-    output wire        m_rready
+    output wire        m_rready,
+
+    // v2.0 Gateway SMP control & external peripheral pins (active when ENABLE_GATEWAY_PERIPHS=1)
+    output wire        smp_ipi_irq_c1,
+    output wire        smp_core1_soft_reset,
+    output wire        smp_core1_release,
+    input  wire        i2c_scl_i,
+    output wire        i2c_scl_o,
+    output wire        i2c_scl_oen,
+    input  wire        i2c_sda_i,
+    output wire        i2c_sda_o,
+    output wire        i2c_sda_oen,
+    output wire        eth_mdc,
+    output wire        eth_mdio_o,
+    output wire        eth_mdio_oen,
+    input  wire        eth_mdio_i,
+    input  wire        rmii_ref_clk,
+    output wire        rmii_txen,
+    output wire [1:0]  rmii_txd,
+    input  wire        rmii_crs_dv,
+    input  wire [1:0]  rmii_rxd
 );
 
     // The watchdog remains in the always-on domain. All bridge/peripheral
@@ -632,12 +652,10 @@ module soc_peripheral_subsystem #(
     wire i2c_irq;
     wire eth_irq;
     wire smp_ipi_irq_c0;
-    wire smp_ipi_irq_c1_unused;
 
     generate
         if (ENABLE_GATEWAY_PERIPHS) begin : g_gateway_periphs
             // 0x4000_D000: Clean-room I2C Master (Linux i2c-ocores compatible)
-            wire i2c_scl_o_unused, i2c_scl_oen_unused, i2c_sda_o_unused, i2c_sda_oen_unused;
             apb_i2c_master u_apb_i2c (
                 .clk     (clk),
                 .rst_n   (periph_rst_n),
@@ -650,18 +668,23 @@ module soc_peripheral_subsystem #(
                 .pready  (i2c_pready),
                 .pslverr (i2c_pslverr),
                 .irq     (i2c_irq),
-                .scl_i   (1'b1),
-                .scl_o   (i2c_scl_o_unused),
-                .scl_oen (i2c_scl_oen_unused),
-                .sda_i   (1'b1),
-                .sda_o   (i2c_sda_o_unused),
-                .sda_oen (i2c_sda_oen_unused)
+                .scl_i   (i2c_scl_i),
+                .scl_o   (i2c_scl_o),
+                .scl_oen (i2c_scl_oen),
+                .sda_i   (i2c_sda_i),
+                .sda_o   (i2c_sda_o),
+                .sda_oen (i2c_sda_oen)
+            );
+
+            // Synchronize system reset into independent 50 MHz RMII clock domain
+            wire rmii_rst_n;
+            reset_sync #(.STAGES(2)) u_rmii_rst_sync (
+                .clk       (rmii_ref_clk),
+                .rst_pre_n (periph_rst_n),
+                .rst_n     (rmii_rst_n)
             );
 
             // 0x4000_E000: Clean-room Ethernet MAC (Linux ethoc compatible, RMII + AXI SG-DMA)
-            wire eth_mdc_unused, eth_mdio_o_unused, eth_mdio_oen_unused;
-            wire eth_rmii_txen_unused;
-            wire [1:0] eth_rmii_txd_unused;
             eth_mac_top u_eth_mac (
                 .clk          (clk),
                 .rst_n        (periph_rst_n),
@@ -703,22 +726,21 @@ module soc_peripheral_subsystem #(
                 .m_rlast      (m_rlast),
                 .m_rvalid     (eth_m_rvalid),
                 .m_rready     (eth_m_rready),
-                .mdc          (eth_mdc_unused),
-                .mdio_o       (eth_mdio_o_unused),
-                .mdio_oen     (eth_mdio_oen_unused),
-                .mdio_i       (1'b1),
-                .rmii_ref_clk (clk),
-                .rmii_rst_n   (periph_rst_n),
-                .rmii_txen    (eth_rmii_txen_unused),
-                .rmii_txd     (eth_rmii_txd_unused),
-                .rmii_crs_dv  (1'b0),
-                .rmii_rxd     (2'b00)
+                .mdc          (eth_mdc),
+                .mdio_o       (eth_mdio_o),
+                .mdio_oen     (eth_mdio_oen),
+                .mdio_i       (eth_mdio_i),
+                .rmii_ref_clk (rmii_ref_clk),
+                .rmii_rst_n   (rmii_rst_n),
+                .rmii_txen    (rmii_txen),
+                .rmii_txd     (rmii_txd),
+                .rmii_crs_dv  (rmii_crs_dv),
+                .rmii_rxd     (rmii_rxd)
             );
 
-            // 0x4001_0000: Dual-Core SMP Control, Spin-Table Boot, 8-ch IPI Mailbox & IRQ Affinity
+            // 0x4000_D800: Dual-Core SMP Control, Spin-Table Boot, 8-ch IPI Mailbox & IRQ Affinity
             wire [31:0] smp_irq_c0_unused, smp_irq_c1_unused;
             wire [31:0] smp_c1_boot_addr_unused, smp_c1_boot_arg_unused;
-            wire        smp_c1_rel_unused, smp_c1_srst_unused;
             apb_smp_ctrl u_apb_smp_ctrl (
                 .clk              (clk),
                 .rst_n            (periph_rst_n),
@@ -734,11 +756,11 @@ module soc_peripheral_subsystem #(
                 .irq_out_c0       (smp_irq_c0_unused),
                 .irq_out_c1       (smp_irq_c1_unused),
                 .ipi_irq_c0       (smp_ipi_irq_c0),
-                .ipi_irq_c1       (smp_ipi_irq_c1_unused),
+                .ipi_irq_c1       (smp_ipi_irq_c1),
                 .core1_boot_addr  (smp_c1_boot_addr_unused),
                 .core1_boot_arg   (smp_c1_boot_arg_unused),
-                .core1_release    (smp_c1_rel_unused),
-                .core1_soft_reset (smp_c1_srst_unused)
+                .core1_release    (smp_core1_release),
+                .core1_soft_reset (smp_core1_soft_reset)
             );
 
             // Shared AXI4 Master Arbiter: apb_axi_dma (owner=0) vs eth_mac_top (owner=1)
@@ -817,10 +839,21 @@ module soc_peripheral_subsystem #(
             assign i2c_prdata      = 32'd0; assign i2c_pready      = 1'b1; assign i2c_pslverr      = 1'b0;
             assign eth_prdata      = 32'd0; assign eth_pready      = 1'b1; assign eth_pslverr      = 1'b0;
             assign smp_ctrl_prdata = 32'd0; assign smp_ctrl_pready = 1'b1; assign smp_ctrl_pslverr = 1'b0;
-            assign i2c_irq         = 1'b0;
-            assign eth_irq         = 1'b0;
-            assign smp_ipi_irq_c0  = 1'b0;
-            assign smp_ipi_irq_c1_unused = 1'b0;
+            assign i2c_irq              = 1'b0;
+            assign eth_irq              = 1'b0;
+            assign smp_ipi_irq_c0       = 1'b0;
+            assign smp_ipi_irq_c1       = 1'b0;
+            assign smp_core1_soft_reset = 1'b0;
+            assign smp_core1_release    = 1'b0;
+            assign i2c_scl_o            = 1'b0;
+            assign i2c_scl_oen          = 1'b1;
+            assign i2c_sda_o            = 1'b0;
+            assign i2c_sda_oen          = 1'b1;
+            assign eth_mdc              = 1'b0;
+            assign eth_mdio_o           = 1'b1;
+            assign eth_mdio_oen         = 1'b1;
+            assign rmii_txen            = 1'b0;
+            assign rmii_txd             = 2'b00;
 
             assign eth_m_awid = 4'd0; assign eth_m_awaddr = 32'd0; assign eth_m_awlen = 8'd0;
             assign eth_m_awsize = 3'd0; assign eth_m_awburst = 2'd0; assign eth_m_awvalid = 1'b0;

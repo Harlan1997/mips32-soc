@@ -88,25 +88,27 @@ module apb_i2c_master (
     wire        clock_stretched = (scl_oen == 1'b1) && (scl_s2 == 1'b0);
     wire        tick            = (prescale_cnt == 16'd0) && !clock_stretched;
 
-    // I2C Byte/Bit FSM
-    localparam [3:0] ST_IDLE    = 4'd0;
-    localparam [3:0] ST_STA_A   = 4'd1;
-    localparam [3:0] ST_STA_B   = 4'd2;
-    localparam [3:0] ST_STA_C   = 4'd3;
-    localparam [3:0] ST_BIT_A   = 4'd4;
-    localparam [3:0] ST_BIT_B   = 4'd5;
-    localparam [3:0] ST_BIT_C   = 4'd6;
-    localparam [3:0] ST_BIT_D   = 4'd7;
-    localparam [3:0] ST_ACK_A   = 4'd8;
-    localparam [3:0] ST_ACK_B   = 4'd9;
-    localparam [3:0] ST_ACK_C   = 4'd10;
-    localparam [3:0] ST_ACK_D   = 4'd11;
-    localparam [3:0] ST_STO_A   = 4'd12;
-    localparam [3:0] ST_STO_B   = 4'd13;
-    localparam [3:0] ST_STO_C   = 4'd14;
-    localparam [3:0] ST_DONE    = 4'd15;
+    // I2C Byte/Bit FSM (5 prescaler ticks per SCL bit -> matches Linux i2c-ocores clk/(5*scl)-1)
+    localparam [4:0] ST_IDLE    = 5'd0;
+    localparam [4:0] ST_STA_A   = 5'd1;
+    localparam [4:0] ST_STA_B   = 5'd2;
+    localparam [4:0] ST_STA_C   = 5'd3;
+    localparam [4:0] ST_BIT_A   = 5'd4;
+    localparam [4:0] ST_BIT_B   = 5'd5;
+    localparam [4:0] ST_BIT_C   = 5'd6;
+    localparam [4:0] ST_BIT_D   = 5'd7;
+    localparam [4:0] ST_BIT_E   = 5'd8;
+    localparam [4:0] ST_ACK_A   = 5'd9;
+    localparam [4:0] ST_ACK_B   = 5'd10;
+    localparam [4:0] ST_ACK_C   = 5'd11;
+    localparam [4:0] ST_ACK_D   = 5'd12;
+    localparam [4:0] ST_ACK_E   = 5'd13;
+    localparam [4:0] ST_STO_A   = 5'd14;
+    localparam [4:0] ST_STO_B   = 5'd15;
+    localparam [4:0] ST_STO_C   = 5'd16;
+    localparam [4:0] ST_DONE    = 5'd17;
 
-    reg [3:0] state;
+    reg [4:0] state;
     reg [2:0] bit_idx;
     reg [7:0] shift_reg;
 
@@ -206,7 +208,7 @@ module apb_i2c_master (
                             state <= ST_DONE;
                     end
 
-                    // 8-bit Data Transfer (MSB first)
+                    // 8-bit Data Transfer (MSB first, 5 ticks/bit matching i2c-ocores)
                     ST_BIT_A: begin
                         scl_oen <= 1'b0;
                         sda_oen <= cmd_wr ? shift_reg[7] : 1'b1;
@@ -217,19 +219,27 @@ module apb_i2c_master (
                         state   <= ST_BIT_C;
                     end
                     ST_BIT_C: begin
-                        // Sample SDA while SCL high; check arbitration on write
+                        // Sample SDA while SCL high; abort & release bus on arbitration loss
                         if (cmd_wr && shift_reg[7] && !sda_s2) begin
-                            sr_al <= 1'b1;
-                        end
-                        if (cmd_rd) begin
-                            shift_reg <= {shift_reg[6:0], sda_s2};
+                            sr_al   <= 1'b1;
+                            sr_busy <= 1'b0;
+                            scl_oen <= 1'b1;
+                            sda_oen <= 1'b1;
+                            state   <= ST_DONE;
                         end else begin
-                            shift_reg <= {shift_reg[6:0], 1'b0};
+                            if (cmd_rd) begin
+                                shift_reg <= {shift_reg[6:0], sda_s2};
+                            end else begin
+                                shift_reg <= {shift_reg[6:0], 1'b0};
+                            end
+                            state <= ST_BIT_D;
                         end
-                        state <= ST_BIT_D;
                     end
                     ST_BIT_D: begin
                         scl_oen <= 1'b0;
+                        state   <= ST_BIT_E;
+                    end
+                    ST_BIT_E: begin
                         if (bit_idx == 3'd0) begin
                             if (cmd_rd) rxr <= shift_reg;
                             state <= ST_ACK_A;
@@ -239,7 +249,7 @@ module apb_i2c_master (
                         end
                     end
 
-                    // 9th Bit: ACK / NACK
+                    // 9th Bit: ACK / NACK (5 ticks/bit)
                     ST_ACK_A: begin
                         scl_oen <= 1'b0;
                         sda_oen <= cmd_rd ? cmd_ack : 1'b1; // Master drives ACK on RD, releases on WR
@@ -255,6 +265,9 @@ module apb_i2c_master (
                     end
                     ST_ACK_D: begin
                         scl_oen <= 1'b0;
+                        state   <= ST_ACK_E;
+                    end
+                    ST_ACK_E: begin
                         if (cmd_sto)
                             state <= ST_STO_A;
                         else

@@ -16,15 +16,21 @@ module gray_counter #(
     input  wire             rst_n,
     input  wire             incr,
     output reg  [WIDTH-1:0] bin,
-    output wire [WIDTH-1:0] gray
+    output reg  [WIDTH-1:0] gray
 );
 
-    always @(posedge clk or negedge rst_n) begin
-        if (!rst_n)      bin <= {WIDTH{1'b0}};
-        else if (incr)   bin <= bin + 1'b1;
-    end
+    wire [WIDTH-1:0] bin_next  = bin + {{(WIDTH-1){1'b0}}, 1'b1};
+    wire [WIDTH-1:0] gray_next = bin_next ^ (bin_next >> 1);
 
-    assign gray = bin ^ (bin >> 1);
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            bin  <= {WIDTH{1'b0}};
+            gray <= {WIDTH{1'b0}};
+        end else if (incr) begin
+            bin  <= bin_next;
+            gray <= gray_next;
+        end
+    end
 
 `ifdef FORMAL
     reg f_past_valid = 1'b0;

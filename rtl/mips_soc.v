@@ -128,7 +128,22 @@ module mips_soc #(
         .ext_rresp    (ext_rresp),
         .ext_rlast    (ext_rlast),
         .ext_rvalid   (ext_rvalid),
-        .ext_rready   (1'b1)
+        .ext_rready   (1'b1),
+        .i2c_scl_i    (1'b1),
+        .i2c_scl_o    (),
+        .i2c_scl_oen  (),
+        .i2c_sda_i    (1'b1),
+        .i2c_sda_o    (),
+        .i2c_sda_oen  (),
+        .eth_mdc      (),
+        .eth_mdio_o   (),
+        .eth_mdio_oen (),
+        .eth_mdio_i   (1'b1),
+        .rmii_ref_clk (clk),
+        .rmii_txen    (),
+        .rmii_txd     (),
+        .rmii_crs_dv  (1'b0),
+        .rmii_rxd     (2'b00)
     );
 
 `ifndef SYNTHESIS
