@@ -34,6 +34,7 @@ set_option y [list \
     "${root_dir}/rtl/cache" \
     "${root_dir}/rtl/ddr" \
     "${root_dir}/rtl/perips" \
+    "${root_dir}/rtl/perips/eth_mac" \
 ]
 set_option libext [list .v .sv]
 set_option mthresh 16384

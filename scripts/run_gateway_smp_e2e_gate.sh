@@ -12,6 +12,7 @@ echo "================================================================"
 
 GATES=(
     "dual-core-soc-gate"
+    "gateway-smp-soc-e2e-gate"
     "coherency-litmus-gate"
     "smp-boot-gate"
     "axi-timeout-gate"

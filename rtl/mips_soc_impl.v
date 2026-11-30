@@ -16,7 +16,12 @@ module mips_soc_impl #(
     parameter ENABLE_DDR4_STATUS_FATAL = 1'b0,
     parameter ENABLE_VEIC = 1'b0,
     parameter ENABLE_HARDWARE_WALKER = 1'b0,
-    parameter [31:0] HARDWARE_WALKER_PTBR = 32'd0
+    parameter [31:0] HARDWARE_WALKER_PTBR = 32'd0,
+`ifdef SOC_GATEWAY_PERIPHS_ENABLE
+    parameter ENABLE_GATEWAY_PERIPHS = 1'b1
+`else
+    parameter ENABLE_GATEWAY_PERIPHS = 1'b0
+`endif
 ) (
     input  wire clk,
     input  wire rst_n,
@@ -1407,7 +1412,8 @@ module mips_soc_impl #(
         .ENABLE_APB_FAULT_INJECTOR (ENABLE_APB_FAULT_INJECTOR),
         .ENABLE_QSPI_SHARED_ARB   (1'b1),
         .ENABLE_QSPI_QUAD         (ENABLE_QSPI_QUAD),
-        .ENABLE_DUAL_CORE_IPI     (ENABLE_DUAL_CORE)
+        .ENABLE_DUAL_CORE_IPI     (ENABLE_DUAL_CORE),
+        .ENABLE_GATEWAY_PERIPHS   (ENABLE_GATEWAY_PERIPHS)
     ) u_peripheral_subsystem (
         .clk          (clk),
         .rst_n        (rst_n),

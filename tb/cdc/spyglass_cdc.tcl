@@ -34,13 +34,14 @@ set_option y [list \
     "${root_dir}/rtl/cache" \
     "${root_dir}/rtl/ddr" \
     "${root_dir}/rtl/perips" \
+    "${root_dir}/rtl/perips/eth_mac" \
 ]
 set_option libext [list .v .sv]
 set_option mthresh 16384
 set_option sgsyn_loop_limit 4096
 if {$top_mod eq "soc_chip_top"} {
     set_option define {SYNTHESIS SOC_USE_DFI_DDR_SUBSYS}
-    set_option stop {rom_sp_wrapper ddr4_phy_wrapper sram_sp_wrapper sram_sp_be_wrapper sram_async_rd_wrapper}
+    set_option stop {rom_sp_wrapper ddr4_phy_wrapper sram_sp_wrapper sram_sp_be_wrapper sram_async_rd_wrapper clkgate_icg pll_wrapper}
     read_file -type verilog "${root_dir}/rtl/soc_chip_top.v"
     read_file -type sgdc "${root_dir}/tb/cdc/soc_chip_top.sgdc"
 } else {

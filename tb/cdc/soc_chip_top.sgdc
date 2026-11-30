@@ -4,5 +4,9 @@ current_design soc_chip_top
 clock -name soc_chip_top.clk -domain clk_sys -period 10 -edge {0 5}
 clock -name soc_chip_top.tck -domain clk_jtag -period 100 -edge {0 50}
 
-# Active-low external reset
-reset -name soc_chip_top.rst_n -value 0
+# Active-low external asynchronous POR reset
+reset -name soc_chip_top.rst_n -value 0 -async
+
+# Functional mode case analysis (DFT pins inactive during functional CDC/RDC signoff)
+set_case_analysis -name soc_chip_top.scan_mode -value 0
+set_case_analysis -name soc_chip_top.dft_cg_en -value 0

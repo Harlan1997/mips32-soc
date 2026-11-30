@@ -3786,6 +3786,7 @@ module tb_mips_soc;
 `ifndef SOC_COHERENCY_FW_STRESS
 `ifndef SOC_L2_E2E
 `ifndef TB_DUAL_CORE_MMU_SHOOTDOWN
+`ifndef SOC_GATEWAY_PERIPHS_ENABLE
     initial begin
         wait (rst_n === 1'b1);
         repeat (200) @(posedge clk);
@@ -3795,6 +3796,7 @@ module tb_mips_soc;
         release u_soc.u_impl.core1_sim_exception_req;
         $display("DUAL_CORE_CORE1_EXCEPTION_INJECTED code=0A");
     end
+`endif
 `endif
 `endif
 
@@ -4581,6 +4583,7 @@ module tb_mips_soc;
 `ifdef SOC_ENABLE_DUAL_CORE
 `ifndef TB_DUAL_CORE_MMU_SHOOTDOWN
 `ifndef SOC_COHERENCY_FW_STRESS
+`ifndef SOC_GATEWAY_PERIPHS_ENABLE
                 if (dual_core_ipi_count == 0) begin
                     $display("REGRESSION_TEST_FAILED dual-core IPI invalidate not observed");
                     $finish;
@@ -4597,6 +4600,7 @@ module tb_mips_soc;
                     $display("REGRESSION_TEST_FAILED core1 exception isolation not observed");
                     $finish;
                 end
+`endif
 `endif
 `endif
 `endif

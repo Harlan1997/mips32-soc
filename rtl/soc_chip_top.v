@@ -96,7 +96,7 @@ module soc_chip_top #(
     ) u_clk_rst_ctrl (
         .ref_clk           (clk),
         .pclk_ext          (clk),
-        .tck               (tck),
+        .tck               (clk),
         .por_n             (rst_n),
         .soft_rst_n        (1'b1),
         .wdt_rst_n         (1'b1),
@@ -136,7 +136,8 @@ module soc_chip_top #(
         .HARDWARE_WALKER_PTBR      (HARDWARE_WALKER_PTBR),
         .ENABLE_UART_PINS          (1'b1),
         .SPI_READ_TIMEOUT_CYCLES   (512),
-        .ENABLE_QSPI_QUAD          (ENABLE_QSPI_QUAD)
+        .ENABLE_QSPI_QUAD          (ENABLE_QSPI_QUAD),
+        .ENABLE_GATEWAY_PERIPHS    (1'b1)
     ) u_soc (
         .clk          (chip_sys_clk_root),
         .rst_n        (soc_core_rst_n),

@@ -1676,6 +1676,10 @@ i2c-unit-gate:
 eth-loopback-gate:
 	RUN_DIR=$(BUILD_DIR)/unit_tb/eth_mac tb/unit/eth/run_eth_gate.sh
 
+gateway-smp-soc-e2e-gate:
+	FW_DIR=$(BUILD_DIR)/firmware/gateway_smp_soc_e2e \
+	RUN_DIR=$(BUILD_DIR)/soc_test/gateway_smp_soc_e2e tb/soc_test/run_gateway_smp_soc_e2e_gate.sh
+
 gateway-smp-e2e-gate:
 	scripts/run_gateway_smp_e2e_gate.sh
 

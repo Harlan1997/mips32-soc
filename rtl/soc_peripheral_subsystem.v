@@ -9,7 +9,8 @@ module soc_peripheral_subsystem #(
     parameter ENABLE_APB_FAULT_INJECTOR = 1'b0,
     parameter ENABLE_QSPI_SHARED_ARB = 1'b0,
     parameter ENABLE_QSPI_QUAD = 1'b0,
-    parameter ENABLE_DUAL_CORE_IPI = 1'b0
+    parameter ENABLE_DUAL_CORE_IPI = 1'b0,
+    parameter ENABLE_GATEWAY_PERIPHS = 1'b0
 ) (
     input  wire        clk,
     input  wire        rst_n,
@@ -221,24 +222,32 @@ module soc_peripheral_subsystem #(
         .pslverr         (apb_pslverr)
     );
 
-    wire uart_sel  = apb_psel & (apb_paddr[15:12] == 4'h0); // 0x4000_0000
-    wire timer_sel = apb_psel & (apb_paddr[15:12] == 4'h1); // 0x4000_1000
-    wire gpio_sel  = apb_psel & (apb_paddr[15:12] == 4'h2); // 0x4000_2000
-    wire dma_sel   = apb_psel & (apb_paddr[15:12] == 4'h3); // 0x4000_3000
-    wire pic_sel   = apb_psel & (apb_paddr[15:12] == 4'h4); // 0x4000_4000
-    wire qspi_sel  = apb_psel & (apb_paddr[15:12] == 4'h5); // 0x4000_5000
-    wire ddr4_status_sel = apb_psel & (apb_paddr[15:12] == 4'h6); // 0x4000_6000
-    wire wdt_sel   = apb_psel & (apb_paddr[15:12] == 4'h7); // 0x4000_7000
-    wire boot_status_sel = apb_psel & (apb_paddr[15:12] == 4'h8); // 0x4000_8000
-    wire mmu_context_sel = apb_psel & (apb_paddr[15:12] == 4'h9); // 0x4000_9000
-    wire ipi_sel = ENABLE_DUAL_CORE_IPI & apb_psel & (apb_paddr[15:12] == 4'hA); // 0x4000_A000
-    wire ipi_core1_sel = ENABLE_DUAL_CORE_IPI & apb_psel & (apb_paddr[15:12] == 4'hB); // 0x4000_B000
-    wire perf_sel = apb_psel & (apb_paddr[15:12] == 4'hC); // 0x4000_C000
-    wire fault_sel = ENABLE_APB_FAULT_INJECTOR & apb_psel & (apb_paddr[15:12] == 4'hF); // 0x4000_F000
+    wire apb_page0 = (apb_paddr[19:16] == 4'h0);
+    wire apb_page1 = (apb_paddr[19:16] == 4'h1);
+    wire uart_sel  = apb_psel & apb_page0 & (apb_paddr[15:12] == 4'h0); // 0x4000_0000
+    wire timer_sel = apb_psel & apb_page0 & (apb_paddr[15:12] == 4'h1); // 0x4000_1000
+    wire gpio_sel  = apb_psel & apb_page0 & (apb_paddr[15:12] == 4'h2); // 0x4000_2000
+    wire dma_sel   = apb_psel & apb_page0 & (apb_paddr[15:12] == 4'h3); // 0x4000_3000
+    wire pic_sel   = apb_psel & apb_page0 & (apb_paddr[15:12] == 4'h4); // 0x4000_4000
+    wire qspi_sel  = apb_psel & apb_page0 & (apb_paddr[15:12] == 4'h5); // 0x4000_5000
+    wire ddr4_status_sel = apb_psel & apb_page0 & (apb_paddr[15:12] == 4'h6); // 0x4000_6000
+    wire wdt_sel   = apb_psel & apb_page0 & (apb_paddr[15:12] == 4'h7); // 0x4000_7000
+    wire boot_status_sel = apb_psel & apb_page0 & (apb_paddr[15:12] == 4'h8); // 0x4000_8000
+    wire mmu_context_sel = apb_psel & apb_page0 & (apb_paddr[15:12] == 4'h9); // 0x4000_9000
+    wire ipi_sel = ENABLE_DUAL_CORE_IPI & apb_psel & apb_page0 & (apb_paddr[15:12] == 4'hA); // 0x4000_A000
+    wire ipi_core1_sel = ENABLE_DUAL_CORE_IPI & apb_psel & apb_page0 & (apb_paddr[15:12] == 4'hB); // 0x4000_B000
+    wire perf_sel = apb_psel & apb_page0 & (apb_paddr[15:12] == 4'hC); // 0x4000_C000
+    wire i2c_sel  = ENABLE_GATEWAY_PERIPHS & apb_psel & apb_page0 & (apb_paddr[15:11] == 5'b1101_0); // 0x4000_D000..D7FF
+    wire smp_ctrl_sel = ENABLE_GATEWAY_PERIPHS & apb_psel & apb_page0 & (apb_paddr[15:11] == 5'b1101_1); // 0x4000_D800..DFFF
+    wire eth_sel  = ENABLE_GATEWAY_PERIPHS & apb_psel & apb_page0 & (apb_paddr[15:12] == 4'hE); // 0x4000_E000..EFFF
+    wire fault_sel = ENABLE_APB_FAULT_INJECTOR & apb_psel & apb_page0 & (apb_paddr[15:12] == 4'hF); // 0x4000_F000
 
     wire [31:0] uart_prdata, timer_prdata, gpio_prdata, dma_prdata, pic_prdata, qspi_prdata, ddr4_status_prdata, wdt_prdata, boot_status_prdata, perf_prdata, fault_prdata, ipi_prdata, ipi_core1_prdata;
+    wire [31:0] i2c_prdata, eth_prdata, smp_ctrl_prdata;
     wire uart_pready, timer_pready, gpio_pready, dma_pready, pic_pready, qspi_pready, ddr4_status_pready, wdt_pready, boot_status_pready, perf_pready, fault_pready, ipi_pready, ipi_core1_pready;
+    wire i2c_pready, eth_pready, smp_ctrl_pready;
     wire uart_pslverr, timer_pslverr, gpio_pslverr, dma_pslverr, pic_pslverr, qspi_pslverr, ddr4_status_pslverr, wdt_pslverr, boot_status_pslverr, perf_pslverr, fault_pslverr, ipi_pslverr, ipi_core1_pslverr;
+    wire i2c_pslverr, eth_pslverr, smp_ctrl_pslverr;
 
     assign apb_prdata  = uart_sel ? uart_prdata :
                          timer_sel ? timer_prdata :
@@ -253,6 +262,9 @@ module soc_peripheral_subsystem #(
                          ipi_sel ? ipi_prdata :
                          ipi_core1_sel ? ipi_core1_prdata :
                          perf_sel ? perf_prdata :
+                         i2c_sel ? i2c_prdata :
+                         eth_sel ? eth_prdata :
+                         smp_ctrl_sel ? smp_ctrl_prdata :
                          fault_sel ? fault_prdata : 32'd0;
     assign apb_pready  = uart_sel ? uart_pready :
                          timer_sel ? timer_pready :
@@ -267,6 +279,9 @@ module soc_peripheral_subsystem #(
                          ipi_sel ? ipi_pready :
                          ipi_core1_sel ? ipi_core1_pready :
                          perf_sel ? perf_pready :
+                         i2c_sel ? i2c_pready :
+                         eth_sel ? eth_pready :
+                         smp_ctrl_sel ? smp_ctrl_pready :
                          fault_sel ? fault_pready : 1'b1;
     assign apb_pslverr = uart_sel ? uart_pslverr :
                          timer_sel ? timer_pslverr :
@@ -278,6 +293,9 @@ module soc_peripheral_subsystem #(
                          wdt_sel ? wdt_pslverr :
                          boot_status_sel ? boot_status_pslverr :
                          mmu_context_sel ? mmu_context_pslverr :
+                         i2c_sel ? i2c_pslverr :
+                         eth_sel ? eth_pslverr :
+                         smp_ctrl_sel ? smp_ctrl_pslverr :
                          ipi_sel ? ipi_pslverr :
                          ipi_core1_sel ? ipi_core1_pslverr :
                          perf_sel ? perf_pslverr :
@@ -531,15 +549,39 @@ module soc_peripheral_subsystem #(
         .gpio_pins       (gpio_pins)
     );
 
-    // DMA v2 (attempting integration — debug pass)
-    wire [3:0] dma_ch_int;
-    wire       dma_int = |dma_ch_int;
+    // DMA v2 + v2.0 Gateway Ethernet MAC SG-DMA shared AXI4 Master arbitration
+    wire [3:0]  dma_ch_int;
+    wire        dma_int = |dma_ch_int;
     assign m_awlock  = 2'h0;
     assign m_awcache = 4'h0;
     assign m_awprot  = 3'h0;
     assign m_arlock  = 2'h0;
     assign m_arcache = 4'h0;
     assign m_arprot  = 3'h0;
+
+    wire [3:0]  dma_m_awid, eth_m_awid;
+    wire [31:0] dma_m_awaddr, eth_m_awaddr;
+    wire [7:0]  dma_m_awlen, eth_m_awlen;
+    wire [2:0]  dma_m_awsize, eth_m_awsize;
+    wire [1:0]  dma_m_awburst, eth_m_awburst;
+    wire        dma_m_awvalid, eth_m_awvalid;
+    wire        dma_m_awready, eth_m_awready;
+    wire [31:0] dma_m_wdata, eth_m_wdata;
+    wire [3:0]  dma_m_wstrb, eth_m_wstrb;
+    wire        dma_m_wlast, eth_m_wlast;
+    wire        dma_m_wvalid, eth_m_wvalid;
+    wire        dma_m_wready, eth_m_wready;
+    wire        dma_m_bvalid, eth_m_bvalid;
+    wire        dma_m_bready, eth_m_bready;
+    wire [3:0]  dma_m_arid, eth_m_arid;
+    wire [31:0] dma_m_araddr, eth_m_araddr;
+    wire [7:0]  dma_m_arlen, eth_m_arlen;
+    wire [2:0]  dma_m_arsize, eth_m_arsize;
+    wire [1:0]  dma_m_arburst, eth_m_arburst;
+    wire        dma_m_arvalid, eth_m_arvalid;
+    wire        dma_m_arready, eth_m_arready;
+    wire        dma_m_rvalid, eth_m_rvalid;
+    wire        dma_m_rready, eth_m_rready;
 
     apb_axi_dma #(.N_CHANNELS(4)) u_apb_dma (
         .clk             (clk),
@@ -554,41 +596,270 @@ module soc_peripheral_subsystem #(
         .pready          (dma_pready),
         .pslverr         (dma_pslverr),
 
-        .m_awid          (m_awid),
-        .m_awaddr        (m_awaddr),
-        .m_awlen         (m_awlen),
-        .m_awsize        (m_awsize),
-        .m_awburst       (m_awburst),
-        .m_awvalid       (m_awvalid),
-        .m_awready       (m_awready),
-        .m_wdata         (m_wdata),
-        .m_wstrb         (m_wstrb),
-        .m_wlast         (m_wlast),
-        .m_wvalid        (m_wvalid),
-        .m_wready        (m_wready),
+        .m_awid          (dma_m_awid),
+        .m_awaddr        (dma_m_awaddr),
+        .m_awlen         (dma_m_awlen),
+        .m_awsize        (dma_m_awsize),
+        .m_awburst       (dma_m_awburst),
+        .m_awvalid       (dma_m_awvalid),
+        .m_awready       (dma_m_awready),
+        .m_wdata         (dma_m_wdata),
+        .m_wstrb         (dma_m_wstrb),
+        .m_wlast         (dma_m_wlast),
+        .m_wvalid        (dma_m_wvalid),
+        .m_wready        (dma_m_wready),
         .m_bid           (m_bid),
         .m_bresp         (m_bresp),
-        .m_bvalid        (m_bvalid),
-        .m_bready        (m_bready),
-        .m_arid          (m_arid),
-        .m_araddr        (m_araddr),
-        .m_arlen         (m_arlen),
-        .m_arsize        (m_arsize),
-        .m_arburst       (m_arburst),
-        .m_arvalid       (m_arvalid),
-        .m_arready       (m_arready),
+        .m_bvalid        (dma_m_bvalid),
+        .m_bready        (dma_m_bready),
+        .m_arid          (dma_m_arid),
+        .m_araddr        (dma_m_araddr),
+        .m_arlen         (dma_m_arlen),
+        .m_arsize        (dma_m_arsize),
+        .m_arburst       (dma_m_arburst),
+        .m_arvalid       (dma_m_arvalid),
+        .m_arready       (dma_m_arready),
         .m_rid           (m_rid),
         .m_rdata         (m_rdata),
         .m_rresp         (m_rresp),
         .m_rlast         (m_rlast),
-        .m_rvalid        (m_rvalid),
-        .m_rready        (m_rready),
+        .m_rvalid        (dma_m_rvalid),
+        .m_rready        (dma_m_rready),
 
         .ch_int          (dma_ch_int)
     );
 
+    wire i2c_irq;
+    wire eth_irq;
+    wire smp_ipi_irq_c0;
+    wire smp_ipi_irq_c1_unused;
+
+    generate
+        if (ENABLE_GATEWAY_PERIPHS) begin : g_gateway_periphs
+            // 0x4000_D000: Clean-room I2C Master (Linux i2c-ocores compatible)
+            wire i2c_scl_o_unused, i2c_scl_oen_unused, i2c_sda_o_unused, i2c_sda_oen_unused;
+            apb_i2c_master u_apb_i2c (
+                .clk     (clk),
+                .rst_n   (periph_rst_n),
+                .psel    (i2c_sel),
+                .penable (apb_penable),
+                .pwrite  (apb_pwrite),
+                .paddr   (apb_paddr[7:0]),
+                .pwdata  (apb_pwdata),
+                .prdata  (i2c_prdata),
+                .pready  (i2c_pready),
+                .pslverr (i2c_pslverr),
+                .irq     (i2c_irq),
+                .scl_i   (1'b1),
+                .scl_o   (i2c_scl_o_unused),
+                .scl_oen (i2c_scl_oen_unused),
+                .sda_i   (1'b1),
+                .sda_o   (i2c_sda_o_unused),
+                .sda_oen (i2c_sda_oen_unused)
+            );
+
+            // 0x4000_E000: Clean-room Ethernet MAC (Linux ethoc compatible, RMII + AXI SG-DMA)
+            wire eth_mdc_unused, eth_mdio_o_unused, eth_mdio_oen_unused;
+            wire eth_rmii_txen_unused;
+            wire [1:0] eth_rmii_txd_unused;
+            eth_mac_top u_eth_mac (
+                .clk          (clk),
+                .rst_n        (periph_rst_n),
+                .psel         (eth_sel),
+                .penable      (apb_penable),
+                .pwrite       (apb_pwrite),
+                .paddr        (apb_paddr[11:0]),
+                .pwdata       (apb_pwdata),
+                .prdata       (eth_prdata),
+                .pready       (eth_pready),
+                .pslverr      (eth_pslverr),
+                .eth_irq      (eth_irq),
+                .m_awid       (eth_m_awid),
+                .m_awaddr     (eth_m_awaddr),
+                .m_awlen      (eth_m_awlen),
+                .m_awsize     (eth_m_awsize),
+                .m_awburst    (eth_m_awburst),
+                .m_awvalid    (eth_m_awvalid),
+                .m_awready    (eth_m_awready),
+                .m_wdata      (eth_m_wdata),
+                .m_wstrb      (eth_m_wstrb),
+                .m_wlast      (eth_m_wlast),
+                .m_wvalid     (eth_m_wvalid),
+                .m_wready     (eth_m_wready),
+                .m_bid        (m_bid),
+                .m_bresp      (m_bresp),
+                .m_bvalid     (eth_m_bvalid),
+                .m_bready     (eth_m_bready),
+                .m_arid       (eth_m_arid),
+                .m_araddr     (eth_m_araddr),
+                .m_arlen      (eth_m_arlen),
+                .m_arsize     (eth_m_arsize),
+                .m_arburst    (eth_m_arburst),
+                .m_arvalid    (eth_m_arvalid),
+                .m_arready    (eth_m_arready),
+                .m_rid        (m_rid),
+                .m_rdata      (m_rdata),
+                .m_rresp      (m_rresp),
+                .m_rlast      (m_rlast),
+                .m_rvalid     (eth_m_rvalid),
+                .m_rready     (eth_m_rready),
+                .mdc          (eth_mdc_unused),
+                .mdio_o       (eth_mdio_o_unused),
+                .mdio_oen     (eth_mdio_oen_unused),
+                .mdio_i       (1'b1),
+                .rmii_ref_clk (clk),
+                .rmii_rst_n   (periph_rst_n),
+                .rmii_txen    (eth_rmii_txen_unused),
+                .rmii_txd     (eth_rmii_txd_unused),
+                .rmii_crs_dv  (1'b0),
+                .rmii_rxd     (2'b00)
+            );
+
+            // 0x4001_0000: Dual-Core SMP Control, Spin-Table Boot, 8-ch IPI Mailbox & IRQ Affinity
+            wire [31:0] smp_irq_c0_unused, smp_irq_c1_unused;
+            wire [31:0] smp_c1_boot_addr_unused, smp_c1_boot_arg_unused;
+            wire        smp_c1_rel_unused, smp_c1_srst_unused;
+            apb_smp_ctrl u_apb_smp_ctrl (
+                .clk              (clk),
+                .rst_n            (periph_rst_n),
+                .psel             (smp_ctrl_sel),
+                .penable          (apb_penable),
+                .pwrite           (apb_pwrite),
+                .paddr            (apb_paddr[11:0]),
+                .pwdata           (apb_pwdata),
+                .prdata           (smp_ctrl_prdata),
+                .pready           (smp_ctrl_pready),
+                .pslverr          (smp_ctrl_pslverr),
+                .ext_irq_src      (32'd0),
+                .irq_out_c0       (smp_irq_c0_unused),
+                .irq_out_c1       (smp_irq_c1_unused),
+                .ipi_irq_c0       (smp_ipi_irq_c0),
+                .ipi_irq_c1       (smp_ipi_irq_c1_unused),
+                .core1_boot_addr  (smp_c1_boot_addr_unused),
+                .core1_boot_arg   (smp_c1_boot_arg_unused),
+                .core1_release    (smp_c1_rel_unused),
+                .core1_soft_reset (smp_c1_srst_unused)
+            );
+
+            // Shared AXI4 Master Arbiter: apb_axi_dma (owner=0) vs eth_mac_top (owner=1)
+            reg wr_busy, wr_owner;
+            reg rd_busy, rd_owner;
+
+            always @(posedge clk or negedge periph_rst_n) begin
+                if (!periph_rst_n) begin
+                    wr_busy  <= 1'b0;
+                    wr_owner <= 1'b0;
+                    rd_busy  <= 1'b0;
+                    rd_owner <= 1'b0;
+                end else begin
+                    if (!wr_busy) begin
+                        if (eth_m_awvalid && m_awready) begin
+                            wr_busy  <= 1'b1;
+                            wr_owner <= 1'b1;
+                        end else if (dma_m_awvalid && m_awready) begin
+                            wr_busy  <= 1'b1;
+                            wr_owner <= 1'b0;
+                        end
+                    end else if (m_bvalid && m_bready) begin
+                        wr_busy <= 1'b0;
+                    end
+
+                    if (!rd_busy) begin
+                        if (eth_m_arvalid && m_arready) begin
+                            rd_busy  <= 1'b1;
+                            rd_owner <= 1'b1;
+                        end else if (dma_m_arvalid && m_arready) begin
+                            rd_busy  <= 1'b1;
+                            rd_owner <= 1'b0;
+                        end
+                    end else if (m_rvalid && m_rready && m_rlast) begin
+                        rd_busy <= 1'b0;
+                    end
+                end
+            end
+
+            wire wr_sel_eth = wr_busy ? wr_owner : eth_m_awvalid;
+            wire rd_sel_eth = rd_busy ? rd_owner : eth_m_arvalid;
+
+            assign m_awid        = wr_sel_eth ? eth_m_awid    : dma_m_awid;
+            assign m_awaddr      = wr_sel_eth ? eth_m_awaddr  : dma_m_awaddr;
+            assign m_awlen       = wr_sel_eth ? eth_m_awlen   : dma_m_awlen;
+            assign m_awsize      = wr_sel_eth ? eth_m_awsize  : dma_m_awsize;
+            assign m_awburst     = wr_sel_eth ? eth_m_awburst : dma_m_awburst;
+            assign m_awvalid     = wr_busy ? 1'b0 : (eth_m_awvalid | dma_m_awvalid);
+            assign eth_m_awready = !wr_busy && eth_m_awvalid && m_awready;
+            assign dma_m_awready = !wr_busy && !eth_m_awvalid && dma_m_awvalid && m_awready;
+
+            assign m_wdata       = wr_owner ? eth_m_wdata  : dma_m_wdata;
+            assign m_wstrb       = wr_owner ? eth_m_wstrb  : dma_m_wstrb;
+            assign m_wlast       = wr_owner ? eth_m_wlast  : dma_m_wlast;
+            assign m_wvalid      = wr_busy ? (wr_owner ? eth_m_wvalid : dma_m_wvalid) : 1'b0;
+            assign eth_m_wready  = wr_busy &&  wr_owner && m_wready;
+            assign dma_m_wready  = wr_busy && !wr_owner && m_wready;
+
+            assign eth_m_bvalid  = wr_busy &&  wr_owner && m_bvalid;
+            assign dma_m_bvalid  = wr_busy && !wr_owner && m_bvalid;
+            assign m_bready      = wr_busy ? (wr_owner ? eth_m_bready : dma_m_bready) : 1'b0;
+
+            assign m_arid        = rd_sel_eth ? eth_m_arid    : dma_m_arid;
+            assign m_araddr      = rd_sel_eth ? eth_m_araddr  : dma_m_araddr;
+            assign m_arlen       = rd_sel_eth ? eth_m_arlen   : dma_m_arlen;
+            assign m_arsize      = rd_sel_eth ? eth_m_arsize  : dma_m_arsize;
+            assign m_arburst     = rd_sel_eth ? eth_m_arburst : dma_m_arburst;
+            assign m_arvalid     = rd_busy ? 1'b0 : (eth_m_arvalid | dma_m_arvalid);
+            assign eth_m_arready = !rd_busy && eth_m_arvalid && m_arready;
+            assign dma_m_arready = !rd_busy && !eth_m_arvalid && dma_m_arvalid && m_arready;
+
+            assign eth_m_rvalid  = rd_busy &&  rd_owner && m_rvalid;
+            assign dma_m_rvalid  = rd_busy && !rd_owner && m_rvalid;
+            assign m_rready      = rd_busy ? (rd_owner ? eth_m_rready : dma_m_rready) : 1'b0;
+        end else begin : g_no_gateway_periphs
+            assign i2c_prdata      = 32'd0; assign i2c_pready      = 1'b1; assign i2c_pslverr      = 1'b0;
+            assign eth_prdata      = 32'd0; assign eth_pready      = 1'b1; assign eth_pslverr      = 1'b0;
+            assign smp_ctrl_prdata = 32'd0; assign smp_ctrl_pready = 1'b1; assign smp_ctrl_pslverr = 1'b0;
+            assign i2c_irq         = 1'b0;
+            assign eth_irq         = 1'b0;
+            assign smp_ipi_irq_c0  = 1'b0;
+            assign smp_ipi_irq_c1_unused = 1'b0;
+
+            assign eth_m_awid = 4'd0; assign eth_m_awaddr = 32'd0; assign eth_m_awlen = 8'd0;
+            assign eth_m_awsize = 3'd0; assign eth_m_awburst = 2'd0; assign eth_m_awvalid = 1'b0;
+            assign eth_m_wdata = 32'd0; assign eth_m_wstrb = 4'd0; assign eth_m_wlast = 1'b0; assign eth_m_wvalid = 1'b0;
+            assign eth_m_bready = 1'b0;
+            assign eth_m_arid = 4'd0; assign eth_m_araddr = 32'd0; assign eth_m_arlen = 8'd0;
+            assign eth_m_arsize = 3'd0; assign eth_m_arburst = 2'd0; assign eth_m_arvalid = 1'b0;
+            assign eth_m_rready = 1'b0;
+            assign eth_m_awready = 1'b0; assign eth_m_wready = 1'b0; assign eth_m_bvalid = 1'b0;
+            assign eth_m_arready = 1'b0; assign eth_m_rvalid = 1'b0;
+
+            assign m_awid        = dma_m_awid;
+            assign m_awaddr      = dma_m_awaddr;
+            assign m_awlen       = dma_m_awlen;
+            assign m_awsize      = dma_m_awsize;
+            assign m_awburst     = dma_m_awburst;
+            assign m_awvalid     = dma_m_awvalid;
+            assign dma_m_awready = m_awready;
+            assign m_wdata       = dma_m_wdata;
+            assign m_wstrb       = dma_m_wstrb;
+            assign m_wlast       = dma_m_wlast;
+            assign m_wvalid      = dma_m_wvalid;
+            assign dma_m_wready  = m_wready;
+            assign dma_m_bvalid  = m_bvalid;
+            assign m_bready      = dma_m_bready;
+            assign m_arid        = dma_m_arid;
+            assign m_araddr      = dma_m_araddr;
+            assign m_arlen       = dma_m_arlen;
+            assign m_arsize      = dma_m_arsize;
+            assign m_arburst     = dma_m_arburst;
+            assign m_arvalid     = dma_m_arvalid;
+            assign dma_m_arready = m_arready;
+            assign dma_m_rvalid  = m_rvalid;
+            assign m_rready      = dma_m_rready;
+        end
+    endgenerate
+
     wire ddr4_ecc_irq = ddr4_fatal_error | ddr4_ecc_uncorrectable_error;
-    wire [31:0] irq_sources = {26'd0, ddr4_ecc_irq, qspi_irq, dma_int, timer_int, uart_tx_int, uart_rx_int};
+    wire [31:0] irq_sources = {23'd0, smp_ipi_irq_c0, eth_irq, i2c_irq, ddr4_ecc_irq, qspi_irq, dma_int, timer_int, uart_tx_int, uart_rx_int};
 
     // -----------------------------------------------------------------------
     // Interrupt controller: apb_vic. Registers 0x0/0x4/0x8 v1-compatible
