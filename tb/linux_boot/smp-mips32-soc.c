@@ -136,7 +136,7 @@ static void __init mips32_soc_prepare_cpus(unsigned int max_cpus)
 		smp_ctrl_base = ioremap(0x4000d800, 0x100);
 
 	if (ipi_irq_c0 > 0 &&
-	    request_irq(ipi_irq_c0, mips32_soc_ipi_isr, IRQF_PERCPU | IRQF_NO_THREAD,
+	    request_irq(ipi_irq_c0, mips32_soc_ipi_isr, IRQF_NO_THREAD,
 			"mips32-soc-ipi-c0", NULL))
 		pr_err("mips32-soc: failed to request Core 0 IPI irq %d\n", ipi_irq_c0);
 

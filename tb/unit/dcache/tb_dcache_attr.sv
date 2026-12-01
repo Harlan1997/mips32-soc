@@ -1,6 +1,6 @@
 `timescale 1ns/1ps
 module tb_dcache_attr;
-  reg clk=0; always #5 clk=~clk; reg rst_n=0; reg cpu_req=0,cpu_we=0,cpu_uncacheable=0; reg [31:0] cpu_addr=0,cpu_wdata=0; reg [3:0] cpu_be=4'hf; wire [31:0] cpu_rdata; wire cpu_addr_ok,cpu_data_ok,cpu_bus_error,cpu_cache_error;
+  reg clk=0; always #5 clk=~clk; reg rst_n=0; reg cpu_req=0,cpu_we=0,cpu_uncacheable=0,cpu_atomic=0; reg [31:0] cpu_addr=0,cpu_wdata=0; reg [3:0] cpu_be=4'hf; wire [31:0] cpu_rdata; wire cpu_addr_ok,cpu_data_ok,cpu_bus_error,cpu_cache_error;
   reg sim_parity_inject_valid=0, sim_parity_inject_tag=0, sim_parity_inject_data=0; reg [1:0] sim_parity_inject_way=0; reg [5:0] sim_parity_inject_index=0;
   wire coh_store_valid; wire [31:0] coh_store_addr; reg coh_snoop_valid=0; reg [31:0] coh_snoop_addr=0;
   wire scu_req_valid, scu_snp_resp_valid, scu_snp_resp_hit, scu_snp_resp_dirty;

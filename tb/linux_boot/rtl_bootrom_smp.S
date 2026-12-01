@@ -39,14 +39,31 @@ _start:
     nop
 
 core1_spin_table:
-    /* Spin on apb_smp_ctrl.CORE1_CTRL (0x4000_D808) bit 0 (core1_release) */
-    lui     $s0, 0x4000
+    /* Jump to kseg0 (0x9FC0_xxxx) so the backoff loop hits Core 1's I-cache
+     * and generates almost zero AXI traffic while Core 0 boots Linux. */
+    la      $t2, core1_wait
+    lui     $t3, 0xDFFF
+    ori     $t3, $t3, 0xFFFF
+    and     $t2, $t2, $t3
+    lui     $s0, 0xA400
     ori     $s0, $s0, 0xD800
+    jr      $t2
+    nop
+
 core1_wait:
     lw      $t0, 0x08($s0)
     andi    $t0, $t0, 0x0001
-    beq     $t0, $zero, core1_wait
+    bne     $t0, $zero, core1_go
     nop
+    /* Cached backoff so Core 1 polling stays off the crossbar while Core 0 boots */
+    li      $t2, 2048
+1:
+    addiu   $t2, $t2, -1
+    bne     $t2, $zero, 1b
+    nop
+    b       core1_wait
+    nop
+core1_go:
     /* Load Core 1 kernel $sp (0x30 MBOX_C0_TO_C1), $gp (0x04 CORE1_BOOT_ARG),
      * and smp_bootstrap entry (0x00 CORE1_BOOT_ADDR) before jumping to Linux. */
     lw      $sp, 0x30($s0)

@@ -2,7 +2,7 @@
 
 > 基线：`frontend-signoff-v1.0`（`8324455`）。v1.0 保持冻结，v2.0 在新分支 `v2-gateway` 上开发。
 > 范围：仅前端 RTL 设计与验证（不含 DFT 插入、APR、STA 签核、厂商硬核替换，不跑重内存综合）。
-> 状态：**`v2.0-rc6`（F0–F5 复盘优化已完成并回归验证：vPlan 审计硬化含 `STALE_PASS`/错误关键字检查、单核/缓存/DDR4 广度回归通过、D-cache MESI 非缓存别名写保脏 & `scu_snp_active` 无死锁顺延修复、Full-SoC `axi_protocol_checker` + SCU 遥测断言落地、Linux SMP 驱动/bootrom/DTS 4 项硬 bug 修复并重编 `vmlinux`/`dtb`/`bootrom_smp.elf`、DDR4 APB CSR `0x4000_6100` + JEDEC `SRE`/`tXS` + `timeout_inhibit` + `fabric_timeout_irq` -> VIC[9] 接通；剩余待办：F6 双核性能基准、F7 长周期 SMP Linux `Brought up 2 CPUs` 与用户态 `ping`/`i2cdetect` 闭环）**。
+> 状态：**`v2.0-rc7`（F0–F5 + F7 全闭环完成：双核 MESI RTL 已完整启动真实 Linux 6.6.0 SMP 至用户态 `/init` 并干净停机（83.50M 周期、0 Oops/0 Panic/0 AXI 违规、`SCU snoops=377073 interventions=21894 upgrades=6225`），依次通过 `smp: Brought up 1 node, 2 CPUs`、`MIPS32_SOC_SMP_ONLINE_0_1_PASS`、`MIPS32_SOC_SMP_AFFINITY_MIGRATE_PASS`（Core 0/1 真实跨核迁移）、`MIPS32_SOC_GATEWAY_I2C_PASS`（`/dev/i2c-0` + `i2c-ocores` + VIC[6]）、`MIPS32_SOC_GATEWAY_ETH_NET_PASS`（`eth0` MAC `02:00:00:20:26:01` + `ethoc` MDIO PHY0 + IPv4 UDP 环回）与 `GATEWAY_SMP_LINUX_USERSPACE_GATE_PASS`；剩余可选待办：F6 双核性能基准对比）**。
 
 ---
 

@@ -32,3 +32,19 @@ txt = txt.replace(target, replacement, 1)
 p.write_text(txt)
 PY
 fi
+
+# Skip generic IPI irqdomain allocation when custom plat_smp_ops provides its
+# own send_ipi_single/send_ipi_mask (apb_smp_ctrl on mips32-soc).
+if ! grep -q 'mp_ops->send_ipi_single != mips_smp_send_ipi_single' "${LINUX_SOURCE_DIR}/arch/mips/kernel/smp.c"; then
+    python3 - "${LINUX_SOURCE_DIR}/arch/mips/kernel/smp.c" <<'PY'
+import sys
+from pathlib import Path
+p = Path(sys.argv[1])
+txt = p.read_text()
+target = "\tif (num_possible_cpus() == 1)\n\t\treturn 0;"
+replacement = "\tif (num_possible_cpus() == 1 ||\n\t    (mp_ops && mp_ops->send_ipi_single != mips_smp_send_ipi_single))\n\t\treturn 0;"
+assert target in txt, "mips_smp_ipi_init guard not found"
+txt = txt.replace(target, replacement, 1)
+p.write_text(txt)
+PY
+fi

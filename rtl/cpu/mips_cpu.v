@@ -507,15 +507,18 @@ module mips_cpu #(
     // contract. TLB refill is distinct from Invalid even though both report
     // TLBL/TLBS; its sideband survives the pipeline to select the refill slot.
     wire [31:0] veic_offset = 32'h0000_0200 + ({24'd0, external_vec_id} << 5);
+    // MIPS32 R2: EBase[11:0] holds CPUNum (read-only) and must be masked to 0
+    // when forming 4KB-aligned exception vector addresses.
+    wire [31:0] ebase_base = {ebase_out[31:12], 12'h000};
     wire [31:0] sync_exception_vector = ejtag_redirect ? ejtag_redirect_pc :
                                   (wb_is_eret && wb_commit_valid) ? epc_out :
                                   ((`SOC_PRODUCT_BOOT_ENABLE != 0) ||
                                    (`SOC_LINUX_BOOT_ENABLE != 0)) ?
                                   (cp0_bev ? (wb_cache_error_exception ? 32'hBFC0_0100 :
                                               wb_tlb_refill_exception ? 32'hBFC0_0200 : 32'hBFC0_0380) :
-                                             (wb_cache_error_exception ? (ebase_out + 32'h0000_0100) :
-                                              wb_tlb_refill_exception ? ebase_out :
-                                              (ebase_out + 32'h0000_0180))) :
+                                             (wb_cache_error_exception ? (ebase_base + 32'h0000_0100) :
+                                              wb_tlb_refill_exception ? ebase_base :
+                                              (ebase_base + 32'h0000_0180))) :
                                   (`SOC_MMU_BOOTSTRAP_ENABLE != 0) ? 32'h8000_0180 :
                                   32'h0000_0180;
     wire [31:0] exception_vector = ejtag_redirect ? ejtag_redirect_pc :
@@ -524,13 +527,13 @@ module mips_cpu #(
                                    (`SOC_LINUX_BOOT_ENABLE != 0)) ?
                                   (cp0_bev ? (wb_cache_error_exception ? 32'hBFC0_0100 :
                                               wb_tlb_refill_exception ? 32'hBFC0_0200 : 32'hBFC0_0380) :
-                                             (wb_cache_error_exception ? (ebase_out + 32'h0000_0100) :
-                                              wb_tlb_refill_exception ? ebase_out :
+                                             (wb_cache_error_exception ? (ebase_base + 32'h0000_0100) :
+                                              wb_tlb_refill_exception ? ebase_base :
                                               ((take_interrupt && ENABLE_VEIC && (external_vec_id != 8'hff)) ?
-                                               (ebase_out + veic_offset) :
+                                               (ebase_base + veic_offset) :
                                               ((take_interrupt && cp0_vint_enabled) ?
-                                               (ebase_out + cp0_vint_offset) :
-                                               (ebase_out + 32'h0000_0180))))) :
+                                               (ebase_base + cp0_vint_offset) :
+                                               (ebase_base + 32'h0000_0180))))) :
                                   (`SOC_MMU_BOOTSTRAP_ENABLE != 0) ? 32'h8000_0180 :
                                   32'h0000_0180;
     

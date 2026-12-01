@@ -277,7 +277,7 @@ module l1_cache_nb_cpu_axi #(
     ) u_legacy_dcache (
         .clk(clk), .rst_n(rst_n), .cpu_req(legacy_cpu_req), .cpu_we(legacy_cpu_we),
         .cpu_addr(legacy_cpu_addr), .cpu_wdata(legacy_cpu_wdata), .cpu_be(legacy_cpu_be),
-        .cpu_uncacheable(legacy_cpu_uncacheable), .cpu_rdata(legacy_rdata),
+        .cpu_uncacheable(legacy_cpu_uncacheable), .cpu_atomic(cpu_atomic), .cpu_rdata(legacy_rdata),
         .cpu_addr_ok(legacy_addr_ok), .cpu_data_ok(legacy_data_ok),
         .cpu_bus_error(legacy_bus_error), .cpu_cache_error(legacy_cache_error),
         .sim_parity_inject_valid(1'b0), .sim_parity_inject_tag(1'b0),

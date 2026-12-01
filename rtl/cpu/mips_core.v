@@ -512,6 +512,7 @@ module mips_core #(
         .cpu_wdata    (cpu_data_wdata),
         .cpu_be       (cpu_data_be),
         .cpu_uncacheable(cpu_data_uncacheable),
+        .cpu_atomic   (cpu_data_atomic),
         .cpu_rdata    (cpu_data_rdata),
         .cpu_addr_ok  (cpu_data_addr_ok),
         .cpu_data_ok  (cpu_data_data_ok),

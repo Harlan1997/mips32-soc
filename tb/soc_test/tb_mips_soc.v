@@ -2553,6 +2553,20 @@ module tb_mips_soc;
                 $display("LINUX_PROGRESS_TRACE cycle=%0d pc=%08h retire=%08h", linux_trace_cycle,
                          u_soc.u_impl.u_core_subsystem.u_core.u_cpu.u_mips_if_stage.pc,
                          linux_retire_count);
+`ifdef SOC_ENABLE_DUAL_CORE
+                if (u_soc.u_impl.smp_core1_release) begin
+                    $display("LINUX_CORE1_PROGRESS cycle=%0d pc=%08h status=%08h cause=%08h epc=%08h badv=%08h sp=%08h gp=%08h ra=%08h",
+                             linux_trace_cycle,
+                             u_soc.u_impl.g_dual_core.u_core1.u_core1.u_cpu.u_mips_if_stage.pc,
+                             u_soc.u_impl.g_dual_core.u_core1.u_core1.u_cpu.u_mips_cp0.cp0_status,
+                             u_soc.u_impl.g_dual_core.u_core1.u_core1.u_cpu.u_mips_cp0.cp0_cause,
+                             u_soc.u_impl.g_dual_core.u_core1.u_core1.u_cpu.u_mips_cp0.cp0_epc,
+                             u_soc.u_impl.g_dual_core.u_core1.u_core1.u_cpu.u_mips_cp0.cp0_badvaddr,
+                             u_soc.u_impl.g_dual_core.u_core1.u_core1.u_cpu.u_mips_id_stage.u_mips_regfile.regs[29],
+                             u_soc.u_impl.g_dual_core.u_core1.u_core1.u_cpu.u_mips_id_stage.u_mips_regfile.regs[28],
+                             u_soc.u_impl.g_dual_core.u_core1.u_core1.u_cpu.u_mips_id_stage.u_mips_regfile.regs[31]);
+                end
+`endif
             end
             if (linux_timer_heartbeat != 0 &&
                 ((linux_trace_cycle < 20) ||
@@ -3961,6 +3975,20 @@ module tb_mips_soc;
                  u_soc.u_impl.u_core_subsystem.u_core.u_cpu.u_mips_id_stage.u_mips_regfile.regs[29],
                  u_soc.u_impl.u_core_subsystem.u_core.u_cpu.u_mips_id_stage.u_mips_regfile.regs[28],
                  u_soc.u_impl.u_core_subsystem.u_core.u_cpu.u_mips_id_stage.u_mips_regfile.regs[31]);
+`ifdef SOC_ENABLE_DUAL_CORE
+        $display("LINUX_BOUNDED_END_CORE1 cycle=%0d pc=%08h wbpc=%08h wait=%b status=%08h cause=%08h epc=%08h badv=%08h sp=%08h gp=%08h ra=%08h",
+                 linux_trace_cycle,
+                 u_soc.u_impl.g_dual_core.u_core1.u_core1.u_cpu.u_mips_if_stage.pc,
+                 u_soc.u_impl.g_dual_core.u_core1.u_core1.u_cpu.wb_pc,
+                 u_soc.u_impl.g_dual_core.u_core1.u_core1.u_cpu.wait_state,
+                 u_soc.u_impl.g_dual_core.u_core1.u_core1.u_cpu.u_mips_cp0.cp0_status,
+                 u_soc.u_impl.g_dual_core.u_core1.u_core1.u_cpu.u_mips_cp0.cp0_cause,
+                 u_soc.u_impl.g_dual_core.u_core1.u_core1.u_cpu.u_mips_cp0.cp0_epc,
+                 u_soc.u_impl.g_dual_core.u_core1.u_core1.u_cpu.u_mips_cp0.cp0_badvaddr,
+                 u_soc.u_impl.g_dual_core.u_core1.u_core1.u_cpu.u_mips_id_stage.u_mips_regfile.regs[29],
+                 u_soc.u_impl.g_dual_core.u_core1.u_core1.u_cpu.u_mips_id_stage.u_mips_regfile.regs[28],
+                 u_soc.u_impl.g_dual_core.u_core1.u_core1.u_cpu.u_mips_id_stage.u_mips_regfile.regs[31]);
+`endif
         $display("LINUX_BOUNDED_END_UART ier=%02h iir=%02h fcr=%02h lcr=%02h mcr=%02h lsr=%02h msr=%02h scr=%02h dll=%02h dlm=%02h tx=%b rx_empty=%b tx_irq=%b rx_irq=%b",
                  u_soc.u_impl.u_peripheral_subsystem.u_apb_uart.ier_r,
                  u_soc.u_impl.u_peripheral_subsystem.u_apb_uart.iir,
@@ -5273,6 +5301,30 @@ module tb_mips_soc;
                      u_chk_scu_bridge.err_count, u_chk_m1_arb.err_count);
         end
     end
+
+`ifdef TB_LINUX_BOOT
+    // Behavioral external IEEE 802.3 Clause-22 MDIO PHY0 responder for Linux ethoc_mdio_probe
+    reg [15:0] sim_mdio_phy0_reg;
+    reg        sim_mdio_phy_out;
+    always @(*) begin
+        case (u_soc.u_impl.u_peripheral_subsystem.g_gateway_periphs.u_eth_mac.miiaddress[12:8])
+            5'd0:    sim_mdio_phy0_reg = 16'h2100; // BMCR: 100Mbps Full Duplex
+            5'd1:    sim_mdio_phy0_reg = 16'h782D; // BMSR: 100Base-TX FD, AN complete, Link UP
+            5'd2:    sim_mdio_phy0_reg = 16'h001C; // PHYID1
+            5'd3:    sim_mdio_phy0_reg = 16'hC816; // PHYID2
+            5'd4:    sim_mdio_phy0_reg = 16'h01E1; // ADVERTISE
+            5'd5:    sim_mdio_phy0_reg = 16'h45E1; // LPA
+            default: sim_mdio_phy0_reg = 16'h0000;
+        endcase
+        if (u_soc.u_impl.u_peripheral_subsystem.g_gateway_periphs.u_eth_mac.miiaddress[4:0] == 5'd0)
+            sim_mdio_phy_out = sim_mdio_phy0_reg[u_soc.u_impl.u_peripheral_subsystem.g_gateway_periphs.u_eth_mac.mii_bit_cnt[3:0]];
+        else
+            sim_mdio_phy_out = 1'b1;
+    end
+    initial begin
+        force u_soc.u_impl.eth_mdio_i = sim_mdio_phy_out;
+    end
+`endif
 `endif
 `endif
 
