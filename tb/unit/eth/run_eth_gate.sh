@@ -9,6 +9,7 @@ mkdir -p "${RUN_DIR}"
 cd "${RUN_DIR}"
 
 vcs -full64 -sverilog -timescale=1ns/1ps \
+    -cm line+cond+fsm+branch+tgl -cm_dir "${RUN_DIR}/simv.vdb" \
     "${ROOT_DIR}/rtl/clock/gray_counter.v" \
     "${ROOT_DIR}/rtl/clock/sync_2ff.v" \
     "${ROOT_DIR}/rtl/clock/async_fifo.v" \
@@ -17,7 +18,7 @@ vcs -full64 -sverilog -timescale=1ns/1ps \
     "${SCRIPT_DIR}/tb_eth_mac_top.sv" \
     -o "${RUN_DIR}/simv" > "${RUN_DIR}/compile.log" 2>&1
 
-"${RUN_DIR}/simv" > "${RUN_DIR}/sim.log" 2>&1
+"${RUN_DIR}/simv" -cm line+cond+fsm+branch+tgl -cm_dir "${RUN_DIR}/simv.vdb" > "${RUN_DIR}/sim.log" 2>&1
 cat "${RUN_DIR}/sim.log"
 grep -q "ETH_LOOPBACK_GATE_PASS" "${RUN_DIR}/sim.log"
 echo "eth-loopback-gate: PASS"

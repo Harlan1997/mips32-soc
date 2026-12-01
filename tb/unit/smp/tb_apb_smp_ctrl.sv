@@ -150,6 +150,45 @@ module tb_apb_smp_ctrl;
         if (!core1_soft_reset || core1_release) begin $display("FAIL T5 soft reset"); errors++; end
         $display("[PASS] T5: Core 1 soft reset control");
 
+        // 6. Full CSR & toggle closure sweep (all RW/RO/unmapped offsets + 0/F/A/5 walking)
+        begin
+            reg [31:0] pats [0:3];
+            int pi;
+            pats[0] = 32'h0000_0000;
+            pats[1] = 32'hFFFF_FFFF;
+            pats[2] = 32'hAAAA_AAAA;
+            pats[3] = 32'h5555_5555;
+            for (pi = 0; pi < 4; pi++) begin
+                apb_write(12'h000, pats[pi]); apb_read(12'h000, rval);
+                if (rval !== pats[pi]) begin $display("FAIL T6 boot_addr"); errors++; end
+                apb_write(12'h004, pats[pi]); apb_read(12'h004, rval);
+                if (rval !== pats[pi]) begin $display("FAIL T6 boot_arg"); errors++; end
+                apb_write(12'h030, pats[pi]); apb_read(12'h030, rval);
+                if (rval !== pats[pi]) begin $display("FAIL T6 mbox01"); errors++; end
+                apb_write(12'h034, pats[pi]); apb_read(12'h034, rval);
+                if (rval !== pats[pi]) begin $display("FAIL T6 mbox10"); errors++; end
+                apb_write(12'h040, pats[pi]); apb_read(12'h040, rval);
+                if (rval !== pats[pi]) begin $display("FAIL T6 aff0"); errors++; end
+                apb_write(12'h044, pats[pi]); apb_read(12'h044, rval);
+                if (rval !== pats[pi]) begin $display("FAIL T6 aff1"); errors++; end
+                ext_irq_src = pats[pi]; #1;
+                apb_read(12'h048, rval);
+                apb_read(12'h04C, rval);
+                apb_write(12'h010, pats[pi]); apb_read(12'h018, rval);
+                apb_write(12'h014, pats[pi]); apb_read(12'h018, rval);
+                apb_write(12'h020, pats[pi]); apb_read(12'h028, rval);
+                apb_write(12'h024, pats[pi]); apb_read(12'h028, rval);
+            end
+            // Unmapped default write & read + toggle paddr[11:0] all bits
+            apb_write(12'hFFF, 32'hDEAD_BEEF);
+            apb_read (12'hFFF, rval);
+            if (rval !== 32'd0) begin $display("FAIL T6 default read got=%08h", rval); errors++; end
+            apb_write(12'h555, 32'h1234_5678);
+            apb_read (12'hAAA, rval);
+            apb_read (12'h000, rval);
+        end
+        $display("[PASS] T6: Full CSR, default-decode & toggle closure sweep");
+
         if (errors == 0) begin
             $display("SMP_BOOT_GATE_PASS");
         end else begin

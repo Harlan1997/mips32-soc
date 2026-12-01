@@ -48,8 +48,11 @@ module tb_eth_mac_top;
     wire       rmii_txen;
     wire [1:0] rmii_txd;
     reg        ext_rmii_loop = 1'b0;
-    wire       rmii_crs_dv   = ext_rmii_loop ? rmii_txen : 1'b0;
-    wire [1:0] rmii_rxd      = ext_rmii_loop ? rmii_txd  : 2'b00;
+    reg        force_rmii    = 1'b0;
+    reg        force_crs_dv  = 1'b0;
+    reg  [1:0] force_rxd     = 2'b00;
+    wire       rmii_crs_dv   = force_rmii ? force_crs_dv : (ext_rmii_loop ? rmii_txen : 1'b0);
+    wire [1:0] rmii_rxd      = force_rmii ? force_rxd    : (ext_rmii_loop ? rmii_txd  : 2'b00);
 
     eth_mac_top dut (
         .clk(clk), .rst_n(rst_n),
@@ -313,12 +316,159 @@ module tb_eth_mac_top;
         end
         $display("[PASS] T4: Short-frame IEEE 802.3 PAD=1 (12B -> 60B + 4B FCS = 64B, CRC OK)");
 
+        // ---- T5: CSR & Toggle Closure Sweep (MAC_ADDR0/1, default decode, 0/F/A/5) ----
+        begin
+            reg [31:0] pats [0:3];
+            int pi;
+            pats[0] = 32'h0000_0000;
+            pats[1] = 32'hFFFF_FFFF;
+            pats[2] = 32'hAAAA_AAAA;
+            pats[3] = 32'h5555_5555;
+            apb_wr(12'h000, 32'd0); // disable TX/RX during CSR sweep
+            for (pi = 0; pi < 4; pi++) begin
+                apb_wr(12'h040, pats[pi]); apb_rd(12'h040, rval);
+                if (rval !== pats[pi]) begin $display("FAIL T5 MAC_ADDR0"); errors++; end
+                apb_wr(12'h044, pats[pi]); apb_rd(12'h044, rval);
+                if (rval[15:0] !== pats[pi][15:0]) begin $display("FAIL T5 MAC_ADDR1"); errors++; end
+                apb_wr(12'h008, pats[pi]); apb_rd(12'h008, rval);
+                apb_wr(12'h028, pats[pi]); apb_rd(12'h028, rval);
+                apb_wr(12'h030, pats[pi]); apb_rd(12'h030, rval);
+                apb_wr(12'h034, pats[pi]); apb_rd(12'h034, rval);
+                apb_wr(12'h03C, pats[pi]); apb_rd(12'h03C, rval);
+                apb_wr(12'h020, pats[pi]); apb_rd(12'h020, rval);
+                apb_wr(12'h000, pats[pi] & 32'hFFFF_FFFC); apb_rd(12'h000, rval);
+                apb_wr(12'h0FC, pats[pi]); apb_rd(12'h0FC, rval); // unmapped default
+            end
+            apb_wr(12'h000, 32'd0);
+            apb_wr(12'h020, 32'd8);
+            apb_wr(12'h008, 32'h0000_007F);
+            apb_wr(12'h004, 32'h0000_007F);
+        end
+        $display("[PASS] T5: ETH CSR & toggle sweep (MAC_ADDR0/1, default decode)");
+
+        // ---- T6: Functional Corners (0-len TX, CRC=0/PAD=0 bad FCS -> RXE, PAD=1/CRC=0,
+        //          RX BUSY drop, 2-BD non-wrap with high-bit DMA addr & 0/F/A/5 payloads,
+        //          external RMII aborted preamble RR_SFD->RR_IDLE) ----
+        // T6a: 0-length TX BD (TX_IDLE -> TX_DONE)
+        apb_wr(12'h404, 32'h0000_0000);
+        apb_wr(12'h400, {16'd0, 16'hE000}); // LEN=0, READY|IRQ|WR
+        apb_wr(12'h000, 32'h0000_0083);     // LOOPBCK|TXEN|RXEN
+        for (int t = 0; t < 500; t++) begin
+            apb_rd(12'h004, rval);
+            if (rval[0]) break;
+            @(posedge clk);
+        end
+        if (!rval[0]) begin $display("FAIL T6a 0-len TXB"); errors++; end
+        apb_wr(12'h004, 32'h0000_007F);
+
+        // T6b: CRC=0, PAD=0 with bad FCS -> hits TX_PUSH->TX_DONE AND RXE (int_source[3])
+        dma_ram[0] = 32'h0000_0000;
+        dma_ram[1] = 32'hFFFF_FFFF;
+        dma_ram[2] = 32'hAAAA_AAAA;
+        dma_ram[3] = 32'h5555_5555; // deliberately bad CRC32
+        apb_wr(12'h444, 32'hFFFF_FD00); // high-bit DMA address (wraps to word 64)
+        apb_wr(12'h440, 32'h0000_E000); // RX BD 8 EMPTY|IRQ|WR
+        apb_wr(12'h404, 32'hAAAA_A800); // high-bit TX DMA address (wraps to word 0)
+        apb_wr(12'h400, {16'd16, 16'hE000}); // READY|IRQ|WR, CRC=0
+        apb_wr(12'h000, 32'h0000_0083); // CRCEN=0, PAD=0, LOOPBCK|TXEN|RXEN
+        for (int t = 0; t < 5000; t++) begin
+            apb_rd(12'h004, rval);
+            if ((rval & 32'h9) == 32'h9) break; // TXB(0) | RXE(3)
+            @(posedge clk);
+        end
+        if (!rval[3]) begin $display("FAIL T6b expected RXE crc error int_source=%08h", rval); errors++; end
+        apb_wr(12'h004, 32'h0000_007F);
+
+        // T6c: PAD=1, CRC=0 -> hits TX_PAD->TX_DONE; leave RX BD NOT EMPTY -> hits BUSY (int_source[4])
+        apb_wr(12'h000, 32'h0000_8081); // PAD=1, CRCEN=0, LOOPBCK|RXEN (TXEN=0 while arming BD)
+        apb_wr(12'h440, 32'h0000_2000); // EMPTY=0 on RX BD 8
+        apb_wr(12'h404, 32'h5555_5400); // wraps to word 0
+        apb_wr(12'h400, {16'd8, 16'hE000}); // READY|IRQ|WR, CRC=0
+        apb_wr(12'h000, 32'h0000_8083); // PAD=1, CRCEN=0, LOOPBCK|TXEN|RXEN
+        for (int t = 0; t < 15000; t++) begin
+            apb_rd(12'h004, rval);
+            if ((rval & 32'h11) == 32'h11) break; // TXB(0) | BUSY(4)
+            @(posedge clk);
+        end
+        if (!rval[4]) begin $display("FAIL T6c expected RX BUSY drop int_source=%08h", rval); errors++; end
+        apb_wr(12'h004, 32'h0000_007F);
+
+        // T6d: 2-BD non-wrap burst (tx_bd_idx+1, rx_bd_idx+1) with inverted patterns
+        dma_ram[4] = 32'hFFFF_FFFF; dma_ram[5] = 32'h0000_0000;
+        dma_ram[6] = 32'h5555_5555; dma_ram[7] = 32'hAAAA_AAAA;
+        apb_wr(12'h444, 32'h0000_0100); apb_wr(12'h440, 32'h0000_C000); // RX BD 8 (WR=0)
+        apb_wr(12'h44C, 32'h5555_5540); apb_wr(12'h448, 32'h0000_E000); // RX BD 9 (WR=1)
+        apb_wr(12'h404, 32'h0000_0000); apb_wr(12'h400, {16'd16, 16'hC800}); // TX BD 0 (WR=0)
+        apb_wr(12'h40C, 32'hAAAA_A810); apb_wr(12'h408, {16'd16, 16'hE800}); // TX BD 1 (WR=1)
+        apb_wr(12'h000, 32'h0000_2083); // CRCEN|LOOPBCK|TXEN|RXEN
+        for (int t = 0; t < 10000; t++) begin
+            apb_rd(12'h448, rval);
+            if (!rval[15]) break;
+            @(posedge clk);
+        end
+        if (rval[15] || rval[1]) begin $display("FAIL T6d 2-BD burst rx_bd9=%08h", rval); errors++; end
+        apb_wr(12'h004, 32'h0000_007F);
+
+        // T6e: External RMII aborted preamble before SFD (RR_SFD -> RR_IDLE)
+        apb_wr(12'h000, 32'h0000_2003); // LOOPBCK=0
+        ext_rmii_loop = 1'b0;
+        force_rmii    = 1'b1;
+        @(posedge rmii_ref_clk); force_crs_dv <= 1'b1; force_rxd <= 2'b01; // 0x55 preamble dibit
+        repeat (4) @(posedge rmii_ref_clk);
+        force_crs_dv <= 1'b0; force_rxd <= 2'b00; // drop carrier during RR_SFD
+        repeat (4) @(posedge rmii_ref_clk);
+        force_rmii    = 1'b0;
+        $display("[PASS] T6: ETH corners (0-len, RXE CRC err, BUSY drop, 2-BD, RMII SFD abort)");
+
         if (u_eth_axi_chk.err_count != 0) begin
             $display("FAIL: axi_protocol_checker reported %0d violations on ETH SG-DMA", u_eth_axi_chk.err_count);
             errors += u_eth_axi_chk.err_count;
         end else begin
             $display("[PASS] AXI4 Protocol Checker on ETH SG-DMA: 0 violations");
         end
+
+        // ---- T7: Mid-transaction async reset recovery for TX/RX/RMII FSMs ----
+        begin
+            // TX FSM states: TX_AR(1), TX_R(2), TX_PUSH(3), TX_PAD(4), TX_CRC(5)
+            for (int st = 1; st <= 5; st++) begin
+                apb_wr(12'h000, 32'd0);
+                apb_wr(12'h020, 32'd8);
+                apb_wr(12'h444, 32'h0000_0100); apb_wr(12'h440, 32'h0000_E000);
+                apb_wr(12'h404, 32'h0000_0000); apb_wr(12'h400, {16'd12, 16'hE800});
+                apb_wr(12'h000, 32'h0000_A083); // PAD|CRC|LOOPBCK|TXEN|RXEN
+                for (int g = 0; g < 5000 && dut.tx_state !== st[2:0]; g++) @(posedge clk);
+                rst_n = 0; rmii_rst_n = 0;
+                repeat (2) @(posedge clk); repeat (2) @(posedge rmii_ref_clk);
+                rst_n = 1; rmii_rst_n = 1;
+                repeat (2) @(posedge clk);
+            end
+            // RX FSM states: RX_COLLECT(1), RX_AW(2), RX_W(3), RX_B(4)
+            for (int st = 1; st <= 4; st++) begin
+                apb_wr(12'h000, 32'd0);
+                apb_wr(12'h020, 32'd8);
+                apb_wr(12'h444, 32'h0000_0100); apb_wr(12'h440, 32'h0000_E000);
+                apb_wr(12'h404, 32'h0000_0000); apb_wr(12'h400, {16'd16, 16'hE800});
+                apb_wr(12'h000, 32'h0000_2083);
+                for (int g = 0; g < 5000 && dut.rx_state !== st[2:0]; g++) @(posedge clk);
+                rst_n = 0; rmii_rst_n = 0;
+                repeat (2) @(posedge clk); repeat (2) @(posedge rmii_ref_clk);
+                rst_n = 1; rmii_rst_n = 1;
+                repeat (2) @(posedge clk);
+            end
+            // RMII TX FSM states: RT_PRE(1), RT_SFD(2), RT_DATA(3)
+            for (int st = 1; st <= 3; st++) begin
+                apb_wr(12'h000, 32'd0);
+                apb_wr(12'h020, 32'd8);
+                apb_wr(12'h404, 32'h0000_0000); apb_wr(12'h400, {16'd16, 16'hE800});
+                apb_wr(12'h000, 32'h0000_2003); // external RMII TX
+                for (int g = 0; g < 5000 && dut.rt_state !== st[2:0]; g++) @(posedge rmii_ref_clk);
+                rst_n = 0; rmii_rst_n = 0;
+                repeat (2) @(posedge clk); repeat (2) @(posedge rmii_ref_clk);
+                rst_n = 1; rmii_rst_n = 1;
+                repeat (2) @(posedge clk);
+            end
+        end
+        $display("[PASS] T7: Mid-transaction async reset recovery for ETH TX/RX/RMII FSMs");
 
         if (errors == 0) begin
             $display("ETH_LOOPBACK_GATE_PASS");

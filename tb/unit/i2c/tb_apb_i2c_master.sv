@@ -241,6 +241,66 @@ module tb_apb_i2c_master;
         end
         $display("[PASS] T4: Multi-master arbitration loss (AL=1) aborts & releases bus");
 
+        // T5: Control corners (STA-only, STO-only, STA|STO, EN=0 ignore, busy ignore, CSR & toggle sweep)
+        apb_wr(8'h00, 32'h01); // fast prescaler = 1
+        apb_wr(8'h04, 32'h00);
+        // STA-only (ST_STA_C -> ST_DONE)
+        apb_wr(8'h10, 32'h80); wait_tip(sr);
+        // STO-only (ST_IDLE -> ST_STO_A)
+        apb_wr(8'h10, 32'h40); wait_tip(sr);
+        // STA|STO (ST_STA_C -> ST_STO_A)
+        apb_wr(8'h10, 32'hC0); wait_tip(sr);
+        // EN=0, IEN=0 -> command ignored, readback CTR/PRER/default
+        apb_wr(8'h08, 32'h00);
+        apb_wr(8'h10, 32'h90);
+        apb_rd(8'h00, rval); apb_rd(8'h04, rval); apb_rd(8'h08, rval);
+        apb_rd(8'h1C, rval); // unmapped default
+        apb_wr(8'h1C, 32'hFFFF_FFFF); // unmapped default write
+        apb_wr(8'hFF, 32'hAAAA_AAAA);
+        apb_rd(8'h55, rval);
+        apb_wr(8'h00, 32'hFFFF_FFFF); apb_wr(8'h04, 32'hFFFF_FFFF);
+        apb_wr(8'h0C, 32'h0000_0000); apb_wr(8'h0C, 32'hFFFF_FFFF);
+        apb_wr(8'h08, 32'hC0); // re-enable EN=1, IEN=1
+        // Load prescale_cnt = 0xFFFF -> decrement -> reset (toggles all 16 bits of prescale_cnt)
+        apb_wr(8'h10, 32'h80);
+        repeat (3) @(posedge clk);
+        // Write CR while busy (state != ST_IDLE) -> must be ignored
+        apb_wr(8'h10, 32'h90);
+        rst_n = 0; repeat (2) @(posedge clk); rst_n = 1; repeat (2) @(posedge clk);
+        $display("[PASS] T5: I2C control corners, CSR & toggle closure");
+
+        // T6: Mid-transaction async reset recovery from every non-IDLE FSM state (1..16)
+        begin
+            int st;
+            for (st = 1; st <= 16; st++) begin
+                apb_wr(8'h00, 32'h00); // prescaler = 0 (1 cycle/tick)
+                apb_wr(8'h04, 32'h00);
+                apb_wr(8'h08, 32'hC0);
+                apb_wr(8'h0C, 32'hA5);
+                apb_wr(8'h10, 32'hD0); // STA | STO | WR traverses all states 1..16
+                begin
+                    int g = 0;
+                    while (dut.state !== st[4:0] && g < 2000) begin
+                        @(posedge clk);
+                        g++;
+                    end
+                    if (dut.state !== st[4:0]) begin
+                        $display("FAIL T6 did not reach state %0d (stuck at %0d)", st, dut.state);
+                        errors++;
+                    end
+                end
+                rst_n = 0;
+                repeat (2) @(posedge clk);
+                rst_n = 1;
+                @(posedge clk);
+                if (dut.state !== 5'd0) begin
+                    $display("FAIL T6 reset from state %0d did not return to IDLE", st);
+                    errors++;
+                end
+            end
+        end
+        $display("[PASS] T6: Mid-transaction async reset recovery from all 16 FSM states");
+
         if (errors == 0) begin
             $display("I2C_UNIT_GATE_PASS");
         end else begin

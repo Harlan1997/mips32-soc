@@ -1406,6 +1406,16 @@ gateway-smp-perf-gate:
 	bash tb/perf/run_gateway_smp_perf_gate.sh
 .PHONY: gateway-smp-perf-gate
 
+scu-cov-closure-gate:
+	chmod +x tb/unit/coherency/run_scu_cov_gate.sh
+	RUN_DIR=$(BUILD_DIR)/unit_tb/scu_cov_closure bash tb/unit/coherency/run_scu_cov_gate.sh
+.PHONY: scu-cov-closure-gate
+
+v2-gateway-coverage-gate:
+	chmod +x tb/coverage/run_v2_gateway_coverage_gate.sh
+	RUN_DIR=$(BUILD_DIR)/coverage/v2_gateway_gate bash tb/coverage/run_v2_gateway_coverage_gate.sh
+.PHONY: v2-gateway-coverage-gate
+
 isa-compliance-cosim-gate:
 	chmod +x scripts/run_isa_compliance_cosim_gate.sh
 	RUN_DIR=$(BUILD_DIR)/isa_compliance_cosim bash scripts/run_isa_compliance_cosim_gate.sh
