@@ -1,7 +1,7 @@
 diff --git a/target/mips/tcg/fpu_helper.c b/target/mips/tcg/fpu_helper.c
 --- a/target/mips/tcg/fpu_helper.c
 +++ b/target/mips/tcg/fpu_helper.c
-@@ -1084,11 +1084,20 @@ uint64_t helper_float_rsqrt_d(CPUMIPSState *env, uint64_t fdt0)
+@@ -1084,10 +1084,17 @@ uint64_t helper_float_rsqrt_d(CPUMIPSState *env, uint64_t fdt0)
  
  uint32_t helper_float_rsqrt_s(CPUMIPSState *env, uint32_t fst0)
  {
@@ -21,7 +21,7 @@ diff --git a/target/mips/tcg/fpu_helper.c b/target/mips/tcg/fpu_helper.c
      update_fcr31(env, GETPC());
      return fst2;
  }
-@@ -1133,11 +1142,20 @@ uint64_t helper_float_rsqrt1_d(CPUMIPSState *env, uint64_t fdt0)
+@@ -1133,10 +1142,16 @@ uint64_t helper_float_rsqrt1_d(CPUMIPSState *env, uint64_t fdt0)
  
  uint32_t helper_float_rsqrt1_s(CPUMIPSState *env, uint32_t fst0)
  {

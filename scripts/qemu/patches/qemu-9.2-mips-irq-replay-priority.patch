@@ -1,7 +1,7 @@
 diff --git a/target/mips/tcg/sysemu/tlb_helper.c b/target/mips/tcg/sysemu/tlb_helper.c
 --- a/target/mips/tcg/sysemu/tlb_helper.c
 +++ b/target/mips/tcg/sysemu/tlb_helper.c
-@@ -1073,6 +1073,8 @@ void mips_cpu_do_interrupt(CPUState *cs)
+@@ -1073,8 +1073,27 @@ void mips_cpu_do_interrupt(CPUState *cs)
      bool update_badinstr = 0;
      target_ulong offset;
      int cause = -1;

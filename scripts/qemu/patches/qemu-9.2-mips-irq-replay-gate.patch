@@ -1,7 +1,7 @@
 diff --git a/target/mips/tcg/sysemu/tlb_helper.c b/target/mips/tcg/sysemu/tlb_helper.c
 --- a/target/mips/tcg/sysemu/tlb_helper.c
 +++ b/target/mips/tcg/sysemu/tlb_helper.c
-@@ -1410,10 +1410,17 @@ void mips_cpu_do_interrupt(CPUState *cs)
+@@ -1410,10 +1410,19 @@ void mips_cpu_do_interrupt(CPUState *cs)
  bool mips_cpu_exec_interrupt(CPUState *cs, int interrupt_request)
  {
      if (interrupt_request & CPU_INTERRUPT_HARD) {

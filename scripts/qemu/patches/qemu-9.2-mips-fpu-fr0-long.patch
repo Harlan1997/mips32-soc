@@ -59,7 +59,7 @@ diff --git a/target/mips/tcg/translate.c b/target/mips/tcg/translate.c
          {
              TCGv_i32 fp32 = tcg_temp_new_i32();
              TCGv_i64 fp64 = tcg_temp_new_i64();
-@@ -9883,7 +9883,8 @@
+@@ -9883,6 +9883,7 @@
          }
          break;
      case OPC_ROUND_L_D:
@@ -68,7 +68,7 @@ diff --git a/target/mips/tcg/translate.c b/target/mips/tcg/translate.c
 +        check_cp1_registers(ctx, fd); /* SOC_REF_FPU_FR0_LONG */
          {
              TCGv_i64 fp0 = tcg_temp_new_i64();
-@@ -9897,7 +9898,8 @@
+@@ -9897,6 +9898,7 @@
          }
          break;
      case OPC_TRUNC_L_D:
@@ -77,7 +77,7 @@ diff --git a/target/mips/tcg/translate.c b/target/mips/tcg/translate.c
 +        check_cp1_registers(ctx, fd); /* SOC_REF_FPU_FR0_LONG */
          {
              TCGv_i64 fp0 = tcg_temp_new_i64();
-@@ -9911,7 +9913,8 @@
+@@ -9911,6 +9913,7 @@
          }
          break;
      case OPC_CEIL_L_D:
@@ -86,7 +86,7 @@ diff --git a/target/mips/tcg/translate.c b/target/mips/tcg/translate.c
 +        check_cp1_registers(ctx, fd); /* SOC_REF_FPU_FR0_LONG */
          {
              TCGv_i64 fp0 = tcg_temp_new_i64();
-@@ -9925,7 +9928,8 @@
+@@ -9925,6 +9928,7 @@
          }
          break;
      case OPC_FLOOR_L_D:
@@ -95,7 +95,7 @@ diff --git a/target/mips/tcg/translate.c b/target/mips/tcg/translate.c
 +        check_cp1_registers(ctx, fd); /* SOC_REF_FPU_FR0_LONG */
          {
              TCGv_i64 fp0 = tcg_temp_new_i64();
-@@ -10246,7 +10250,8 @@
+@@ -10246,6 +10250,7 @@
          }
          break;
      case OPC_CVT_L_D:
@@ -113,7 +113,7 @@ diff --git a/target/mips/tcg/translate.c b/target/mips/tcg/translate.c
          {
              TCGv_i32 fp32 = tcg_temp_new_i32();
              TCGv_i64 fp64 = tcg_temp_new_i64();
-@@ -10291,7 +10296,8 @@
+@@ -10291,6 +10296,7 @@
          }
          break;
      case OPC_CVT_D_L:

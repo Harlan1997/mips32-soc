@@ -49,8 +49,11 @@ jobs:
           make soc-filelist-audit
           make vplan-traceability-gate
 
-      - name: Verification Python tooling unit tests & Makefile graph check
+      - name: Verification Python tooling unit tests, QEMU patch audit & Makefile graph check
         run: |
+          for p in scripts/qemu/patches/*.patch scripts/qemu/qemu_wait_replay.patch; do
+            git apply --stat "${p}" > /dev/null
+          done
           for t in scripts/test_*.py; do
             echo "=== Running ${t} ==="
             python3 "${t}"

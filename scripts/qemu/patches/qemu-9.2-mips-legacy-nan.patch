@@ -1,7 +1,7 @@
 diff --git a/target/mips/fpu_helper.h b/target/mips/fpu_helper.h
 --- a/target/mips/fpu_helper.h
 +++ b/target/mips/fpu_helper.h
-@@ -33,5 +33,5 @@ static inline void restore_snan_bit_mode(CPUMIPSState *env)
+@@ -33,7 +33,7 @@ static inline void restore_snan_bit_mode(CPUMIPSState *env)
      /*
       * With nan2008, SNaNs are silenced in the usual way.
       * Before that, SNaNs are not silenced; default nans are produced.
