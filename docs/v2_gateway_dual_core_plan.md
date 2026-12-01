@@ -96,3 +96,22 @@ flowchart TD
 3. **外设驱动兼容性**：Ethernet MAC 兼容 `ethoc`，I2C 兼容 `i2c-ocores`（clean-room RTL）。
 4. **以太网接口**：RMII 100M 先行（RGMII 1000M 留到 v2.x）。
 5. **实施启动**：本方案落盘为 `docs/v2_gateway_dual_core_plan.md`，并在 `v2-gateway` 分支立即执行 P0。
+
+---
+
+## 实施进展与实测基准（v2.0-rc8，F0–F7 全部闭环）
+
+- **`v2.0-rc6`（F0–F5）**：vPlan 门禁加固（`STALE_PASS` + 禁用错误正则）、cache/DDR4 广度回归、D-cache MESI dirty-alias 修复、全 SoC AXI 协议检查器 + SCU MESI 遥测、DDR4 APB CSR（`0x4000_6100`）+ JEDEC `SRE`/`tXS` + `timeout_inhibit` + VIC[9]。
+- **`v2.0-rc7`（F7）**：真实双核 MESI RTL（`P3_GATEWAY_SMP`）启动 Linux 6.6.0 SMP 至用户态 `/init`（`GATEWAY_SMP_LINUX_USERSPACE_GATE_PASS`，零 Oops/Panic/AXI 错，`SCU_MESI_TELEMETRY snoops=377073 interventions=21894 upgrades=6225`）。
+- **`v2.0-rc8`（F6）**：双核 SMP vs 单核性能与 ETH SG-DMA 吞吐实测闭环（`make gateway-smp-perf-gate` + `make perf-stream-memcpy-gate`，均通过 `SCU_MESI_TELEMETRY_PASS` 与 `FULL_SOC_AXI_CHECKERS_PASS`）：
+
+### F6 真实 RTL 基准汇总（`P3_GATEWAY_SMP`，Boot SRAM，裸机）
+
+| 基准项 | 单核 Cycles | 双核 Cycles | 2C / 1C 加速比 | 关键指标 |
+| :--- | ---: | ---: | ---: | :--- |
+| **Compute Kernel**（2048 次整型哈希/乘加） | 32,894 | 16,572 | **1.98x** | 1C IPC = 0.499（16,403 条退休指令，并行效率 99.2%） |
+| **STREAM Triad**（24,576 B，12 KB 工作集） | 63,878 | 22,927 | **2.79x** | 1C: 0.385 B/cyc（38.5 MB/s @100MHz）；2C: 1.072 B/cyc（107.2 MB/s @100MHz，双倍聚合 L1D 缓存容量带来超线性加速） |
+| **MESI Coherency Ping-Pong**（128 次 `M->M` 脏行交接） | — | 5,623 | — | **43.9 cycles / 次脏行交接**（`snoops=2359, interventions=482, upgrades=127`） |
+| **ETH SG-DMA Loopback**（8 × 128B = 1,024B 载荷） | — | 4,628 | — | **0.2213 B/cyc**（达 RMII 0.25 B/cyc 线速上限的 88.5%；50MHz RMII 约 **88.5 Mbps** / 100MHz 系统时钟投影 **177.0 Mbps**） |
+
+> 同步复核单核 `make perf-stream-memcpy-gate`（5/5 内核通过，@100MHz）：`stream_copy` 86.2 MB/s、`stream_scale` 71.2 MB/s、`stream_add` 90.6 MB/s、`stream_triad` 69.4 MB/s、`memcpy_word` 87.0 MB/s。

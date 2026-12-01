@@ -1399,6 +1399,13 @@ perf-stream-memcpy-gate:
 	RUN_DIR=$(BUILD_DIR)/perf/stream_memcpy bash tb/perf/run_stream_memcpy_gate.sh
 .PHONY: perf-stream-memcpy-gate
 
+gateway-smp-perf-gate:
+	chmod +x tb/perf/run_gateway_smp_perf_gate.sh
+	RUN_DIR=$(BUILD_DIR)/perf/gateway_smp_perf \
+	FW_DIR=$(BUILD_DIR)/firmware/gateway_smp_perf \
+	bash tb/perf/run_gateway_smp_perf_gate.sh
+.PHONY: gateway-smp-perf-gate
+
 isa-compliance-cosim-gate:
 	chmod +x scripts/run_isa_compliance_cosim_gate.sh
 	RUN_DIR=$(BUILD_DIR)/isa_compliance_cosim bash scripts/run_isa_compliance_cosim_gate.sh
