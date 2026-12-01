@@ -153,6 +153,10 @@ void core1_worker(void)
 {
     uint32_t r;
 
+    /* Exercise Core 1 local IPI alias decode (0x4000_A000 -> 0x4000_B000) & non-alias (0x4000_A040) */
+    (void)U32(0x4000A000u);
+    (void)U32(0x4000A040u);
+
     /* Phase 1: 2-Core parallel compute */
     while (SYNC_PHASE != PHASE_COMPUTE_2C) { }
     SYNC_C1_READY = PHASE_COMPUTE_2C;

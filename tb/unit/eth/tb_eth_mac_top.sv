@@ -91,7 +91,7 @@ module tb_eth_mac_top;
                     m_bvalid <= 0; m_awready <= 1; m_wready <= 0;
                     if (m_awvalid && m_awready) begin
                         m_awready   <= 0;
-                        m_wready    <= 1;
+                        m_wready    <= 0; // 1-cycle W backpressure exercises (m_wvalid && !m_wready)
                         w_word_addr <= m_awaddr[9:2];
                         m_bid       <= m_awid;
                         w_st        <= 1;
@@ -103,6 +103,8 @@ module tb_eth_mac_top;
                             if (m_wstrb[b]) dma_ram[w_word_addr][b*8 +: 8] <= m_wdata[b*8 +: 8];
                         m_wready <= 0;
                         w_st     <= 2;
+                    end else if (m_wvalid && !m_wready) begin
+                        m_wready <= 1;
                     end
                 end
                 2: begin
@@ -409,16 +411,59 @@ module tb_eth_mac_top;
         if (rval[15] || rval[1]) begin $display("FAIL T6d 2-BD burst rx_bd9=%08h", rval); errors++; end
         apb_wr(12'h004, 32'h0000_007F);
 
-        // T6e: External RMII aborted preamble before SFD (RR_SFD -> RR_IDLE)
+        // T6e: External RMII aborted preamble before SFD (RR_SFD -> RR_IDLE) + crs/rxd conds
         apb_wr(12'h000, 32'h0000_2003); // LOOPBCK=0
         ext_rmii_loop = 1'b0;
         force_rmii    = 1'b1;
-        @(posedge rmii_ref_clk); force_crs_dv <= 1'b1; force_rxd <= 2'b01; // 0x55 preamble dibit
+        @(posedge rmii_ref_clk); force_crs_dv <= 1'b0; force_rxd <= 2'b01; // crs=0, rxd=1
+        repeat (2) @(posedge rmii_ref_clk);
+        force_crs_dv <= 1'b1; force_rxd <= 2'b00; // crs=1, rxd=0
+        repeat (2) @(posedge rmii_ref_clk);
+        force_crs_dv <= 1'b1; force_rxd <= 2'b01; // 0x55 preamble dibit -> RR_SFD
         repeat (4) @(posedge rmii_ref_clk);
         force_crs_dv <= 1'b0; force_rxd <= 2'b00; // drop carrier during RR_SFD
         repeat (4) @(posedge rmii_ref_clk);
         force_rmii    = 1'b0;
-        $display("[PASS] T6: ETH corners (0-len, RXE CRC err, BUSY drop, 2-BD, RMII SFD abort)");
+
+        // T6f: MDIO command corners (pwdata[2:1]=00 ignored, write while mii_busy=1 ignored)
+        apb_wr(12'h02C, 32'h0000_0000); // neither RSTAT nor WCTRLDATA
+        apb_wr(12'h02C, 32'h0000_0002); // start RSTAT (mii_busy -> 1)
+        apb_wr(12'h02C, 32'h0000_0004); // write WCTRLDATA while mii_busy == 1 (ignored)
+        apb_rd(12'h03C, rval);
+        while (rval[1]) begin @(posedge clk); apb_rd(12'h03C, rval); end
+
+        // T6g: BD.PAD=1 with MODER.PAD=0, MODER.CRCEN=1 with BD.CRC=0, PAD=1 with LEN=64 (>=60),
+        //      and ring wrap via TX_BD_NUM / NUM_BDS-1 (WR=0 on last BD!)
+        apb_wr(12'h000, 32'd0); // reset ring indices via TX_BD_NUM=15 (TX: 0..14, RX: BD 15 only)
+        apb_wr(12'h020, 32'd2); // TX BDs 0..1, RX BDs 2..15
+        // First: BD.PAD=1 (bit12), MODER.PAD=0, MODER.CRCEN=1, BD.CRC=0 (LEN=12 -> padded to 60 + 4 CRC = 64)
+        apb_wr(12'h414, 32'h0000_0100); apb_wr(12'h410, 32'h0000_E000); // RX BD 2 (WR=1)
+        apb_wr(12'h404, 32'h0000_0000); apb_wr(12'h400, {16'd12, 16'hD000}); // TX BD 0: READY|IRQ|PAD, WR=0, CRC=0
+        apb_wr(12'h40C, 32'h0000_0000); apb_wr(12'h408, {16'd64, 16'hC800}); // TX BD 1: LEN=64 (>=60), WR=0 -> wraps via tx_bd_num!
+        apb_wr(12'h000, 32'h0000_2083); // MODER.PAD=0, CRCEN=1, LOOPBCK|TXEN|RXEN
+        for (int t = 0; t < 15000; t++) begin
+            apb_rd(12'h408, rval);
+            if (!rval[15]) break;
+            @(posedge clk);
+        end
+        apb_wr(12'h004, 32'h0000_007F);
+
+        // Second: PAD=1 with LEN=64 (>=60) + RX BD 15 with WR=0 (wraps via rx_bd_idx == NUM_BDS-1!)
+        apb_wr(12'h000, 32'd0);
+        apb_wr(12'h020, 32'd15); // TX BDs 0..14, RX BD 15 ONLY -> rx_bd_idx=15!
+        apb_wr(12'h47C, 32'h0000_0100); apb_wr(12'h478, 32'h0000_C000); // RX BD 15: EMPTY|IRQ, WR=0!
+        apb_wr(12'h404, 32'h0000_0000); apb_wr(12'h400, {16'd64, 16'hE800}); // TX BD 0: LEN=64, WR=1
+        apb_wr(12'h000, 32'h0000_A083); // MODER.PAD=1, CRCEN=1, LOOPBCK|TXEN|RXEN
+        for (int t = 0; t < 15000; t++) begin
+            apb_rd(12'h478, rval);
+            if (!rval[15]) break;
+            @(posedge clk);
+        end
+        if (rval[15]) begin $display("FAIL T6g RX BD15 wrap"); errors++; end
+        apb_wr(12'h004, 32'h0000_007F);
+        apb_wr(12'h000, 32'd0);
+        apb_wr(12'h020, 32'd8);
+        $display("[PASS] T6: ETH corners (0-len, RXE CRC err, BUSY drop, 2-BD, RMII SFD abort, PAD/CRC/ring-wrap)");
 
         if (u_eth_axi_chk.err_count != 0) begin
             $display("FAIL: axi_protocol_checker reported %0d violations on ETH SG-DMA", u_eth_axi_chk.err_count);

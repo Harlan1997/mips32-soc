@@ -53,7 +53,21 @@ urg -full64 -lca -dir "${RUN_DIR}/merged.vdb" \
     -report "${RUN_DIR}/report_signoff" \
     -log "${RUN_DIR}/urg_signoff.log" >/dev/null
 
-# 4. Validate >= 99.0% signoff coverage on all 6 v2.0 modules & 100% RAW FSM coverage
+# 3b. Signoff exclusion hygiene checks: zero checksum mismatches, zero invalid IDs, zero covered-object attempts
+if grep -E "UCAPI-EL-MCM|UCAPI-EL-EIBI|UCAPI-EL-EIVI" "${RUN_DIR}/urg_signoff.log" >/dev/null; then
+    echo "ERROR: exclusion checksum mismatch or invalid ID in ${RUN_DIR}/urg_signoff.log" >&2
+    grep -E "UCAPI-EL-MCM|UCAPI-EL-EIBI|UCAPI-EL-EIVI" "${RUN_DIR}/urg_signoff.log" >&2
+    exit 1
+fi
+if [ -f "${RUN_DIR}/report_signoff/attempts.log" ]; then
+    ATT_NON_COMMENT=$(grep -vcE '^\s*(//|$)' "${RUN_DIR}/report_signoff/attempts.log" || true)
+    if [ "${ATT_NON_COMMENT}" -ne 0 ]; then
+        echo "ERROR: ${ATT_NON_COMMENT} covered objects attempted to be excluded in attempts.log" >&2
+        exit 1
+    fi
+fi
+
+# 4. Validate >= 99.0% signoff coverage on all 6 v2.0 modules, 100% RAW FSM, and >= 93.0% RAW average
 python3 - "${RUN_DIR}/report_raw/modlist.txt" "${RUN_DIR}/report_signoff/modlist.txt" "${REPORT_MD}" <<'PY'
 import re
 import sys
@@ -106,13 +120,15 @@ for m in target_mods:
 
 avg_raw = sum(raw[m]["score"] for m in target_mods) / len(target_mods)
 avg_sig = sum(sig[m]["score"] for m in target_mods) / len(target_mods)
+if avg_raw < 93.0:
+    failures.append(f"v2.0 6-module RAW average {avg_raw:.2f}% < 93.00%")
 
 md = f"""# v2.0 Gateway Dual-Core SMP Merged Coverage Report
 
 - **Gate**: `make v2-gateway-coverage-gate` (`-flex_merge union -flex_merge code_union`, `-excl_strict`)
+- **Exclusion Hygiene**: **0** checksum mismatches (`UCAPI-EL-MCM`), **0** invalid IDs, **0** covered-object attempts, **0** FSM exclusions
 - **Merged Sources**: `scu_cov_closure` + `scu_mesi_litmus` + `eth_mac` + `i2c_master` + `smp_boot` + `gateway_smp_soc_e2e` + `gateway_smp_perf`
-- **FSM Exclusions**: **0** (all 4 FSM modules achieve **100.00% RAW** FSM coverage)
-- **v2.0 Module Average**: RAW = **{avg_raw:.2f}%**, Signoff (with audited structural exclusions) = **{avg_sig:.2f}%**
+- **v2.0 Module Average**: RAW = **{avg_raw:.2f}%**, Signoff (`-excl_strict`) = **{avg_sig:.2f}%**
 
 | Module | RAW Score | RAW Line | RAW Cond | RAW Toggle | RAW FSM | RAW Branch | Signoff Score (`-excl_strict`) |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |

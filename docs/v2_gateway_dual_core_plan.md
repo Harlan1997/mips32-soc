@@ -115,3 +115,18 @@ flowchart TD
 | **ETH SG-DMA Loopback**（8 × 128B = 1,024B 载荷） | — | 4,628 | — | **0.2213 B/cyc**（达 RMII 0.25 B/cyc 线速上限的 88.5%；50MHz RMII 约 **88.5 Mbps** / 100MHz 系统时钟投影 **177.0 Mbps**） |
 
 > 同步复核单核 `make perf-stream-memcpy-gate`（5/5 内核通过，@100MHz）：`stream_copy` 86.2 MB/s、`stream_scale` 71.2 MB/s、`stream_add` 90.6 MB/s、`stream_triad` 69.4 MB/s、`memcpy_word` 87.0 MB/s。
+
+### v2.0 Signoff 覆盖率闭环（`v2.0-rc10`，`make v2-gateway-coverage-gate` PASS）
+
+- **门禁硬约束**：0 checksum mismatch（`UCAPI-EL-MCM`）、0 无效排除 ID、0 覆盖项误排除（`attempts.log` 0 条）、**0 FSM 排除**、6 模块 RAW 均值 ≥ 93%、Signoff 全部 ≥ 99%。
+- **排除规模（全 6 模块总计）**：Line 仅 **7** 行（均为防御性 `default:` / 不可达下溢）、FSM **0** 条、Branch 仅 **14** 条、Cond 仅 **51** 条叶子行、Toggle 精确到未翻转 bit。
+
+| 模块 | RAW 综合 | RAW Line | RAW Cond | RAW Toggle | RAW FSM | RAW Branch | Signoff（`-excl_strict`） |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `apb_smp_ctrl` | **99.81%** | 100.00% | 100.00% | 99.24% | — | 100.00% | **100.00%** |
+| `scu_mesi` | **98.38%** | 99.34% | 96.58% | 97.78% | **100.00%** | 98.21% | **100.00%** |
+| `apb_i2c_master` | **94.14%** | 99.24% | 91.67% | 83.43% | **100.00%** | 96.36% | **100.00%** |
+| `eth_mac_top` | **93.90%** | 98.40% | 91.89% | 88.58% | **100.00%** | 90.60% | **100.00%** |
+| `scu_axi_bridge` | **93.42%** | 100.00% | 73.68% | 93.41% | **100.00%** | 100.00% | **100.00%** |
+| `dual_core_axi_subsystem` | **81.14%** | 100.00% | 92.59% | 31.96% | — | 100.00% | **100.00%** |
+| **6 模块均值** | **93.46%** | — | — | — | **100.00%** | — | **100.00%** |
