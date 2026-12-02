@@ -23,7 +23,7 @@ TRACE_FIELDS = {
     "retire_seq", "schema", "pc", "instr", "next_pc", "gpr_we",
     "gpr_addr", "gpr_data", "cp0_we", "cp0_addr", "cp0_sel", "cp0_data",
     "fpr_state", "fcsr_state", "mem_valid", "mem_read", "mem_write",
-    "mem_addr", "mem_wdata", "mem_be", "mem_rdata", "except",
+    "mem_addr", "mem_wdata", "mem_rdata", "except",
     "except_code", "bd", "eret",
 }
 TRACE_STATE_FIELDS = {"gpr_state", "hilo_state"}

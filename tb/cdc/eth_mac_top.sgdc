@@ -1,0 +1,9 @@
+current_design eth_mac_top
+
+# System AXI/APB clock (100 MHz) and RMII PHY reference clock (50 MHz) — asynchronous domains
+clock -name eth_mac_top.clk          -domain clk_sys  -period 10 -edge {0 5}
+clock -name eth_mac_top.rmii_ref_clk -domain clk_rmii -period 20 -edge {0 10}
+
+# Active-low resets for each clock domain
+reset -name eth_mac_top.rst_n      -value 0
+reset -name eth_mac_top.rmii_rst_n -value 0

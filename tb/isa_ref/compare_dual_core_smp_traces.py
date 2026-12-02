@@ -89,6 +89,7 @@ def compare_core(cpu_id: int, rtl_path: Path, qemu_path: Path):
     qi = 0
     compared = 0
     gpr_checks = 0
+    mem_checks = 0
     spin_skips_rtl = 0
     spin_skips_qemu = 0
 
@@ -96,13 +97,15 @@ def compare_core(cpu_id: int, rtl_path: Path, qemu_path: Path):
         r = rtl[ri]
         q = qemu[qi]
 
-        # If one side took an extra idle spin-wait iteration (e.g. 0 vs 1+ polls on IPI/barrier),
-        # fast-forward the spinning side to the loop-exit iteration at the exact same PC.
+        # Only allow spin-wait alignment on tight polling loops (<=6 insns) reading
+        # from apb_smp_ctrl (0x4000d8xx) or waiting on a peer synchronization word.
         if r["pc"] == q["pc"] and r["instr"] == q["instr"]:
             rd = int(r["rd"])
             if rd > 0 and r["wdata"] != q["gprs"][rd]:
-                q_spin = is_spin_iteration(qemu, qi, q["pc"])
-                r_spin = is_spin_iteration(rtl, ri, r["pc"])
+                ma_int = int(r.get("ma", "0"), 16)
+                is_smp_poll = (r.get("mr", 0) == 1) and ((ma_int & 0xFFFFF000) == 0x4000D000)
+                q_spin = is_spin_iteration(qemu, qi, q["pc"]) if is_smp_poll else 0
+                r_spin = is_spin_iteration(rtl, ri, r["pc"]) if is_smp_poll else 0
                 if q_spin > 0 and r_spin == 0:
                     qi += q_spin
                     spin_skips_qemu += q_spin
@@ -128,15 +131,45 @@ def compare_core(cpu_id: int, rtl_path: Path, qemu_path: Path):
                     f"  r{rd}: RTL={r['wdata']} != QEMU={q_val}"
                 )
             gpr_checks += 1
+        # Verify memory load/store value & address consistency against QEMU post-commit GPRs
+        if r.get("mr", 0) == 1 and rd > 0:
+            # For LW/LL (opcode 0x23 / 0x30), RTL mem read value must equal QEMU post-commit r[rd]
+            opc = (int(r["instr"], 16) >> 26) & 0x3F
+            if opc in (0x23, 0x30):
+                if r["mv"] != q["gprs"][rd]:
+                    raise SystemExit(
+                        f"FAIL CPU {cpu_id} MEM-READ mismatch at compared={compared} "
+                        f"(pc={r['pc']}, ma={r['ma']}): RTL mv={r['mv']} != QEMU r{rd}={q['gprs'][rd]}"
+                    )
+                mem_checks += 1
+        elif r.get("mw", 0) == 1:
+            # For SW (opcode 0x2B), RTL store data must equal QEMU r[rt]
+            insn_w = int(r["instr"], 16)
+            opc = (insn_w >> 26) & 0x3F
+            rt = (insn_w >> 16) & 0x1F
+            if opc == 0x2B:
+                if r["mv"] != q["gprs"][rt]:
+                    raise SystemExit(
+                        f"FAIL CPU {cpu_id} MEM-WRITE mismatch at compared={compared} "
+                        f"(pc={r['pc']}, ma={r['ma']}): RTL mv={r['mv']} != QEMU r{rt}={q['gprs'][rt]}"
+                    )
+                mem_checks += 1
         ri += 1
         qi += 1
         compared += 1
+
+    # Verify both traces finished together (no silent early truncation)
+    if abs((len(rtl) - ri) - (len(qemu) - qi)) > 8:
+        raise SystemExit(
+            f"FAIL CPU {cpu_id}: trailing trace length mismatch "
+            f"(rtl_rem={len(rtl) - ri}, qemu_rem={len(qemu) - qi})"
+        )
 
     print(
         f"[PASS] CPU {cpu_id}: compared {compared} canonical insns "
         f"(raw RTL={len(rtl_raw)} spin_collapsed={rtl_collapsed + spin_skips_rtl}, "
         f"raw QEMU={len(qemu_raw)} spin_collapsed={qemu_collapsed + spin_skips_qemu}), "
-        f"GPR writes verified={gpr_checks}, 0 mismatches"
+        f"GPR writes verified={gpr_checks}, MEM ops verified={mem_checks}, 0 mismatches"
     )
     return compared, gpr_checks
 

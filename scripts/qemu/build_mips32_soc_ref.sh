@@ -2,7 +2,15 @@
 set -euo pipefail
 
 ROOT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-QEMU_SRC=${QEMU_SRC:-"${ROOT_DIR}/build/deps/src/qemu-9.2.0"}
+if [[ -z "${QEMU_SRC:-}" ]]; then
+    if [[ -x "${ROOT_DIR}/build/deps/src/qemu-9.2.0/configure" ]]; then
+        QEMU_SRC="${ROOT_DIR}/build/deps/src/qemu-9.2.0"
+    elif [[ -x "/data/disk/tmp/mips32-soc/qemu-9.2.0/configure" ]]; then
+        QEMU_SRC="/data/disk/tmp/mips32-soc/qemu-9.2.0"
+    else
+        QEMU_SRC="${ROOT_DIR}/build/deps/src/qemu-9.2.0"
+    fi
+fi
 QEMU_BUILD=${QEMU_BUILD:-"${QEMU_SRC}/build-mipsel-softmmu"}
 QEMU_BUILD_JOBS=${QEMU_BUILD_JOBS:-1}
 QEMU_CONFIGURE="${QEMU_SRC}/configure"

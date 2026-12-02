@@ -43,6 +43,8 @@ if [[ ! -x "${QEMU_BIN}" ]]; then
 fi
 KERNEL=$(realpath "${KERNEL}")
 
+mkdir -p "${RUN_DIR}"
+
 # Reused image bundles are validated before starting either producer.  A
 # generated bundle is validated again after the RTL child creates it below.
 if [[ -n "${LINUX_IMAGE_DIR}" && "${REUSE_LINUX_IMAGE}" == "1" ]]; then

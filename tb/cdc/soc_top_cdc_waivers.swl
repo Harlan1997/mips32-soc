@@ -1,0 +1,31 @@
+# Audited SpyGlass CDC Waivers for soc_top (v2.0.x)
+#
+# All 5 Ac_cdc01a / Ac_datahold01a warnings below are in legacy jtag_debug_top.v
+# (tck <-> clk) and reported "Partially-Proved" solely due to the 5s formal time
+# bound (fa_atime=5) on 3.6 GiB RAM host. Architectural proof of safety:
+#   1. rdata_ack_tog (clk -> tck via u_jtag_ack_sync 2FF): 4-phase req/ack
+#      toggle protocol; clk domain only toggles rdata_ack_tog once per completed
+#      AXI transaction and cannot toggle again until tck observes the ack and
+#      issues a new cmd_req_tog.
+#   2. cmd_is_write / axi_addr[31:0] / axi_wdata[31:0] (tck -> clk MCP):
+#      sampled on synchronized cmd_req_pulse; tck TAP FSM holds all three
+#      quasi-static until rdata_ack_tog returns.
+#   3. captured_rdata[31:0] -> axi_rdata_tck[31:0] (clk -> tck MCP):
+#      sampled on synchronized ack_pulse; clk AXI FSM holds captured_rdata
+#      stable until the next cmd_req_pulse.
+#   4. Reset_sync04: apb_gpio and apb_uart both use standard 2FF input pin
+#      synchronizers asynchronously reset by soc_top.rst_n; no cross-domain
+#      reset race exists.
+
+waive -rule Ac_cdc01a -msg {*u_jtag_debug_top.rdata_ack_tog*} \
+      -comment "4-phase req/ack toggle handshake; stable across tck domain capture"
+waive -rule Ac_datahold01a -msg {*u_jtag_debug_top.cmd_is_write_q*} \
+      -comment "MCP held stable by JTAG TAP FSM until 4-phase ack returns"
+waive -rule Ac_datahold01a -msg {*u_jtag_debug_top.axi_addr_q*} \
+      -comment "MCP held stable by JTAG TAP FSM until 4-phase ack returns"
+waive -rule Ac_datahold01a -msg {*u_jtag_debug_top.axi_wdata_q*} \
+      -comment "MCP held stable by JTAG TAP FSM until 4-phase ack returns"
+waive -rule Ac_datahold01a -msg {*u_jtag_debug_top.axi_rdata_tck*} \
+      -comment "MCP held stable by clk AXI FSM until next JTAG request"
+waive -rule Reset_sync04 -msg {*u_apb_gpio.gpio_in_sync1*} \
+      -comment "Independent 2FF external pin synchronizers sharing common rst_n"

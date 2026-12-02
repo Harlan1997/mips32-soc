@@ -202,13 +202,15 @@ if [ "${coverage_enabled}" = "1" ]; then
             [ -f "$f" ] && urg_el_args+=(-elfile "$f")
         done
         urg -dir simv.vdb "${urg_el_args[@]}" -excl_strict -report textReportFinal -format text
-    elif [[ "${VCS_EXTRA_ARGS:-}" == *"SOC_ENABLE_DUAL_CORE"* || "${VCS_EXTRA_ARGS:-}" == *"SOC_GATEWAY_PERIPHS_ENABLE"* ]] && [ -d "${ROOT_DIR}/tb/coverage/v2_gateway_exclusions" ]; then
+    elif [[ "${VCS_EXTRA_ARGS:-}" == *"SOC_ENABLE_DUAL_CORE"* && "${VCS_EXTRA_ARGS:-}" == *"SOC_GATEWAY_PERIPHS_ENABLE"* ]] && [ -d "${ROOT_DIR}/tb/coverage/v2_gateway_exclusions" ]; then
         urg -dir simv.vdb \
             -elfile "${ROOT_DIR}/tb/coverage/v2_gateway_exclusions/v2_gateway_line.el" \
             -elfile "${ROOT_DIR}/tb/coverage/v2_gateway_exclusions/v2_gateway_cond.el" \
             -elfile "${ROOT_DIR}/tb/coverage/v2_gateway_exclusions/v2_gateway_tgl.el" \
             -elfile "${ROOT_DIR}/tb/coverage/v2_gateway_exclusions/v2_gateway_branch.el" \
             -excl_strict -report textReportFinal -format text
+    elif [[ "${VCS_EXTRA_ARGS:-}" == *"SOC_ENABLE_DUAL_CORE"* ]]; then
+        echo "URG exclusion application: SKIPPED for bare dual-core config without gateway peripherals (raw coverage in textReportRaw)"
     else
         urg -dir simv.vdb -elfile "${ROOT_DIR}/tb/coverage/product_exclusions.el" -excl_strict -report textReportFinal -format text
     fi

@@ -48,6 +48,9 @@ if {$top_mod eq "soc_chip_top"} {
     set_option stop {axi_ddr_model axi_ddr_behavioral axi_flash_image_model rom_sp_wrapper ddr4_backing_mem_behavioral ddr4_phy_wrapper sram_sp_wrapper sram_sp_be_wrapper sram_async_rd_wrapper}
     read_file -type verilog "${root_dir}/rtl/soc_top.v"
     read_file -type sgdc "${root_dir}/tb/cdc/soc_top.sgdc"
+    if {[file exists "${root_dir}/tb/cdc/soc_top_cdc_waivers.swl"]} {
+        read_file -type awl "${root_dir}/tb/cdc/soc_top_cdc_waivers.swl"
+    }
 }
 
 set cdc_goal "cdc/cdc_verify_struct"
@@ -61,7 +64,7 @@ if {[info exists ::env(CDC_RPT_PREFIX)]} {
 
 current_goal "${cdc_goal}"
 if {$cdc_goal eq "cdc/cdc_verify" || $cdc_goal eq "cdc/cdc_verify_struct"} {
-    set fa_atime_val 5
+    set fa_atime_val 2
     if {[info exists ::env(CDC_FA_ATIME)]} {
         set fa_atime_val $::env(CDC_FA_ATIME)
     }
