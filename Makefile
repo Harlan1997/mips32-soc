@@ -1416,6 +1416,11 @@ v2-gateway-coverage-gate:
 	RUN_DIR=$(BUILD_DIR)/coverage/v2_gateway_gate bash tb/coverage/run_v2_gateway_coverage_gate.sh
 .PHONY: v2-gateway-coverage-gate
 
+v2-whole-chip-coverage-gate:
+	chmod +x tb/coverage/run_v2_whole_chip_coverage_gate.sh
+	RUN_DIR=$(BUILD_DIR)/coverage/v2_whole_chip_gate bash tb/coverage/run_v2_whole_chip_coverage_gate.sh
+.PHONY: v2-whole-chip-coverage-gate
+
 isa-compliance-cosim-gate:
 	chmod +x scripts/run_isa_compliance_cosim_gate.sh
 	RUN_DIR=$(BUILD_DIR)/isa_compliance_cosim bash scripts/run_isa_compliance_cosim_gate.sh

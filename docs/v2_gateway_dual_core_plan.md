@@ -130,3 +130,13 @@ flowchart TD
 | `scu_axi_bridge` | **93.42%** | 100.00% | 73.68% | 93.41% | **100.00%** | 100.00% | **100.00%** |
 | `dual_core_axi_subsystem` | **81.14%** | 100.00% | 92.59% | 31.96% | — | 100.00% | **100.00%** |
 | **6 模块均值** | **93.46%** | — | — | — | **100.00%** | — | **100.00%** |
+
+### 全芯片（Whole-Chip）v2.0 Signoff 合并覆盖率（`v2.0-rc11`，`make v2-whole-chip-coverage-gate` PASS）
+
+- **合并来源**：全芯片商用基线（`merged_commercial.vdb`，373 tests）+ 5 个 v2.0 `strict_check` 单元测试（`scu_cov_closure`、`scu_mesi_litmus`、`eth_mac`、`i2c_master`、`smp_boot`），全套使用 `-cm_instr strict_check -cm_hier`（仅监测 DUT RTL，0 testbench 污染）。
+- **排除卫生**：**0** checksum mismatch（`UCAPI-EL-MCM`）、**0** 无效排除 ID（`UCAPI-EL-EIBI`/`UCAPI-EL-EIVI`），排除总大小 699 KB（`tb/coverage/v2_whole_chip_exclusions/`）。
+
+| 口径 | SCORE | LINE | COND | TOGGLE | FSM | BRANCH | Functional Groups |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **全芯片 v2.0 RAW（零排除）** | **94.56%** | 98.78% | 92.79% | 93.98% | 92.42% | 94.85% | **100.00%** |
+| **全芯片 v2.0 Signoff（`-excl_strict`）** | **99.12%** | 100.00% | 100.00% | 99.76% | 95.85% | 100.00% | **100.00%** |

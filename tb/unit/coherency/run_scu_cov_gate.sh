@@ -8,8 +8,13 @@ RUN_DIR=${RUN_DIR:-"${ROOT_DIR}/build/unit_tb/scu_cov_closure"}
 mkdir -p "${RUN_DIR}"
 cd "${RUN_DIR}"
 
+cat > "${RUN_DIR}/cov.cfg" <<'EOF'
++tree tb_scu_cov_closure.u_scu
++tree tb_scu_cov_closure.u_bridge
+EOF
+
 vcs -full64 -sverilog -timescale=1ns/1ps \
-    -cm line+cond+fsm+branch+tgl -cm_dir "${RUN_DIR}/simv.vdb" \
+    -cm line+cond+fsm+branch+tgl -cm_instr strict_check -cm_hier "${RUN_DIR}/cov.cfg" -cm_dir "${RUN_DIR}/simv.vdb" \
     "${ROOT_DIR}/rtl/cpu/scu_mesi.v" \
     "${ROOT_DIR}/rtl/cpu/scu_axi_bridge.v" \
     "${SCRIPT_DIR}/tb_scu_cov_closure.sv" \

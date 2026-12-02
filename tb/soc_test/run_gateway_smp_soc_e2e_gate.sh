@@ -11,7 +11,7 @@ make -C "${ROOT_DIR}/tb/soc_test/fw" FW_NAME=gateway_smp_soc_e2e OUT_DIR="${FW_D
 
 FW_HEX="${FW_HEX}" \
 RUN_DIR="${RUN_DIR}" \
-VCS_EXTRA_ARGS="+define+SOC_ENABLE_DUAL_CORE +define+SOC_GATEWAY_PERIPHS_ENABLE ${ROOT_DIR}/tb/uvm_tb/checkers/axi_protocol_checker.sv" \
+VCS_EXTRA_ARGS="+define+SOC_ENABLE_DUAL_CORE +define+SOC_GATEWAY_PERIPHS_ENABLE -cm_instr strict_check -cm_hier ${ROOT_DIR}/tb/coverage/cov_tb_mips_soc_clean.cfg ${ROOT_DIR}/tb/uvm_tb/checkers/axi_protocol_checker.sv" \
 "${SCRIPT_DIR}/run.sh"
 
 grep -q "DUAL_CORE_EBASE_CPUNUM core0=0 core1=1" "${RUN_DIR}/sim.log"
