@@ -85,6 +85,17 @@ typedef struct MIPS32SocRefState {
     MemoryRegion qspi_window;
     MemoryRegion ddr_status_window;
     MemoryRegion ipi_window[2];
+    MemoryRegion smp_ctrl_window;
+    MIPSCPU *cpu1;
+    uint32_t smp_boot_addr;
+    uint32_t smp_boot_arg;
+    uint32_t smp_boot_ctrl;
+    uint8_t  smp_ipi_c0;
+    uint8_t  smp_ipi_c1;
+    uint32_t smp_mbox_c0_to_c1;
+    uint32_t smp_mbox_c1_to_c0;
+    uint32_t smp_irq_aff_c0;
+    uint32_t smp_irq_aff_c1;
     MemoryRegion uart_mmu_alias;
     MemoryRegion uart_mmu_odd_alias;
     MemoryRegion apb;
@@ -276,6 +287,7 @@ typedef struct MIPS32SocRefState {
 
 typedef struct MIPS32SocRefResetData {
     MIPSCPU *cpu;
+    uint32_t cpu_id;
     uint64_t vector;
     target_ulong fdt_addr;
     target_ulong rng_env_addr;
@@ -4218,6 +4230,63 @@ static const MemoryRegionOps soc_ref_apb_ops = {
     .valid = { .min_access_size = 1, .max_access_size = 4 },
 };
 
+static void soc_ref_smp_ctrl_update_irqs(MIPS32SocRefState *s)
+{
+    /* Match RTL mips_soc_impl.v: smp_ipi_irq_c1 drives Core 1 ext_int[1] (IP[3]). */
+    if (s->cpu1) {
+        qemu_set_irq(s->cpu1->env.irq[3], s->smp_ipi_c1 != 0);
+    }
+}
+
+static uint64_t soc_ref_smp_ctrl_read(void *opaque, hwaddr addr, unsigned size)
+{
+    MIPS32SocRefState *s = opaque;
+    (void)size;
+    switch (addr & 0xFCULL) {
+    case 0x00: return s->smp_boot_addr;
+    case 0x04: return s->smp_boot_arg;
+    case 0x08: return s->smp_boot_ctrl & 0x00010003U;
+    case 0x18: return s->smp_ipi_c0;
+    case 0x28: return s->smp_ipi_c1;
+    case 0x30: return s->smp_mbox_c0_to_c1;
+    case 0x34: return s->smp_mbox_c1_to_c0;
+    case 0x40: return s->smp_irq_aff_c0;
+    case 0x44: return s->smp_irq_aff_c1;
+    case 0x48: return s->pic_raw & s->smp_irq_aff_c0;
+    case 0x4C: return s->pic_raw & s->smp_irq_aff_c1;
+    default:   return 0;
+    }
+}
+
+static void soc_ref_smp_ctrl_write(void *opaque, hwaddr addr, uint64_t val,
+                                   unsigned size)
+{
+    MIPS32SocRefState *s = opaque;
+    uint32_t v = (uint32_t)val;
+    (void)size;
+    switch (addr & 0xFCULL) {
+    case 0x00: s->smp_boot_addr = v; break;
+    case 0x04: s->smp_boot_arg  = v; break;
+    case 0x08: s->smp_boot_ctrl = v & 0x00010003U; break;
+    case 0x10: s->smp_ipi_c0   |= (uint8_t)(v & 0xFFU); soc_ref_smp_ctrl_update_irqs(s); break;
+    case 0x14: s->smp_ipi_c0   &= (uint8_t)~(v & 0xFFU); soc_ref_smp_ctrl_update_irqs(s); break;
+    case 0x20: s->smp_ipi_c1   |= (uint8_t)(v & 0xFFU); soc_ref_smp_ctrl_update_irqs(s); break;
+    case 0x24: s->smp_ipi_c1   &= (uint8_t)~(v & 0xFFU); soc_ref_smp_ctrl_update_irqs(s); break;
+    case 0x30: s->smp_mbox_c0_to_c1 = v; break;
+    case 0x34: s->smp_mbox_c1_to_c0 = v; break;
+    case 0x40: s->smp_irq_aff_c0 = v; break;
+    case 0x44: s->smp_irq_aff_c1 = v; break;
+    default: break;
+    }
+}
+
+static const MemoryRegionOps soc_ref_smp_ctrl_ops = {
+    .read = soc_ref_smp_ctrl_read,
+    .write = soc_ref_smp_ctrl_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    .valid = { .min_access_size = 4, .max_access_size = 4 },
+};
+
 static void soc_ref_cpu_reset(void *opaque)
 {
     MIPS32SocRefResetData *reset = opaque;
@@ -4233,6 +4302,7 @@ static void soc_ref_cpu_reset(void *opaque)
     /* Match the opt-in RTL SRSCtl static HSS field.  CSS/PSS/ESS remain
      * software and exception controlled below this implementation. */
     env->CP0_SRSCtl = soc_ref_rtl_cp0_identity ? 0U : (0xfU << 23);
+    env->CP0_EBase = (env->CP0_EBase & ~0x3ffU) | (reset->cpu_id & 0x3ffU);
     env->active_tc.PC = reset->vector & ~(target_ulong)1;
     if (reset->vector & 1) {
         env->hflags |= MIPS_HFLAG_M16;
@@ -4532,6 +4602,12 @@ static void mips32_soc_ref_init(MachineState *machine)
                           "mips32-soc-ref.ipi-core1-window", 0x40);
     memory_region_add_subregion_overlap(system_memory, SOC_APB_BASE + 0xb000,
                                         &state->ipi_window[1], 2);
+    state->smp_boot_addr = 0xBFC00000U;
+    state->smp_irq_aff_c0 = 0xFFFFFFFFU;
+    memory_region_init_io(&state->smp_ctrl_window, NULL, &soc_ref_smp_ctrl_ops,
+                          state, "mips32-soc-ref.smp-ctrl-window", 0x100);
+    memory_region_add_subregion_overlap(system_memory, SOC_APB_BASE + 0xd800,
+                                        &state->smp_ctrl_window, 4);
     /* The RTL product-MMU firmware uses the prototype PFN encoding
      * 0x01000217 for its C000_9000 wired mapping.  Under standard MIPS
      * EntryLo decoding that resolves to physical 0x0400_0000, while the
@@ -4657,6 +4733,7 @@ static void mips32_soc_ref_init(MachineState *machine)
 
     reset = g_new0(MIPS32SocRefResetData, 1);
     reset->cpu = cpu;
+    reset->cpu_id = 0;
     reset->fdt_addr = fdt_loaded ?
                       cpu_mips_phys_to_kseg0(NULL, fdt_base) : 0;
     reset->rng_env_addr = soc_ref_write_linux_rng_env();
@@ -4674,6 +4751,17 @@ static void mips32_soc_ref_init(MachineState *machine)
 
     cpu_mips_irq_init_cpu(cpu);
     cpu_mips_clock_init(cpu);
+
+    if (machine->smp.cpus >= 2) {
+        MIPS32SocRefResetData *reset1 = g_new0(MIPS32SocRefResetData, 1);
+        state->cpu1 = mips_cpu_create_with_clock(machine->cpu_type, cpuclk, false);
+        *reset1 = *reset;
+        reset1->cpu = state->cpu1;
+        reset1->cpu_id = 1;
+        qemu_register_reset(soc_ref_cpu_reset, reset1);
+        cpu_mips_irq_init_cpu(state->cpu1);
+        cpu_mips_clock_init(state->cpu1);
+    }
 }
 
 static void mips32_soc_ref_machine_init(MachineClass *mc)
@@ -4775,7 +4863,7 @@ static void mips32_soc_ref_machine_init(MachineClass *mc)
                                    "software-mmu-bootrom-guest",
                                    soc_ref_get_software_mmu_bootrom_guest,
                                    soc_ref_set_software_mmu_bootrom_guest);
-    mc->max_cpus = 1;
+    mc->max_cpus = 2;
 };
 
 DEFINE_MACHINE("mips32-soc-ref", mips32_soc_ref_machine_init)

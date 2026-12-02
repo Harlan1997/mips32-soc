@@ -3796,6 +3796,98 @@ module tb_mips_soc;
         $display("DUAL_CORE_CORE1_ACTIVE pc=%08h", u_soc.u_impl.g_dual_core.u_core1.u_core1.u_cpu.u_mips_if_stage.pc);
     end
 
+    // Dual-core SMP retire trace capture (Core 0 + Core 1 simultaneous JSONL)
+    integer dc_trace_fd0;
+    integer dc_trace_fd1;
+    longint unsigned dc_cycle_cnt;
+    longint unsigned dc_seq0;
+    longint unsigned dc_seq1;
+    string dc_trace_path0;
+    string dc_trace_path1;
+
+    initial begin
+        dc_trace_fd0 = 0;
+        dc_trace_fd1 = 0;
+        dc_cycle_cnt = 0;
+        dc_seq0 = 0;
+        dc_seq1 = 0;
+        if ($value$plusargs("DUAL_CORE_TRACE_C0=%s", dc_trace_path0)) begin
+            dc_trace_fd0 = $fopen(dc_trace_path0, "w");
+        end
+        if ($value$plusargs("DUAL_CORE_TRACE_C1=%s", dc_trace_path1)) begin
+            dc_trace_fd1 = $fopen(dc_trace_path1, "w");
+        end
+    end
+
+    always @(posedge clk) begin
+        if (!rst_n) begin
+            dc_cycle_cnt <= 0;
+            dc_seq0      <= 0;
+            dc_seq1      <= 0;
+        end else begin
+            dc_cycle_cnt <= dc_cycle_cnt + 1;
+            if (dc_trace_fd0 != 0 &&
+                u_soc.u_impl.u_core_subsystem.u_core.u_cpu.wb_valid === 1'b1) begin
+                logic c0_we;
+                logic [4:0] c0_rd;
+                logic [31:0] c0_wd;
+                logic c0_mr, c0_mw;
+                logic [31:0] c0_ma, c0_mv;
+                c0_we = (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.wb_reg_write === 1'b1) &&
+                        (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.wb_commit_valid === 1'b1) &&
+                        !((u_soc.u_impl.u_core_subsystem.u_core.u_cpu.wb_except_req === 1'b1) &&
+                          (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.wb_arch_valid === 1'b1)) &&
+                        (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.wb_waddr != 5'd0);
+                c0_rd = c0_we ? u_soc.u_impl.u_core_subsystem.u_core.u_cpu.wb_waddr : 5'd0;
+                c0_wd = c0_we ? u_soc.u_impl.u_core_subsystem.u_core.u_cpu.wb_wdata : 32'd0;
+                c0_mr = (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.wb_mem_read_trace === 1'b1);
+                c0_mw = (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.wb_mem_write_trace === 1'b1);
+                c0_ma = u_soc.u_impl.u_core_subsystem.u_core.u_cpu.wb_ex_out;
+                c0_mv = c0_mw ? u_soc.u_impl.u_core_subsystem.u_core.u_cpu.wb_val_rt :
+                                u_soc.u_impl.u_core_subsystem.u_core.u_cpu.wb_rdata_selected;
+                $fwrite(dc_trace_fd0,
+                        "{\"cpu\":0,\"seq\":%0d,\"cycle\":%0d,\"pc\":\"%08h\",\"instr\":\"%08h\",\"rd\":%0d,\"wdata\":\"%08h\",\"mr\":%0d,\"mw\":%0d,\"ma\":\"%08h\",\"mv\":\"%08h\"}\n",
+                        dc_seq0, dc_cycle_cnt,
+                        u_soc.u_impl.u_core_subsystem.u_core.u_cpu.wb_pc,
+                        u_soc.u_impl.u_core_subsystem.u_core.u_cpu.wb_inst,
+                        c0_rd, c0_wd, c0_mr, c0_mw, c0_ma, c0_mv);
+                dc_seq0 <= dc_seq0 + 1;
+            end
+            if (dc_trace_fd1 != 0 &&
+                u_soc.u_impl.g_dual_core.u_core1.u_core1.u_cpu.wb_valid === 1'b1) begin
+                logic c1_we;
+                logic [4:0] c1_rd;
+                logic [31:0] c1_wd;
+                logic c1_mr, c1_mw;
+                logic [31:0] c1_ma, c1_mv;
+                c1_we = (u_soc.u_impl.g_dual_core.u_core1.u_core1.u_cpu.wb_reg_write === 1'b1) &&
+                        (u_soc.u_impl.g_dual_core.u_core1.u_core1.u_cpu.wb_commit_valid === 1'b1) &&
+                        !((u_soc.u_impl.g_dual_core.u_core1.u_core1.u_cpu.wb_except_req === 1'b1) &&
+                          (u_soc.u_impl.g_dual_core.u_core1.u_core1.u_cpu.wb_arch_valid === 1'b1)) &&
+                        (u_soc.u_impl.g_dual_core.u_core1.u_core1.u_cpu.wb_waddr != 5'd0);
+                c1_rd = c1_we ? u_soc.u_impl.g_dual_core.u_core1.u_core1.u_cpu.wb_waddr : 5'd0;
+                c1_wd = c1_we ? u_soc.u_impl.g_dual_core.u_core1.u_core1.u_cpu.wb_wdata : 32'd0;
+                c1_mr = (u_soc.u_impl.g_dual_core.u_core1.u_core1.u_cpu.wb_mem_read_trace === 1'b1);
+                c1_mw = (u_soc.u_impl.g_dual_core.u_core1.u_core1.u_cpu.wb_mem_write_trace === 1'b1);
+                c1_ma = u_soc.u_impl.g_dual_core.u_core1.u_core1.u_cpu.wb_ex_out;
+                c1_mv = c1_mw ? u_soc.u_impl.g_dual_core.u_core1.u_core1.u_cpu.wb_val_rt :
+                                u_soc.u_impl.g_dual_core.u_core1.u_core1.u_cpu.wb_rdata_selected;
+                $fwrite(dc_trace_fd1,
+                        "{\"cpu\":1,\"seq\":%0d,\"cycle\":%0d,\"pc\":\"%08h\",\"instr\":\"%08h\",\"rd\":%0d,\"wdata\":\"%08h\",\"mr\":%0d,\"mw\":%0d,\"ma\":\"%08h\",\"mv\":\"%08h\"}\n",
+                        dc_seq1, dc_cycle_cnt,
+                        u_soc.u_impl.g_dual_core.u_core1.u_core1.u_cpu.wb_pc,
+                        u_soc.u_impl.g_dual_core.u_core1.u_core1.u_cpu.wb_inst,
+                        c1_rd, c1_wd, c1_mr, c1_mw, c1_ma, c1_mv);
+                dc_seq1 <= dc_seq1 + 1;
+            end
+        end
+    end
+
+    final begin
+        if (dc_trace_fd0 != 0) $fclose(dc_trace_fd0);
+        if (dc_trace_fd1 != 0) $fclose(dc_trace_fd1);
+    end
+
 `ifndef SOC_COHERENCY_LL_SC
 `ifndef SOC_COHERENCY_FW_STRESS
 `ifndef SOC_L2_E2E

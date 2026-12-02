@@ -1421,6 +1421,13 @@ v2-whole-chip-coverage-gate:
 	RUN_DIR=$(BUILD_DIR)/coverage/v2_whole_chip_gate bash tb/coverage/run_v2_whole_chip_coverage_gate.sh
 .PHONY: v2-whole-chip-coverage-gate
 
+dual-core-smp-diff-gate:
+	chmod +x tb/isa_ref/run_dual_core_smp_diff_gate.sh tb/isa_ref/compare_dual_core_smp_traces.py
+	RUN_DIR=$(BUILD_DIR)/isa_ref/dual_core_smp_diff \
+	FW_DIR=$(BUILD_DIR)/firmware/dual_core_smp_diff \
+	bash tb/isa_ref/run_dual_core_smp_diff_gate.sh
+.PHONY: dual-core-smp-diff-gate
+
 isa-compliance-cosim-gate:
 	chmod +x scripts/run_isa_compliance_cosim_gate.sh
 	RUN_DIR=$(BUILD_DIR)/isa_compliance_cosim bash scripts/run_isa_compliance_cosim_gate.sh
