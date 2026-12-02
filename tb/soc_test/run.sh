@@ -196,6 +196,19 @@ if [ "${coverage_enabled}" = "1" ]; then
     urg -dir simv.vdb -report textReportRaw -format text
     if [ "${SKIP_URG_EXCLUSION_CHECK:-0}" = "1" ]; then
         echo "URG exclusion application: SKIPPED by explicit caller opt-in"
+    elif [ -n "${URG_EXCL_DIR:-}" ] && [ -d "${URG_EXCL_DIR}" ]; then
+        urg_el_args=()
+        for f in "${URG_EXCL_DIR}"/*.el; do
+            [ -f "$f" ] && urg_el_args+=(-elfile "$f")
+        done
+        urg -dir simv.vdb "${urg_el_args[@]}" -excl_strict -report textReportFinal -format text
+    elif [[ "${VCS_EXTRA_ARGS:-}" == *"SOC_ENABLE_DUAL_CORE"* || "${VCS_EXTRA_ARGS:-}" == *"SOC_GATEWAY_PERIPHS_ENABLE"* ]] && [ -d "${ROOT_DIR}/tb/coverage/v2_gateway_exclusions" ]; then
+        urg -dir simv.vdb \
+            -elfile "${ROOT_DIR}/tb/coverage/v2_gateway_exclusions/v2_gateway_line.el" \
+            -elfile "${ROOT_DIR}/tb/coverage/v2_gateway_exclusions/v2_gateway_cond.el" \
+            -elfile "${ROOT_DIR}/tb/coverage/v2_gateway_exclusions/v2_gateway_tgl.el" \
+            -elfile "${ROOT_DIR}/tb/coverage/v2_gateway_exclusions/v2_gateway_branch.el" \
+            -excl_strict -report textReportFinal -format text
     else
         urg -dir simv.vdb -elfile "${ROOT_DIR}/tb/coverage/product_exclusions.el" -excl_strict -report textReportFinal -format text
     fi

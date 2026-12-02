@@ -60,7 +60,7 @@ if {[info exists ::env(CDC_RPT_PREFIX)]} {
 }
 
 current_goal "${cdc_goal}"
-if {$cdc_goal eq "cdc/cdc_verify"} {
+if {$cdc_goal eq "cdc/cdc_verify" || $cdc_goal eq "cdc/cdc_verify_struct"} {
     set fa_atime_val 5
     if {[info exists ::env(CDC_FA_ATIME)]} {
         set fa_atime_val $::env(CDC_FA_ATIME)
