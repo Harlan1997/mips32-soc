@@ -77,13 +77,13 @@ QEMU_MARKER_WATCHDOG_SECONDS=${QEMU_MARKER_WATCHDOG_SECONDS:-21600}
 QEMU_TERMINAL_DRAIN_SECONDS=${QEMU_TERMINAL_DRAIN_SECONDS:-1}
 RTL_SIM_SEED=${RTL_SIM_SEED:-}
 # QEMU observes the terminal marker before its producer-local shutdown tail.
-# Forty-two retirements retain the scheduled UART boundary while matching the
+# Forty-three retirements retain the scheduled UART boundary while matching the
 # current RTL stream after the comparator's reviewed alignment records are
 # accounted for.
 # The RTL terminal monitor emits one producer-only retire record on the
 # cycle after the marker write.  Keep QEMU through that same post-marker
 # boundary so the strict FIFO comparison has a peer for the final RTL record.
-QEMU_TERMINAL_DRAIN_RECORDS=${QEMU_TERMINAL_DRAIN_RECORDS:-42}
+QEMU_TERMINAL_DRAIN_RECORDS=${QEMU_TERMINAL_DRAIN_RECORDS:-43}
 RTL_WATCHDOG_CYCLES=${RTL_WATCHDOG_CYCLES:-1000000000}
 LINUX_VCS_EXTRA_ARGS=${LINUX_VCS_EXTRA_ARGS:-}
 CPU_CYCLE_SCHEDULE_INTERVAL=${CPU_CYCLE_SCHEDULE_INTERVAL:-8}
