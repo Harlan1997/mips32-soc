@@ -71,7 +71,6 @@ def vcs_file_list():
         "rtl/perips/rom_sp_wrapper.v",
         "rtl/perips/jtag_debug_top.v",
         "rtl/cache/sram_sp_wrapper.v",
-        "rtl/cache/sram_async_rd_wrapper.v",
         "rtl/cache/dcache.v",
         "rtl/cache/icache.v",
         "rtl/soc_fabric.v",

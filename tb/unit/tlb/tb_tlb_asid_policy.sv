@@ -158,6 +158,7 @@ module tb_tlb_asid_policy;
         .asid            (asid),
         .config_k0       (config_k0),
         .is_kernel       (is_kernel),
+        .is_supervisor   (1'b0),
         .tlb_lookup_va   (mmu_tlb_va),
         .tlb_lookup_asid (mmu_tlb_asid),
         .tlb_lookup_hit  (tlb_hit),

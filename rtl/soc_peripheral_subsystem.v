@@ -10,12 +10,19 @@ module soc_peripheral_subsystem #(
     parameter ENABLE_QSPI_SHARED_ARB = 1'b0,
     parameter ENABLE_QSPI_QUAD = 1'b0,
     parameter ENABLE_DUAL_CORE_IPI = 1'b0,
-    parameter ENABLE_GATEWAY_PERIPHS = 1'b0
+    parameter ENABLE_GATEWAY_PERIPHS = 1'b0,
+    parameter SPLIT_PAD_IF = 1'b0,
+    parameter USE_EXT_SYS_RST = 1'b0
 ) (
     input  wire        clk,
     input  wire        rst_n,
+    input  wire        sys_rst_n,
+    input  wire        scan_mode,
 
     inout  wire [31:0] gpio_pins,
+    input  wire [31:0] gpio_in,
+    output wire [31:0] gpio_out,
+    output wire [31:0] gpio_oe,
 
     input  wire        uart_rx,
     output wire        uart_tx,
@@ -185,9 +192,12 @@ module soc_peripheral_subsystem #(
     input  wire        fabric_timeout_irq
 );
 
-    // The watchdog remains in the always-on domain. All bridge/peripheral
-    // state is reset by the one-cycle watchdog request below.
-    wire        periph_rst_n = rst_n & ~wdt_reset;
+    // The watchdog remains in the always-on domain (rst_n = soc_por_n). All
+    // bridge/peripheral state uses AASD-synchronized sys_rst_n (soc_rst_n) when
+    // integrated in mips_soc_impl, or scan-bypassed (rst_n & ~wdt_reset) standalone.
+    wire        periph_rst_n = USE_EXT_SYS_RST ? sys_rst_n
+                                               : (scan_mode ? rst_n : (rst_n & ~wdt_reset));
+    wire        _unused_periph_rst_cfg = &{1'b0, sys_rst_n, scan_mode};
 
     wire [31:0] apb_paddr;
     wire [31:0] mmu_context_prdata;
@@ -455,7 +465,7 @@ module soc_peripheral_subsystem #(
     );
 
     apb_mmu_context_status #(.TIMEOUT_CYCLES(64)) u_apb_mmu_context_status (
-        .clk(clk), .rst_n(rst_n), .psel(mmu_context_sel), .penable(apb_penable),
+        .clk(clk), .rst_n(periph_rst_n), .psel(mmu_context_sel), .penable(apb_penable),
         .pwrite(apb_pwrite), .paddr(apb_paddr[7:0]), .pwdata(apb_pwdata),
         .prdata(mmu_context_prdata), .pready(mmu_context_pready),
         .pslverr(mmu_context_pslverr), .invalidate_valid(tlb_inv_en),
@@ -572,7 +582,9 @@ module soc_peripheral_subsystem #(
         .irq                  (qspi_irq)
     );
 
-    apb_gpio u_apb_gpio (
+    apb_gpio #(
+        .SPLIT_PAD_IF    (SPLIT_PAD_IF)
+    ) u_apb_gpio (
         .pclk            (clk),
         .presetn         (periph_rst_n),
 
@@ -585,7 +597,10 @@ module soc_peripheral_subsystem #(
         .pready          (gpio_pready),
         .pslverr         (gpio_pslverr),
 
-        .gpio_pins       (gpio_pins)
+        .gpio_pins       (gpio_pins),
+        .gpio_in         (gpio_in),
+        .gpio_out        (gpio_out),
+        .gpio_oe         (gpio_oe)
     );
 
     // DMA v2 + v2.0 Gateway Ethernet MAC SG-DMA shared AXI4 Master arbitration
@@ -696,12 +711,13 @@ module soc_peripheral_subsystem #(
             );
 
             // Synchronize system reset into independent 50 MHz RMII clock domain
-            wire rmii_rst_n;
+            wire rmii_rst_sync_n;
             reset_sync #(.STAGES(2)) u_rmii_rst_sync (
                 .clk       (rmii_ref_clk),
                 .rst_pre_n (periph_rst_n),
-                .rst_n     (rmii_rst_n)
+                .rst_n     (rmii_rst_sync_n)
             );
+            wire rmii_rst_n = scan_mode ? rst_n : rmii_rst_sync_n;
 
             // 0x4000_E000: Clean-room Ethernet MAC (Linux ethoc compatible, RMII + AXI SG-DMA)
             eth_mac_top u_eth_mac (

@@ -11,6 +11,10 @@
 +incdir+rtl/ddr
 +incdir+rtl/perips
 +incdir+rtl/clock
++incdir+rtl/io
+
+// Foundry IO Pad Ring cells
+rtl/io/pad_cells.v
 
 // Clock & Reset primitives
 rtl/clock/async_fifo.v
@@ -42,7 +46,6 @@ rtl/cpu/mips_cpu.v
 rtl/cpu/mips_ejtag_unit.v
 rtl/cpu/mips_ex_mem_reg.v
 rtl/cpu/mips_ex_stage.v
-rtl/cpu/mips_fpu.v
 rtl/cpu/mips_id_ex_reg.v
 rtl/cpu/mips_id_stage.v
 rtl/cpu/mips_if_id_reg.v
@@ -66,7 +69,6 @@ rtl/cpu/mmu_ipi_shootdown.v
 rtl/cpu/mmu_page_frame_allocator.v
 rtl/cpu/mmu_page_table_allocator.v
 rtl/cpu/mmu_tlb_shootdown_mailbox.v
-rtl/cpu/scu_mesi.v
 
 // AXI interconnect
 rtl/axi/axi2apb_bridge.v
@@ -74,12 +76,10 @@ rtl/axi/axi_timeout_guard.v
 rtl/axi/axi_crossbar.v
 rtl/axi/axi_id_tracker.v
 rtl/axi/axi_read_timeout_guard.v
-rtl/axi/axi_timeout_guard.v
 
 // Cache & SRAM macro wrappers
 rtl/cache/sram_sp_wrapper.v
 rtl/cache/sram_sp_be_wrapper.v
-rtl/cache/sram_async_rd_wrapper.v
 rtl/cache/icache.v
 rtl/cache/dcache.v
 rtl/cache/l1_cache_nb.v
@@ -94,7 +94,6 @@ rtl/cache/l2_cache.v
 rtl/ddr/axi_ddr4_dfi_controller.v
 rtl/ddr/ddr4_cmd_scheduler.v
 rtl/ddr/ddr4_phy_wrapper.v
-rtl/ddr/ddr4_cmd_scheduler.v
 rtl/ddr/ddr_subsys_wrapper.v
 
 // Synthesizable peripherals & on-chip memory controllers (WP1/WP2/WP4)

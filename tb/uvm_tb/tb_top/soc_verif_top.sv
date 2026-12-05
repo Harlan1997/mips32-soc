@@ -111,20 +111,31 @@ module soc_verif_top (
         .ENABLE_DDR4_STATUS_FATAL (1'b0)
 `endif
     ) u_dut (
-        .clk          (clk),
-        .rst_n        (rst_n),
+        .clk           (clk),
+        .por_n         (rst_n),
+        .rst_n         (rst_n),
+        .scan_mode     (1'b0),
+        .mbist_mode    (1'b0),
+        .wdt_reset_out (),
 
-        .gpio_pins    (gpio_pins),
+        .gpio_pins     (gpio_pins),
+        .gpio_in       (32'd0),
+        .gpio_out      (),
+        .gpio_oe       (),
 
-        .spi_sclk     (spi_sclk),
-        .spi_cs_n     (spi_cs_n),
-        .spi_mosi     (spi_mosi),
-        .spi_miso     (spi_miso),
+        .spi_sclk      (spi_sclk),
+        .spi_cs_n      (spi_cs_n),
+        .spi_mosi      (spi_mosi),
+        .spi_miso      (spi_miso),
+        .qspi_io_in    (4'd0),
+        .qspi_io_out   (),
+        .qspi_io_oen_p (),
 
-        .tck          (tck),
-        .tms          (tms),
-        .tdi          (tdi),
-        .tdo          (tdo),
+        .tck           (tck),
+        .trst_n        (rst_n),
+        .tms           (tms),
+        .tdi           (tdi),
+        .tdo           (tdo),
 
         .ext_awid     (ext_awid),
         .ext_awaddr   (ext_awaddr),

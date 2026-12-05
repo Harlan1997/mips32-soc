@@ -44,7 +44,9 @@ module soc_top #(
         .HARDWARE_WALKER_PTBR   (HARDWARE_WALKER_PTBR),
         .ENABLE_UART_PINS (1'b1),
         // Frozen RTL baseline: x1 SPI is the default; quad is opt-in per gate.
-        .ENABLE_QSPI_QUAD (1'b0)
+        // Multi-clock RMII/I2C/MDIO Gateway pins live on soc_chip_top.
+        .ENABLE_QSPI_QUAD       (1'b0),
+        .ENABLE_GATEWAY_PERIPHS (1'b0)
     ) u_soc (
         .clk          (clk),
         .rst_n        (rst_n),

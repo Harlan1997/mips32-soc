@@ -2,40 +2,41 @@
 // File Name: sram_sp_wrapper_formal_stub.v
 // Design:    Sound Over-Approximating Formal Abstraction for sram_sp_wrapper
 // Description:
-//   Replaces the large DEPTH x WIDTH SRAM storage array with an unconstrained
-//   (free-input) read model during FPV of cache controllers (icache/dcache).
-//   Because the stub can return any value on read (while holding rdata stable
-//   when re == 0, matching the synchronous read port contract), any safety
-//   property proven with this stub is soundly guaranteed for the concrete SRAM.
+//   Replaces the DEPTH x WIDTH 1RW SRAM storage array with an unconstrained
+//   (free-input) synchronous read model during FPV of cache controllers.
+//   Holds rdata stable whenever no synchronous read occurs.
 // =============================================================================
 
 module sram_sp_wrapper #(
-    parameter DEPTH      = 64,
-    parameter WIDTH      = 256,
-    parameter ADDR_W     = 6,
-    parameter RESET_ZERO = 1
+    parameter integer DEPTH  = 64,
+    parameter integer WIDTH  = 256,
+    parameter integer ADDR_W = 6
 ) (
     input  wire              clk,
-    input  wire              rst_n,
-    input  wire              re,
-    input  wire [ADDR_W-1:0] raddr,
-    output reg  [WIDTH-1:0]  rdata,
-    input  wire              we,
-    input  wire [ADDR_W-1:0] waddr,
+    input  wire              cen,
+    input  wire              wen,
+    input  wire [ADDR_W-1:0] addr,
     input  wire [WIDTH-1:0]  wdata,
-    input  wire [ADDR_W-1:0] c_raddr,
-    output wire [WIDTH-1:0]  c_rdata
+    output reg  [WIDTH-1:0]  rdata,
+
+    input  wire              mbist_en,
+    input  wire              mbist_cen,
+    input  wire              mbist_wen,
+    input  wire [ADDR_W-1:0] mbist_addr,
+    input  wire [WIDTH-1:0]  mbist_wdata,
+    output wire [WIDTH-1:0]  mbist_rdata,
+    input  wire [2:0]        ema,
+    input  wire [1:0]        emaw,
+    input  wire              ret1n
 );
-    // Unconstrained free nets in VC Formal (sound over-approximation of SRAM contents)
     wire [WIDTH-1:0] f_sync_rdata;
-    wire [WIDTH-1:0] f_comb_rdata;
+    wire             eff_cen = mbist_en ? mbist_cen : cen;
+    wire             eff_wen = mbist_en ? mbist_wen : wen;
 
-    assign c_rdata = f_comb_rdata;
+    assign mbist_rdata = rdata;
 
-    always @(posedge clk or negedge rst_n) begin
-        if (!rst_n) begin
-            rdata <= {WIDTH{1'b0}};
-        end else if (re) begin
+    always @(posedge clk) begin
+        if (ret1n && !eff_cen && eff_wen) begin
             rdata <= f_sync_rdata;
         end
     end

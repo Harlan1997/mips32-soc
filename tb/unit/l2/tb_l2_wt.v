@@ -28,11 +28,11 @@ module tb_l2_wt;
     l2_cache_wt #(.SIZE_BYTES(32768)) dut (
         .clk(clk), .rst_n(rst_n),
         .s_awid(s_awid), .s_awaddr(s_awaddr), .s_awlen(s_awlen), .s_awsize(s_awsize),
-        .s_awburst(s_awburst), .s_awvalid(s_awvalid), .s_awready(s_awready),
+        .s_awburst(s_awburst), .s_awcache(4'b1111), .s_awvalid(s_awvalid), .s_awready(s_awready),
         .s_wdata(s_wdata), .s_wstrb(s_wstrb), .s_wlast(s_wlast), .s_wvalid(s_wvalid), .s_wready(s_wready),
         .s_bid(s_bid), .s_bresp(s_bresp), .s_bvalid(s_bvalid), .s_bready(s_bready),
         .s_arid(s_arid), .s_araddr(s_araddr), .s_arlen(s_arlen), .s_arsize(s_arsize),
-        .s_arburst(s_arburst), .s_arvalid(s_arvalid), .s_arready(s_arready),
+        .s_arburst(s_arburst), .s_arcache(4'b1111), .s_arvalid(s_arvalid), .s_arready(s_arready),
         .s_rid(s_rid), .s_rdata(s_rdata), .s_rresp(s_rresp), .s_rlast(s_rlast),
         .s_rvalid(s_rvalid), .s_rready(s_rready),
         .m_awid(m_awid), .m_awaddr(m_awaddr), .m_awlen(m_awlen), .m_awsize(m_awsize),

@@ -284,7 +284,7 @@ module tb_reset_combinations;
     wire [31:0] sr_rdata;
 
     axi_sram #(.MEM_DEPTH_WORDS(64)) u_axi_sram (
-        .clk(clk), .rst_n(sram_rst_n),
+        .clk(clk), .rst_n(sram_rst_n), .mbist_mode(1'b0),
         .s_awid(sr_awid), .s_awaddr(sr_awaddr), .s_awlen(sr_awlen),
         .s_awsize(sr_awsize), .s_awburst(sr_awburst),
         .s_awvalid(sr_awvalid), .s_awready(sr_awready),

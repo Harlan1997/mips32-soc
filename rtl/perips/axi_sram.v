@@ -1,11 +1,11 @@
 // =============================================================================
 // File Name: axi_sram.v
-// Design:    AXI4 On-Chip Boot SRAM Controller (Productized 128 KB Default)
+// Design:    AXI4 On-Chip Boot SRAM Controller (True 1RW 4-Bank 128 KB Default)
 // Description:
-//   Synthesizable AXI4 slave controller for on-chip synchronous SRAM backed by
-//   foundry-replaceable `sram_sp_be_wrapper`. Supports INCR, FIXED, and WRAP
-//   bursts, byte-lane write strobes, and 0-extra-cycle synchronous macro reads
-//   via look-ahead address generation.
+//   Synthesizable AXI4 slave controller for on-chip synchronous Single-Port
+//   (1RW) SRAM backed by foundry-replaceable `sram_sp_be_wrapper` (4 x 8192x32b
+//   macros for 128 KB). Arbitrates AXI read vs write bursts cleanly onto the
+//   single shared 1RW SRAM port with zero combinational cross-channel paths.
 // =============================================================================
 
 module axi_sram #(
@@ -19,6 +19,7 @@ module axi_sram #(
 ) (
     input  wire        clk,
     input  wire        rst_n,
+    input  wire        mbist_mode,
 
     // AXI4 Slave Interface
     // AW Channel
@@ -97,10 +98,15 @@ module axi_sram #(
     endfunction
 
     // =========================================================================
-    // Read Logic
+    // Read & Write FSMs (serialized onto single-port 1RW SRAM)
     // =========================================================================
-    localparam R_IDLE  = 2'd0;
-    localparam R_BURST = 2'd1;
+    localparam R_IDLE    = 2'd0;
+    localparam R_BURST   = 2'd1;
+
+    localparam W_IDLE    = 2'd0;
+    localparam W_DATA    = 2'd1;
+    localparam W_RESP    = 2'd2;
+    localparam W_WAIT_RD = 2'd3;
 
     reg [1:0]  r_state;
     reg [31:0] r_addr;
@@ -109,13 +115,6 @@ module axi_sram #(
     reg [2:0]  r_size;
     reg [1:0]  r_burst;
     reg [3:0]  r_id;
-
-    // =========================================================================
-    // Write Logic
-    // =========================================================================
-    localparam W_IDLE  = 2'd0;
-    localparam W_DATA  = 2'd1;
-    localparam W_RESP  = 2'd2;
 
     reg [1:0]  w_state;
     reg [31:0] w_addr;
@@ -142,29 +141,47 @@ module axi_sram #(
     wire inject_wr_err  = 1'b0;
 `endif
 
-    wire        sram_re = ((r_state == R_IDLE) && s_arvalid && s_arready) ||
-                          ((r_state == R_BURST) && s_rvalid && s_rready && (r_len != 8'd0));
+    wire ar_accept      = (r_state == R_IDLE) && s_arvalid && s_arready;
+    wire rd_last_done   = (r_state == R_BURST) && s_rvalid && s_rready && (r_len == 8'd0);
+    wire wr_last_done   = (w_state == W_DATA) && s_wvalid && s_wready &&
+                          (s_wlast || (w_len == 8'd0));
+
+    wire sram_re = ar_accept ||
+                   ((r_state == R_BURST) && s_rvalid && s_rready && (r_len != 8'd0));
     wire [31:0] sram_next_raddr = (r_state == R_IDLE) ? s_araddr :
                                   next_burst_addr(r_addr, r_burst, r_burst_len, r_size);
     wire [ADDR_W-1:0] sram_raddr = sram_next_raddr[ADDR_W+1:2];
 
     wire              sram_we    = (w_state == W_DATA) && s_wvalid && s_wready && !inject_wr_err;
     wire [ADDR_W-1:0] sram_waddr = w_addr[ADDR_W+1:2];
+    wire [ADDR_W-1:0] sram_addr  = sram_we ? sram_waddr : sram_raddr;
+    wire              sram_cen   = ~(sram_re | sram_we);
+    wire              sram_wen   = ~sram_we;
     wire [31:0]       sram_rdata;
 
     sram_sp_be_wrapper #(
-        .DEPTH  (MEM_DEPTH_WORDS),
-        .ADDR_W (ADDR_W),
-        .DATA_W (32)
+        .DEPTH         (MEM_DEPTH_WORDS),
+        .ADDR_W        (ADDR_W),
+        .DATA_W        (32),
+        .ALLOW_FW_LOAD (1'b1)
     ) u_sram_macro (
-        .clk   (clk),
-        .re    (sram_re),
-        .raddr (sram_raddr),
-        .rdata (sram_rdata),
-        .we    (sram_we),
-        .wstrb (s_wstrb),
-        .waddr (sram_waddr),
-        .wdata (s_wdata)
+        .clk         (clk),
+        .cen         (sram_cen),
+        .wen         (sram_wen),
+        .wstrb       (s_wstrb),
+        .addr        (sram_addr),
+        .wdata       (s_wdata),
+        .rdata       (sram_rdata),
+        .mbist_en    (mbist_mode),
+        .mbist_cen   (1'b1),
+        .mbist_wen   (1'b1),
+        .mbist_wstrb (4'h0),
+        .mbist_addr  ({ADDR_W{1'b0}}),
+        .mbist_wdata (32'd0),
+        .mbist_rdata (),
+        .ema         (3'b010),
+        .emaw        (2'b01),
+        .ret1n       (1'b1)
     );
 
     assign s_rdata = sram_rdata;
@@ -178,11 +195,13 @@ module axi_sram #(
     endtask
 `endif
 
+    wire w_blocks_ar = (w_state == W_WAIT_RD) ||
+                       ((w_state == W_DATA) && !wr_last_done) ||
+                       ((w_state == W_IDLE) && s_awvalid && s_awready);
+
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
-            // VCS coverage off
             r_state     <= R_IDLE;
-            // VCS coverage on
             r_addr      <= 32'd0;
             r_len       <= 8'd0;
             r_burst_len <= 8'd0;
@@ -201,8 +220,7 @@ module axi_sram #(
         end else begin
             case (r_state)
                 R_IDLE: begin
-                    s_arready <= 1'b1;
-                    if (s_arvalid && s_arready) begin
+                    if (ar_accept) begin
                         s_arready   <= 1'b0;
                         r_addr      <= s_araddr;
                         r_len       <= s_arlen;
@@ -228,8 +246,10 @@ module axi_sram #(
                             $display("axi_sram: injected SLVERR addr=%08h id=%0h len=%0d slot=2", s_araddr, s_arid, s_arlen);
 `endif
                         end else begin
-                            s_rresp <= 2'b00; // OKAY
+                            s_rresp <= 2'b00;
                         end
+                    end else begin
+                        s_arready <= !w_blocks_ar;
                     end
                 end
                 R_BURST: begin
@@ -238,7 +258,7 @@ module axi_sram #(
                             s_rvalid  <= 1'b0;
                             s_rlast   <= 1'b0;
                             r_state   <= R_IDLE;
-                            s_arready <= 1'b1;
+                            s_arready <= (w_state != W_WAIT_RD) && !((w_state == W_IDLE) && s_awvalid && s_awready);
                         end else begin
                             r_addr  <= next_burst_addr(r_addr, r_burst, r_burst_len, r_size);
                             r_len   <= r_len - 8'd1;
@@ -246,23 +266,21 @@ module axi_sram #(
                         end
                     end
                 end
-                // VCS coverage off
                 default: begin
                     r_state   <= R_IDLE;
                     s_rvalid  <= 1'b0;
                     s_rlast   <= 1'b0;
-                    s_arready <= 1'b1;
+                    s_arready <= 1'b0;
                 end
-                // VCS coverage on
             endcase
         end
     end
 
+    wire r_busy_next = ar_accept || ((r_state == R_BURST) && !rd_last_done);
+
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
-            // VCS coverage off
             w_state     <= W_IDLE;
-            // VCS coverage on
             w_addr      <= 32'd0;
             w_len       <= 8'd0;
             w_burst_len <= 8'd0;
@@ -290,8 +308,20 @@ module axi_sram #(
                         w_size      <= s_awsize;
                         w_burst     <= s_awburst;
                         w_id        <= s_awid;
-                        w_state     <= W_DATA;
-                        s_wready    <= 1'b1;
+                        if (r_busy_next) begin
+                            w_state  <= W_WAIT_RD;
+                            s_wready <= 1'b0;
+                        end else begin
+                            w_state  <= W_DATA;
+                            s_wready <= 1'b1;
+                        end
+                    end
+                end
+
+                W_WAIT_RD: begin
+                    if (!r_busy_next) begin
+                        w_state  <= W_DATA;
+                        s_wready <= 1'b1;
                     end
                 end
 
@@ -323,14 +353,12 @@ module axi_sram #(
                         s_awready <= 1'b1;
                     end
                 end
-                // VCS coverage off
                 default: begin
                     w_state   <= W_IDLE;
                     s_awready <= 1'b1;
                     s_wready  <= 1'b0;
                     s_bvalid  <= 1'b0;
                 end
-                // VCS coverage on
             endcase
         end
     end
@@ -346,6 +374,7 @@ module axi_sram #(
         if (rst_n) begin
             assert (s_rvalid == (r_state == R_BURST));
             assert (s_bvalid == (w_state == W_RESP));
+            assert (!(sram_re && sram_we));
         end
 
         if (f_past_valid && rst_n && $past(rst_n)) begin

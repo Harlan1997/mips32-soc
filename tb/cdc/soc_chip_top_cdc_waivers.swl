@@ -1,0 +1,68 @@
+# Audited SpyGlass CDC/RDC Waivers for soc_chip_top (v2.1 ASIC Freeze)
+#
+# 1. JTAG 4-phase toggle handshake MCPs (tck <-> clk_sys):
+#    Same architectural 4-phase req/ack toggle protocol as soc_top_cdc_waivers.swl;
+#    reported Partially-Proved only due to bounded formal depth (fa_atime=2).
+# 2. Ethernet MAC (eth_mac_top) Gray-coded async FIFOs (clk_sys 100MHz <-> clk_rmii 50MHz):
+#    - wr_gray[8:0] / rd_gray[8:0] (Ac_cdc01a, Ac_conv01, Ac_conv02): Cummings Gray-code
+#      pointer crossings; at most 1 bit changes per FIFO push/pop, guaranteeing monotonic
+#      conservative full/empty flags across 2FF synchronization.
+#    - u_tx_fifo.mem / u_rx_fifo.mem (Ac_datahold01a): FIFO payload RAM entries are written
+#      prior to Gray write-pointer increment and read only after 2FF-synchronized !empty.
+#    - moder[7] -> u_sync_lb (Ac_cdc01a): quasi-static APB CSR loopback configuration bit
+#      programmed prior to asserting MODER.TXEN/RXEN.
+# 3. I2C Master (apb_i2c_master) scl_s1 + sda_s1 -> sr_al (Ac_conv03):
+#    Open-drain SCL/SDA pins are >250x oversampled by 100 MHz clk_sys; arbitration loss
+#    is evaluated only while SCL is stable high per I2C specification.
+# 4. Reset_sync04: independent 2FF pin/FIFO synchronizers sharing a common domain reset,
+#    plus unconsumed status reset_sync inside u_clk_rst_ctrl alongside u_soc.u_soc_por_sync.
+
+waive -rule Ac_cdc01a -msg {*u_jtag_debug_top.rdata_ack_tog*} \
+      -comment "4-phase req/ack toggle handshake; stable across tck domain capture"
+waive -rule Ac_cdc01a -msg {*u_jtag_debug_top.tap_active_tck*} \
+      -comment "Quasi-static JTAG TAP out-of-reset guard synchronized ahead of 3FF cmd_req_tog"
+waive -rule Ac_conv01 -msg {*u_jtag_debug_top*} \
+      -comment "2FF tap_active_clk guard intentionally precedes 3FF cmd_req_tog on trst_n assertion"
+waive -rule Ac_conv02 -msg {*u_jtag_debug_top*} \
+      -comment "2FF tap_active_clk guard intentionally precedes 3FF cmd_req_tog on trst_n assertion"
+waive -rule Reset_sync04 -msg {*u_jtag_debug_top*} \
+      -comment "Independent JTAG CDC synchronizers sharing common dst_rst_n"
+waive -rule Ac_datahold01a -msg {*u_jtag_debug_top.cmd_is_write_q*} \
+      -comment "MCP held stable by JTAG TAP FSM until 4-phase ack returns"
+waive -rule Ac_datahold01a -msg {*u_jtag_debug_top.axi_addr_q*} \
+      -comment "MCP held stable by JTAG TAP FSM until 4-phase ack returns"
+waive -rule Ac_datahold01a -msg {*u_jtag_debug_top.axi_wdata_q*} \
+      -comment "MCP held stable by JTAG TAP FSM until 4-phase ack returns"
+waive -rule Ac_datahold01a -msg {*u_jtag_debug_top.axi_rdata_tck*} \
+      -comment "MCP held stable by clk AXI FSM until next JTAG request"
+
+waive -rule Ac_cdc01a -msg {*u_eth_mac*u_tx_fifo*wr_gray*} \
+      -comment "Gray-coded async FIFO write pointer crossing (1-bit transition per push)"
+waive -rule Ac_cdc01a -msg {*u_eth_mac*u_rx_fifo*rd_gray*} \
+      -comment "Gray-coded async FIFO read pointer crossing (1-bit transition per pop)"
+waive -rule Ac_cdc01a -msg {*u_eth_mac*moder*u_sync_lb*} \
+      -comment "Quasi-static APB CSR loopback bit configured before enabling MAC TX/RX"
+waive -rule Ac_conv01 -msg {*u_eth_mac*u_tx_fifo*} \
+      -comment "Gray-coded async FIFO pointer convergence"
+waive -rule Ac_conv02 -msg {*u_eth_mac*u_tx_fifo*} \
+      -comment "Gray-coded async FIFO full/empty comparison"
+waive -rule Ac_conv02 -msg {*u_eth_mac*u_rx_fifo*} \
+      -comment "Gray-coded async FIFO full/empty comparison"
+waive -rule Ac_datahold01a -msg {*u_eth_mac*u_tx_fifo.mem*} \
+      -comment "Async FIFO RAM payload qualified by 2FF-synchronized Gray pointer !empty"
+waive -rule Ac_datahold01a -msg {*u_eth_mac*u_rx_fifo.mem*} \
+      -comment "Async FIFO RAM payload qualified by 2FF-synchronized Gray pointer !empty"
+
+waive -rule Ac_conv03 -msg {*u_apb_i2c*sr_al*} \
+      -comment "Oversampled I2C SCL/SDA open-drain inputs; arbitration checked only during SCL high"
+
+waive -rule Reset_sync04 -msg {*u_apb_gpio.gpio_in_sync1*} \
+      -comment "Independent 2FF external pin synchronizers sharing common periph_rst_n"
+waive -rule Reset_sync04 -msg {*u_eth_mac*u_tx_fifo*} \
+      -comment "Gray-pointer 2FF synchronizer bits sharing common domain reset"
+waive -rule Reset_sync04 -msg {*u_eth_mac*u_rx_fifo*} \
+      -comment "Gray-pointer 2FF synchronizer bits sharing common domain reset"
+waive -rule Reset_sync04 -msg {*u_clk_rst_ctrl*u_soc.u_soc_por_sync*} \
+      -comment "u_clk_rst_ctrl reset outputs are unused status; u_soc.u_soc_por_sync is sole SoC POR root"
+waive -rule Reset_sync04 -msg {*u_clk_rst_ctrl*sync_r*} \
+      -comment "u_clk_rst_ctrl reset outputs are unused status; u_soc.u_soc_por_sync is sole SoC POR root"

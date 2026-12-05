@@ -111,8 +111,6 @@ module mips_cp0 #(
     output wire        kernel_mode,  // 1 = current instruction is privileged (K/S)
     output wire        supervisor_mode, // 1 = KSU=Supervisor outside EXL/ERL
     output wire        cu0_enable,   // Status.CU0 (allows user-mode CP0 access)
-    output wire        cu1_enable,   // Status.CU1 (allows opt-in COP1 access)
-    output wire        fpu_fr_enable, // Status.FR (32/64-bit FPR mode)
     output wire        reverse_endian_out, // Effective user-mode Status.RE
     output wire        exl_out,      // Status.EXL for CPU-side exception gating
 
@@ -120,18 +118,11 @@ module mips_cp0 #(
     // and CP0-owned globals the MMU needs (ASID, Config.K0). These are pure
     // combinational fanout; mips_cp0 does not consume them.
     output wire [7:0]  cp0_asid_out,
-    // Context.PTEBase is the software-owned page-table root selector used by
-    // the opt-in hardware walker when the integration does not provide a
-    // fixed root parameter.  Preserve the architectural 9-bit field and
-    // expose it as the corresponding 512 MiB-aligned byte address.
     output wire [31:0] cp0_ptebase_out,
     output wire [2:0]  cp0_config_k0_out,
     output wire [31:0] hwrena_out,
     output wire [31:0] taglo_out,
     output wire [31:0] taghi_out,
-    output wire [3:0]  srs_current_set_out,
-    output wire [3:0]  srs_previous_set_out,
-    output wire [3:0]  vint_srs_set_out,
 
     input  wire [31:0] mmu_ilookup_va,
     output wire        mmu_ilookup_hit,
@@ -159,18 +150,14 @@ module mips_cp0 #(
     output wire [31:0] ctx_save_status,
     output wire [7:0]  ctx_save_asid,
     output wire [31:0] ctx_save_ptebase,
-    output wire [31:0] ctx_save_srsctl,
     output wire [31:0] ctx_save_userlocal,
     input wire        ctx_restore_req,
     input wire [31:0] ctx_restore_status,
     input wire [7:0]  ctx_restore_asid,
     input wire [31:0] ctx_restore_ptebase,
     input wire        ctx_restore_ptebase_valid,
-    input wire [31:0] ctx_restore_srsctl,
     input wire [31:0] ctx_restore_userlocal,
     output wire       ctx_restore_done
-    ,input wire [3:0] interrupt_srs_set
-    ,input wire       interrupt_accept_in
     ,input wire       hw_tlb_wr_en
     ,input wire [5:0] hw_tlb_wr_index
     ,input wire [18:0] hw_tlb_wr_vpn2
@@ -267,13 +254,6 @@ module mips_cp0 #(
     reg [7:0]                 cp0_entryhi_asid;         // EntryHi[7:0]
     reg [31:0]                cp0_taglo;
     reg [31:0]                cp0_taghi;
-    reg [3:0]                 cp0_srs_css;
-    reg [3:0]                 cp0_srs_pss;
-    reg [3:0]                 cp0_srs_ess;
-    // SRSMap (CP0 12,3) stores eight software-selected shadow-set mappings,
-    // one 4-bit entry for each Cause.IP[7:0] vector level.
-    // Vector selection remains the existing IP-based contract in this slice.
-    reg [31:0]                cp0_srs_map;
 
     // -------------------------------------------------------------------------
     // Static reads (hardcoded constants from soc_config.vh)
@@ -295,8 +275,6 @@ module mips_cp0 #(
     wire [31:0] ebase_val = { 2'b10, cp0_ebase_hi, cp0_ebase_wg, 1'b0, CPUNUM };
     assign ebase_out = ebase_val;
     assign bev_out   = cp0_status[22];
-    assign srs_current_set_out = (`SOC_SRS_ENABLE != 0) ? cp0_srs_css : 4'd0;
-    assign srs_previous_set_out = (`SOC_SRS_ENABLE != 0) ? cp0_srs_pss : 4'd0;
     // Forward a same-cycle MTC0 write so an immediately following CACHE
     // Index_Store_Tag_D observes the architectural value at the D-cache port.
     assign taglo_out = (we && (waddr == 5'd28) && (wsel == 3'd0)) ? wdata : cp0_taglo;
@@ -353,7 +331,7 @@ module mips_cp0 #(
 `else
                                 1'b0,                      // EP (EJTAG)
 `endif
-                                (`SOC_FPU_ENABLE != 0)      // FP
+                                1'b0                       // FP (pure-integer SKU)
                               };
 
     // Config2 (16,2): M=1 (Config3 follows), everything else 0 (no L2/L3 yet)
@@ -399,35 +377,23 @@ module mips_cp0 #(
     // a real state bit in the opt-in FPU configuration: reset leaves COP1
     // disabled and software enables it with mtc0, matching MIPS/QEMU reset
     // behavior and making the COP1 unusable trap architecturally observable.
-    wire [31:0] status_val = { 2'b00,
-                               ((`SOC_FPU_ENABLE != 0) ? cp0_status[29] : 1'b0),
-                                                       // [31:29] CU3..CU1
+    wire [31:0] status_val = { 3'b000,                // [31:29] CU3..CU1 (no FPU)
                                cp0_status[28],        // [28] CU0
-                               {cp0_status[27], cp0_status[26], cp0_status[25], 2'b0}, // [27:23], RP/FR/RE
+                               {cp0_status[27], 1'b0, cp0_status[25], 2'b0}, // [27:23] RP, FR=0, RE
                                cp0_status[22],        // [22] BEV
                                cp0_status[21],        // [21] TS (sticky MCheck)
                                5'b0,                  // [20:16]
                                cp0_status[15:8],      // [15:8]  IM
                                3'b0,                  // [7:5]
-                               cp0_status[4:3],       // [4:3]   KSU (Phase B.4)
-                               cp0_status[2],         // [2]     ERL  (Phase B.5)
+                               cp0_status[4:3],       // [4:3]   KSU
+                               cp0_status[2],         // [2]     ERL
                                cp0_status[1],         // [1]     EXL
                                cp0_status[0] };       // [0]     IE
-    wire [31:0] srsctl_val = (`SOC_SRS_ENABLE != 0) ?
-                              {2'b0, 4'hf, 7'b0, cp0_srs_ess,
-                               2'b0, cp0_srs_pss, 2'b0, cp0_srs_css} : 32'd0;
-    wire [31:0] srsmap_val = (`SOC_SRS_ENABLE != 0) ? cp0_srs_map : 32'd0;
 
-    // Phase B.4: effective privilege mode. The existing kernel_mode output is
-    // retained as the CPU privilege gate (both kernel and supervisor are
-    // privileged there). MMU segment checks also need to distinguish the
-    // supervisor state from true kernel mode.
     assign kernel_mode = cp0_status[2] | cp0_status[1] | (cp0_status[4:3] != 2'b10);
     assign supervisor_mode = !cp0_status[2] && !cp0_status[1] &&
                              (cp0_status[4:3] == 2'b01);
     assign cu0_enable  = cp0_status[28];
-    assign cu1_enable  = (`SOC_FPU_ENABLE != 0) && cp0_status[29];
-    assign fpu_fr_enable = (`SOC_FPU_ENABLE != 0) && cp0_status[26];
     // Status.RE reverses data-reference endianness only in User mode.  EXL
     // and ERL force the privileged exception context back to native endian.
     assign reverse_endian_out = cp0_status[25] && !cp0_status[2] &&
@@ -473,38 +439,19 @@ module mips_cp0 #(
 
     wire [7:0]  enabled_pending_ip = cp0_cause[15:8] & cp0_status[15:8];
     wire [2:0]  vint_ip_number = highest_enabled_pending_ip(enabled_pending_ip);
-    reg [3:0] vint_srs_set;
-    always @(*) begin
-        case (vint_ip_number)
-            3'd0: vint_srs_set = cp0_srs_map[3:0];
-            3'd1: vint_srs_set = cp0_srs_map[7:4];
-            3'd2: vint_srs_set = cp0_srs_map[11:8];
-            3'd3: vint_srs_set = cp0_srs_map[15:12];
-            3'd4: vint_srs_set = cp0_srs_map[19:16];
-            3'd5: vint_srs_set = cp0_srs_map[23:20];
-            3'd6: vint_srs_set = cp0_srs_map[27:24];
-            default: vint_srs_set = cp0_srs_map[31:28];
-        endcase
-    end
     wire [9:0]  vint_spacing = {cp0_intctl_vs, 5'b0};
-    // Extend both operands before multiplication; Verilog otherwise sizes the
-    // product to the widest operand and truncates VN*VS for large VS values.
     wire [12:0] vint_ip_number_ext = {10'd0, vint_ip_number};
     wire [12:0] vint_spacing_ext   = {3'd0, vint_spacing};
     wire [12:0] vint_offset = 13'h200 + (vint_ip_number_ext * vint_spacing_ext);
 
     assign vint_enabled_out = cp0_cause[23];
     assign vint_offset_out  = {19'd0, vint_offset};
-    assign vint_srs_set_out = (`SOC_SRS_ENABLE != 0) ? vint_srs_set : 4'd0;
 
-    // Phase B.5: ERET target selection — ERL=1 → ErrorEPC (Reset/NMI/CacheErr
-    // return path); else EPC (ordinary exception return).
     assign epc_out = cp0_status[2] ? cp0_errorepc : cp0_epc;
     assign ctx_save_done = ctx_save_req;
     assign ctx_save_status = cp0_status;
     assign ctx_save_asid = cp0_entryhi_asid;
     assign ctx_save_ptebase = {cp0_context_ptebase, 23'b0};
-    assign ctx_save_srsctl = srsctl_val;
     assign ctx_save_userlocal = cp0_userlocal;
     assign ctx_restore_done = ctx_restore_req;
 
@@ -530,8 +477,8 @@ module mips_cp0 #(
             {5'd11, 3'd0}: rdata = cp0_compare;
             {5'd12, 3'd0}: rdata = status_val;
             {5'd12, 3'd1}: rdata = intctl_val;
-            {5'd12, 3'd2}: rdata = srsctl_val;
-            {5'd12, 3'd3}: rdata = srsmap_val;
+            {5'd12, 3'd2}: rdata = 32'd0;
+            {5'd12, 3'd3}: rdata = 32'd0;
             {5'd13, 3'd0}: rdata = cp0_cause;
             {5'd14, 3'd0}: rdata = cp0_epc;
             {5'd15, 3'd0}: rdata = prid_val;
@@ -596,22 +543,14 @@ module mips_cp0 #(
             cp0_entryhi_asid    <= 8'd0;
             cp0_taglo           <= 32'd0;
             cp0_taghi           <= 32'd0;
-            cp0_srs_css         <= 4'd0;
-            cp0_srs_pss         <= 4'd0;
-            cp0_srs_ess         <= 4'd0;
-            cp0_srs_map         <= 32'd0;
         end else begin
-            // -----------------------------------------------------------------
-            // Cause.IP[7:2] update every cycle: mirror hw_int OR timer routing.
-            // Tie reserved zero bits synchronously to prevent reset-only latch
-            // inference in synthesis/CDC tools.
-            // -----------------------------------------------------------------
-            cp0_cause[15:10] <= combined_ip_hw;
-            cp0_cause[26:24] <= 3'd0;
-            cp0_cause[22:16] <= 7'd0;
-            cp0_cause[7]     <= 1'b0;
-            cp0_cause[1:0]   <= 2'd0;
-            cp0_status[31:30] <= 2'd0;
+            cp0_cause[15:10]  <= combined_ip_hw;
+            cp0_cause[26:24]  <= 3'd0;
+            cp0_cause[22:16]  <= 7'd0;
+            cp0_cause[7]      <= 1'b0;
+            cp0_cause[1:0]    <= 2'd0;
+            cp0_status[31:29] <= 3'd0;
+            cp0_status[26]    <= 1'b0;
             cp0_status[24:23] <= 2'd0;
             cp0_status[20:16] <= 5'd0;
             cp0_status[7:5]   <= 3'd0;
@@ -659,25 +598,16 @@ module mips_cp0 #(
                 cp0_taglo <= cache_tag_rdata;
 
             if (ctx_restore_req) begin
-                cp0_status[29]   <= (`SOC_FPU_ENABLE != 0) ?
-                                     ctx_restore_status[29] : 1'b0;
                 cp0_status[28]   <= ctx_restore_status[28];
                 cp0_status[27]   <= ctx_restore_status[27];
-                cp0_status[26]   <= (`SOC_FPU_ENABLE != 0) ?
-                                     ctx_restore_status[26] : 1'b0;
                 cp0_status[25]   <= ctx_restore_status[25];
                 cp0_status[22]   <= ctx_restore_status[22];
                 cp0_status[15:8] <= ctx_restore_status[15:8];
                 cp0_status[4:0]  <= ctx_restore_status[4:0];
                 cp0_entryhi_asid <= ctx_restore_asid;
-                if (ctx_restore_ptebase_valid === 1'b1)
+                if (ctx_restore_ptebase_valid)
                     cp0_context_ptebase <= ctx_restore_ptebase[31:23];
                 cp0_userlocal <= ctx_restore_userlocal;
-                if (`SOC_SRS_ENABLE != 0) begin
-                    cp0_srs_css <= ctx_restore_srsctl[3:0];
-                    cp0_srs_pss <= ctx_restore_srsctl[9:6];
-                    cp0_srs_ess <= ctx_restore_srsctl[15:12];
-                end
             end else if (except_req) begin
                 // Every accepted exception updates Cause and any address-fault
                 // state.  EXL only suppresses replacement of the saved return
@@ -704,14 +634,6 @@ module mips_cp0 #(
                         cp0_status[1] <= 1'b1;        // Set EXL
                         cp0_epc       <= except_pc;
                     end
-                end
-                // Opt-in shadow register set exception policy.  The current
-                // set is preserved in PSS and the software-selected ESS is
-                // made current for the handler.  The !EXL guard above keeps
-                // a nested fault from overwriting the saved set.
-                if (`SOC_SRS_ENABLE != 0 && !cp0_status[1]) begin
-                    cp0_srs_pss <= cp0_srs_css;
-                    cp0_srs_css <= interrupt_accept_in ? interrupt_srs_set : cp0_srs_ess;
                 end
                 cp0_cause[6:2] <= except_code;
                 cp0_cause[29:28] <= except_ce;
@@ -762,8 +684,6 @@ module mips_cp0 #(
                     end
                 else
                     cp0_status[1] <= 1'b0;
-                if (`SOC_SRS_ENABLE != 0)
-                    cp0_srs_css <= cp0_srs_pss;
 
             end else if (di || ei) begin
                 cp0_status[0] <= ei;
@@ -833,17 +753,13 @@ module mips_cp0 #(
                         cp0_entryhi_asid <= wdata[7:0];
                     end
                     {5'd12, 3'd0}: begin
-                        if (`SOC_FPU_ENABLE != 0)
-                            cp0_status[29] <= wdata[29];  // CU1 (opt-in FPU)
-                        if (`SOC_FPU_ENABLE != 0)
-                            cp0_status[26] <= wdata[26];  // FR (opt-in FPU)
                         cp0_status[25]   <= wdata[25];    // RE (user reverse endian)
-                        cp0_status[28]   <= wdata[28];    // CU0 (Phase B.4)
+                        cp0_status[28]   <= wdata[28];    // CU0
                         cp0_status[27]   <= wdata[27];    // RP (reduced-power hint)
                         cp0_status[22]   <= wdata[22];    // BEV
                         cp0_status[15:8] <= wdata[15:8];  // IM
-                        cp0_status[4:3]  <= wdata[4:3];   // KSU (Phase B.4)
-                        cp0_status[2]    <= wdata[2];     // ERL (Phase B.5)
+                        cp0_status[4:3]  <= wdata[4:3];   // KSU
+                        cp0_status[2]    <= wdata[2];     // ERL
                         cp0_status[1]    <= wdata[1];     // EXL
                         cp0_status[0]    <= wdata[0];     // IE
                     end
@@ -851,17 +767,8 @@ module mips_cp0 #(
                         cp0_intctl_ipti  <= wdata[31:29];
                         cp0_intctl_vs    <= wdata[9:5];
                     end
-                    {5'd12, 3'd2}: begin
-                        if (`SOC_SRS_ENABLE != 0) begin
-                            cp0_srs_pss <= wdata[9:6];
-                            cp0_srs_ess <= wdata[15:12];
-                        end
-                    end
-                    {5'd12, 3'd3}: begin
-                        if (`SOC_SRS_ENABLE != 0)
-                            cp0_srs_map <= wdata;
-                        else
-                            cp0_srs_map <= 32'd0;
+                    {5'd12, 3'd2}, {5'd12, 3'd3}: begin
+                        // SRSCtl / SRSMap unimplemented in single-bank SKU
                     end
                     {5'd11, 3'd0}: begin
                         // Compare: sets timer match value; TI clear handled
@@ -926,7 +833,7 @@ module mips_cp0 #(
     assign hw_tlb_wr_ready = !tlb_wr_en_sw;
     wire        tlb_wr_en     = tlb_wr_en_sw || (hw_tlb_wr_en && hw_tlb_wr_ready);
     wire        context_restore_root_flush = ctx_restore_req &&
-                                             (ctx_restore_ptebase_valid === 1'b1) &&
+                                             ctx_restore_ptebase_valid &&
                                              (ctx_restore_ptebase[31:23] != cp0_context_ptebase);
     wire        context_root_flush = context_restore_root_flush;
     wire        micro_tlb_context_flush = (we &&

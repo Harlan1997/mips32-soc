@@ -6,6 +6,7 @@
 module soc_debug_subsystem (
     input  wire        clk,
     input  wire        rst_n,
+    input  wire        scan_mode,
 
     input  wire        tck,
     input  wire        trst_n,
@@ -51,14 +52,15 @@ module soc_debug_subsystem (
     output wire        m_rready
 );
 
-    wire tck_rst_n;
+    wire tck_rst_sync_n;
     reset_sync #(
         .STAGES (2)
     ) u_jtag_tck_reset_sync (
         .clk       (tck),
         .rst_pre_n (trst_n),
-        .rst_n     (tck_rst_n)
+        .rst_n     (tck_rst_sync_n)
     );
+    wire tck_rst_n = scan_mode ? trst_n : tck_rst_sync_n;
 
     jtag_debug_top u_jtag_debug_top (
         .clk          (clk),

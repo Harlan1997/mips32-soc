@@ -5,9 +5,19 @@ clock -name soc_chip_top.clk -domain clk_sys -period 10 -edge {0 5}
 clock -name soc_chip_top.tck -domain clk_jtag -period 100 -edge {0 50}
 clock -name soc_chip_top.rmii_ref_clk -domain clk_rmii -period 20 -edge {0 10}
 
-# Active-low external asynchronous POR reset
-reset -name soc_chip_top.rst_n -value 0 -async
+# Active-low external POR & IEEE 1149.1 JTAG TAP resets
+reset -name soc_chip_top.rst_n -value 0
+reset -name soc_chip_top.trst_n -value 0
 
-# Functional mode case analysis (DFT pins inactive during functional CDC/RDC signoff)
+# Functional mode case analysis (DFT/MBIST inactive; PLL bypass=1 routes ref_clk cleanly around blackboxed pll_wrapper)
+set_case_analysis -name soc_chip_top.pll_bypass -value 1
 set_case_analysis -name soc_chip_top.scan_mode -value 0
+set_case_analysis -name soc_chip_top.scan_en -value 0
 set_case_analysis -name soc_chip_top.dft_cg_en -value 0
+set_case_analysis -name soc_chip_top.mbist_mode -value 0
+
+# Steady-state functional case analysis for software-controlled warm-reset CSRs
+set_case_analysis -name soc_chip_top.u_soc.wdt_reset -value 0
+set_case_analysis -name soc_chip_top.u_soc.core1_reset_req -value 0
+set_case_analysis -name soc_chip_top.u_soc.smp_core1_soft_reset -value 0
+set_case_analysis -name soc_chip_top.u_soc.core1_soft_rst_active -value 0

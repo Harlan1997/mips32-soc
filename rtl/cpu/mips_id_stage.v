@@ -13,32 +13,20 @@
 module mips_id_stage (
     input  wire        clk,
     input  wire        rst_n,
-    input  wire [7:0]  fpu_condition,
-    output wire        fpu_branch_invert,
-    input  wire        fpu_fr_enable,
-    
+
     // Instruction and PC from IF/ID Pipeline Register
     input  wire [31:0] inst,
     input  wire [31:0] pc_plus_4,    // PC + 4 of the current instruction
-    
+
     // RegFile Writeback Interface (from WB stage)
     input  wire [4:0]  rf_waddr,
     input  wire [31:0] rf_wdata,
     input  wire        rf_we,
-    input  wire [3:0]  srs_current_set,
-    input  wire [3:0]  srs_previous_set,
-    input  wire        srs_shadow_we,
-    input  wire [3:0]  srs_shadow_wset,
-    input  wire [4:0]  srs_shadow_waddr,
-    input  wire [31:0] srs_shadow_wdata,
     input  wire        ctx_save_req,
     output wire        ctx_save_done,
     output wire [1023:0] ctx_save_data,
-    output wire [16383:0] ctx_save_srs_data,
     input  wire        ctx_restore_req,
     input  wire [1023:0] ctx_restore_data,
-    input  wire [16383:0] ctx_restore_srs_data,
-    input  wire [3:0]  ctx_restore_set,
     output wire        ctx_restore_done,
     
     // Forwarding paths from downstream stages for ID stage branch comparison
@@ -65,11 +53,7 @@ module mips_id_stage (
     // dependent instruction must wait for the corresponding architectural
     // retire edge.
     input  wire [31:0] nb_pending_reg,
-    // Integer destinations of COP1 transfer instructions are written from
-    // the ID-side FPU port.  Keep an immediately following integer consumer
-    // in ID until that direct write is visible in the register file.
-    input  wire [31:0] fpu_gpr_pending_reg,
-    
+
     // Outputs to Pipeline Control / Hazard Unit
     output wire        stall_req,    // Stall request due to load-use hazard
     
@@ -136,37 +120,25 @@ module mips_id_stage (
     // Raw Register File Outputs
     wire [31:0] rf_rdata1;
     wire [31:0] rf_rdata2;
-    wire [31:0] shadow_rdata;
 
     // Instantiate General-Purpose Register File (WB forwarding is explicit below)
     mips_regfile #(
         .INTERNAL_BYPASS(0)
     ) u_mips_regfile (
-        .clk    (clk),
-        .rst_n  (rst_n),
-        .raddr1 (rs_addr),
-        .rdata1 (rf_rdata1),
-        .raddr2 (rt_addr),
-        .rdata2 (rf_rdata2),
-        .waddr  (rf_waddr),
-        .wdata  (rf_wdata),
-        .we     (rf_we),
-        .current_set(srs_current_set),
-        .previous_set(srs_previous_set),
-        .shadow_raddr(rt_addr),
-        .shadow_rdata(shadow_rdata),
-        .shadow_we(srs_shadow_we),
-        .shadow_wset(srs_shadow_wset),
-        .shadow_waddr(srs_shadow_waddr),
-        .shadow_wdata(srs_shadow_wdata),
-        .ctx_save_req(ctx_save_req),
-        .ctx_save_done(ctx_save_done),
-        .ctx_save_data(ctx_save_data),
-        .ctx_save_srs_data(ctx_save_srs_data),
-        .ctx_restore_req(ctx_restore_req),
+        .clk             (clk),
+        .rst_n           (rst_n),
+        .raddr1          (rs_addr),
+        .rdata1          (rf_rdata1),
+        .raddr2          (rt_addr),
+        .rdata2          (rf_rdata2),
+        .waddr           (rf_waddr),
+        .wdata           (rf_wdata),
+        .we              (rf_we),
+        .ctx_save_req    (ctx_save_req),
+        .ctx_save_done   (ctx_save_done),
+        .ctx_save_data   (ctx_save_data),
+        .ctx_restore_req (ctx_restore_req),
         .ctx_restore_data(ctx_restore_data),
-        .ctx_restore_srs_data(ctx_restore_srs_data),
-        .ctx_restore_set(ctx_restore_set),
         .ctx_restore_done(ctx_restore_done)
     );
 
@@ -181,11 +153,6 @@ module mips_id_stage (
     // Phase B ISA R2: MOVN/MOVZ conditional-write gate (local to id_stage).
     wire cond_move_is_movn;
     wire cond_move_is_movz;
-    wire cond_move_is_movf;
-    wire cond_move_is_movt;
-    wire [2:0] fpu_condition_code;
-    wire       is_rdpgpr;
-    wire       is_wrpgpr;
 
     mips_control u_mips_control (
         .inst        (inst),
@@ -206,7 +173,6 @@ module mips_id_stage (
         .cache_op    (cache_op),
         .branch_op   (branch_op),
         .branch_likely(branch_likely),
-        .fpu_branch_invert(fpu_branch_invert),
         .jump_op     (jump_op),
         .illegal_inst(illegal_inst),
         .cp0_we      (cp0_we),
@@ -221,21 +187,14 @@ module mips_id_stage (
         .trap_op     (trap_op),
         .tlb_op      (tlb_op),
         .is_movn     (cond_move_is_movn),
-        .is_movz     (cond_move_is_movz),
-        .is_movf     (cond_move_is_movf),
-        .is_movt     (cond_move_is_movt),
-        .is_rdpgpr   (is_rdpgpr),
-        .is_wrpgpr   (is_wrpgpr),
-        .fpu_condition_code(fpu_condition_code),
-        .fpu_fr_enable(fpu_fr_enable)
+        .is_movz     (cond_move_is_movz)
     );
 
     // Forwarding logic to resolve raw dependencies for ID-stage branch comparator
-    assign val_rs = is_rdpgpr ? shadow_rdata :
-                    ((rs_addr == 5'd0) ? 32'd0 :
+    assign val_rs = (rs_addr == 5'd0) ? 32'd0 :
                     ((fw_ex_we  && (fw_ex_waddr  == rs_addr)) ? fw_ex_val :
                      ((fw_mem_we && (fw_mem_waddr == rs_addr)) ? fw_mem_val :
-                      ((fw_wb_we  && (fw_wb_waddr  == rs_addr)) ? fw_wb_val : rf_rdata1))));
+                      ((fw_wb_we  && (fw_wb_waddr  == rs_addr)) ? fw_wb_val : rf_rdata1)));
 
     assign val_rt = (rt_addr == 5'd0) ? 32'd0 :
                     ((fw_ex_we  && (fw_ex_waddr  == rt_addr)) ? fw_ex_val :
@@ -252,7 +211,6 @@ module mips_id_stage (
             3'b100:  br_taken = ($signed(val_rs) >  $signed(32'd0));     // BGTZ
             3'b101:  br_taken = ($signed(val_rs) <  $signed(32'd0));     // BLTZ
             3'b110:  br_taken = ($signed(val_rs) >= $signed(32'd0));     // BGEZ
-            3'b111:  br_taken = fpu_condition[fpu_condition_code] ^ fpu_branch_invert; // BC1T/BC1F
             default: br_taken = 1'b0;
         endcase
     end
@@ -306,9 +264,7 @@ module mips_id_stage (
     // Phase B ISA R2 MOVN/MOVZ: if the condition on val_rt fails, redirect
     // waddr to r0 so the RF write becomes a nop (spec-defined behaviour).
     wire cond_move_ok = cond_move_is_movn ? (val_rt != 32'd0) :
-                        cond_move_is_movz ? (val_rt == 32'd0) :
-                        cond_move_is_movf ? !fpu_condition[fpu_condition_code] :
-                        cond_move_is_movt ? fpu_condition[fpu_condition_code] : 1'b1;
+                        cond_move_is_movz ? (val_rt == 32'd0) : 1'b1;
     assign waddr_out = (cond_move_ok && !branch_likely_annul) ? waddr_raw : 5'd0;
 
     // Shift Amount Multiplexer
@@ -432,14 +388,7 @@ module mips_id_stage (
                               ((reads_rs && (rs_addr != 5'd0) && nb_pending_reg[rs_addr]) ||
                                (reads_rt && (rt_addr != 5'd0) && nb_pending_reg[rt_addr]));
 
-    wire fpu_gpr_pending_hazard =
-                              ((reads_rs && (rs_addr != 5'd0) &&
-                                fpu_gpr_pending_reg[rs_addr]) ||
-                               (reads_rt && (rt_addr != 5'd0) &&
-                                fpu_gpr_pending_reg[rt_addr]));
-
-    assign stall_req = load_use_hazard || wb_use_hazard || nb_pending_hazard ||
-                       fpu_gpr_pending_hazard;
+    assign stall_req = load_use_hazard || wb_use_hazard || nb_pending_hazard;
     
     // MFC0 carries CP0 reg/sel in rd/low bits. RDHWR is SPECIAL3 rs=0,
     // funct=0x3b; hwreg selector is rd. UserLocal (29) maps to CP0 (4,2),

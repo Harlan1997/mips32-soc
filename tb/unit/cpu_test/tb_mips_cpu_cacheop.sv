@@ -76,7 +76,18 @@ module tb_mips_cpu_cacheop;
         .data_cache_tag_wdata(data_cache_tag_wdata),
         .data_addr_ok(data_addr_ok), .data_data_ok(data_data_ok),
         .data_bus_error(data_bus_error), .data_cache_error(data_cache_error),
-        .data_rdata(data_rdata), .ext_int(6'd0),
+        .data_rdata(data_rdata), .data_resp_id(4'd0), .ext_int(6'd0),
+        .tlb_inv_en(1'b0), .tlb_inv_vpn2(19'd0), .tlb_inv_asid(8'd0),
+        .tlb_inv_scope(2'd0), .tlb_inv_wired_floor(6'd0),
+        .sim_exception_req(1'b0), .sim_exception_code(5'd0),
+        .external_vec_id(8'd0), .coh_snoop_valid(1'b0), .coh_snoop_addr(32'd0),
+        .ctx_save_req(1'b0), .ctx_restore_req(1'b0),
+        .ctx_restore_pc(32'd0), .ctx_restore_status(32'd0), .ctx_restore_asid(8'd0),
+        .ctx_restore_ptebase(32'd0), .ctx_restore_ptebase_valid(1'b0),
+        .ctx_restore_userlocal(32'd0), .ctx_restore_gpr(1024'd0),
+        .hardware_walker_enable(1'b0), .hardware_walker_ptbr(32'd0),
+        .ptw_mem_ready(1'b0), .ptw_mem_rdata(32'd0), .ptw_mem_error(1'b0),
+        .ptw_mem_write_ready(1'b0), .ptw_mem_write_error(1'b0),
         .debug_stall(debug_stall), .debug_flush(debug_flush)
     );
 

@@ -36,7 +36,7 @@ module tb_axi_sram_sva;
     integer errors = 0;
 
     axi_sram #(.MEM_DEPTH_WORDS(256)) dut (
-        .clk(clk), .rst_n(rst_n),
+        .clk(clk), .rst_n(rst_n), .mbist_mode(1'b0),
         .s_awid(awid), .s_awaddr(awaddr), .s_awlen(awlen),
         .s_awsize(awsize), .s_awburst(awburst), .s_awvalid(awvalid),
         .s_awready(awready), .s_wdata(wdata), .s_wstrb(wstrb),

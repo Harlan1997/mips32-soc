@@ -69,6 +69,7 @@ module tb_soc_memory_quad_xip;
         .clk          (clk),
         .por_n        (rst_n),
         .rst_n        (rst_n),
+        .mbist_mode   (1'b0),
         .spi_sclk     (spi_sclk),
         .spi_cs_n     (spi_cs_n),
         .spi_mosi     (spi_mosi),

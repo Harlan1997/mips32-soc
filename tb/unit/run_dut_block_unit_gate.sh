@@ -110,7 +110,7 @@ mkdir -p "${L2_DIR}"
     # caching path (write-through, l2_cache_wt) is validated at SoC level.
     vcs -full64 -sverilog +define+SOC_L2_CACHING +define+SOC_L2_WRITEBACK -timescale=1ns/1ps \
         +incdir+"${ROOT_DIR}/rtl/include" +incdir+"${ROOT_DIR}/rtl/cache" \
-        "${ROOT_DIR}/rtl/cache/l2_cache_caching.v" "${ROOT_DIR}/rtl/cache/sram_async_rd_wrapper.v" "${ROOT_DIR}/rtl/cache/l2_cache_wt.v" "${ROOT_DIR}/rtl/cache/l2_cache.v" \
+        "${ROOT_DIR}/rtl/cache/l2_cache_caching.v" "${ROOT_DIR}/rtl/cache/sram_sp_wrapper.v" "${ROOT_DIR}/rtl/cache/sram_sp_be_wrapper.v" "${ROOT_DIR}/rtl/cache/l2_cache_wt.v" "${ROOT_DIR}/rtl/cache/l2_cache.v" \
         "${ROOT_DIR}/tb/unit/l2/tb_l2.v" \
         -l compile.log
     ./simv -l sim.log

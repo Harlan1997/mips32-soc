@@ -1,20 +1,19 @@
 // =============================================================================
 // File Name: apb_gpio.v
 // Design:    APB GPIO Peripheral
-// Author:    Antigravity
-// Description: 
-//   A simple 32-bit GPIO peripheral connected to the APB bus.
-//   Registers:
-//   - 0x00: GPIO_DATA (Read/Write) - Current pin values (for input) or driven values (for output)
-//   - 0x04: GPIO_DIR  (Read/Write) - Direction (1 = Output, 0 = Input)
+// Description:
+//   32-bit APB GPIO peripheral supporting both split core IO signals
+//   (`SPLIT_PAD_IF = 1`, zero internal tristates for ASIC `soc_chip_top`) and
+//   direct `inout` compatibility (`SPLIT_PAD_IF = 0`, for legacy `soc_top`).
 // =============================================================================
 
 module apb_gpio #(
-    parameter APB_ADDR_WIDTH = 12
+    parameter APB_ADDR_WIDTH = 12,
+    parameter SPLIT_PAD_IF   = 1'b0
 ) (
     input  wire                      pclk,
     input  wire                      presetn,
-    
+
     // APB Slave Interface
     input  wire [APB_ADDR_WIDTH-1:0] paddr,
     input  wire                      psel,
@@ -24,50 +23,68 @@ module apb_gpio #(
     output wire                      pready,
     output wire [31:0]               prdata,
     output wire                      pslverr,
-    
-    // External GPIO Pins
-    inout  wire [31:0]               gpio_pins
+
+    // Legacy Bidirectional GPIO Interface (used when SPLIT_PAD_IF == 0)
+    inout  wire [31:0]               gpio_pins,
+
+    // Split Core-to-Pad Interface (used when SPLIT_PAD_IF == 1)
+    input  wire [31:0]               gpio_in,
+    output wire [31:0]               gpio_out,
+    output wire [31:0]               gpio_oe
 );
 
-    // Register offsets
     localparam GPIO_DATA_REG = 12'h000;
     localparam GPIO_DIR_REG  = 12'h004;
-    
-    // Registers
+
     reg [31:0] gpio_data_out;
     reg [31:0] gpio_dir;
-    
-    // APB Write
+
     wire apb_write_en = psel & penable & pwrite;
-    
+
     always @(posedge pclk or negedge presetn) begin
         if (!presetn) begin
             gpio_data_out <= 32'd0;
-            gpio_dir      <= 32'd0; // All inputs by default
+            gpio_dir      <= 32'd0;
         end else if (apb_write_en) begin
             case (paddr)
                 GPIO_DATA_REG: gpio_data_out <= pwdata;
                 GPIO_DIR_REG:  gpio_dir      <= pwdata;
-                default: ; // Ignore writes to other addresses
+                default: ;
             endcase
         end
     end
-    
-    // Synchronize GPIO inputs (2-stage synchronizer to avoid metastability)
+
+    wire [31:0] gpio_sample_raw;
+    genvar i;
+    generate
+        if (SPLIT_PAD_IF) begin : g_split_pad
+            assign gpio_sample_raw = gpio_in;
+        end else begin : g_legacy_tristate
+            wire _unused_gpio_in = |gpio_in;
+            assign gpio_sample_raw = gpio_pins;
+            for (i = 0; i < 32; i = i + 1) begin : gpio_tristate
+                assign gpio_pins[i] = gpio_dir[i] ? gpio_data_out[i] : 1'bz;
+            end
+        end
+    endgenerate
+
+    assign gpio_out = gpio_data_out;
+    assign gpio_oe  = gpio_dir;
+
+    // 2-stage input synchronizer
     reg [31:0] gpio_in_sync1;
     reg [31:0] gpio_in_sync2;
-    
+
     always @(posedge pclk or negedge presetn) begin
         if (!presetn) begin
             gpio_in_sync1 <= 32'd0;
             gpio_in_sync2 <= 32'd0;
         end else begin
-            gpio_in_sync1 <= gpio_pins;
+            gpio_in_sync1 <= gpio_sample_raw;
             gpio_in_sync2 <= gpio_in_sync1;
         end
     end
-    
-    // APB Read
+
     reg [31:0] rdata_reg;
     always @(*) begin
         case (paddr)
@@ -76,17 +93,9 @@ module apb_gpio #(
             default:       rdata_reg = 32'd0;
         endcase
     end
-    
+
     assign prdata  = rdata_reg;
-    assign pready  = 1'b1; // Zero wait states
-    assign pslverr = 1'b0; // No slave errors
-    
-    // Tristate GPIO Pin Drivers
-    genvar i;
-    generate
-        for (i = 0; i < 32; i = i + 1) begin : gpio_tristate
-            assign gpio_pins[i] = gpio_dir[i] ? gpio_data_out[i] : 1'bz;
-        end
-    endgenerate
+    assign pready  = 1'b1;
+    assign pslverr = 1'b0;
 
 endmodule

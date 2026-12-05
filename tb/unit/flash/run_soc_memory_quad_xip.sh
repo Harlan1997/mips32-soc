@@ -28,7 +28,7 @@ vcs -full64 -sverilog -timescale=1ns/1ps \
     "${ROOT_DIR}/rtl/perips/qspi_retry_policy.v" \
     "${ROOT_DIR}/rtl/perips/qspi_flash_quad_behavioral.v" \
     "${ROOT_DIR}/rtl/cache/l2_cache.v" \
-    "${ROOT_DIR}/rtl/cache/sram_async_rd_wrapper.v" "${ROOT_DIR}/rtl/cache/l2_cache_wt.v" \
+    "${ROOT_DIR}/rtl/cache/sram_sp_wrapper.v" "${ROOT_DIR}/rtl/cache/l2_cache_wt.v" \
     "${ROOT_DIR}/rtl/soc_memory_subsystem.v" \
     "${SCRIPT_DIR}/tb_soc_memory_quad_xip.sv" -l compile.log
 

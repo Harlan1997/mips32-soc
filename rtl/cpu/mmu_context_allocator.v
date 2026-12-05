@@ -37,7 +37,7 @@ module mmu_context_allocator #(
                     release_asid == (ci + 1))
                     release_slot = ci;
             if (release_slot >= 0 && used[release_slot] &&
-                generation[release_slot] === release_generation)
+                generation[release_slot] == release_generation)
                 release_match = 1'b1;
         end
         found = 1'b0;

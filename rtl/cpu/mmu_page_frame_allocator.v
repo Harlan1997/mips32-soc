@@ -34,7 +34,7 @@ module mmu_page_frame_allocator #(
                 if (release_page == (PAGE_BASE + ci * PAGE_STRIDE))
                     release_slot = ci;
             if (release_slot >= 0 && used[release_slot] &&
-                generation[release_slot] === release_generation)
+                generation[release_slot] == release_generation)
                 release_match = 1'b1;
         end
         found = 1'b0;

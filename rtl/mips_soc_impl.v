@@ -18,16 +18,24 @@ module mips_soc_impl #(
     parameter ENABLE_HARDWARE_WALKER = 1'b0,
     parameter [31:0] HARDWARE_WALKER_PTBR = 32'd0,
 `ifdef SOC_GATEWAY_PERIPHS_ENABLE
-    parameter ENABLE_GATEWAY_PERIPHS = 1'b1
+    parameter ENABLE_GATEWAY_PERIPHS = 1'b1,
 `else
-    parameter ENABLE_GATEWAY_PERIPHS = 1'b0
+    parameter ENABLE_GATEWAY_PERIPHS = 1'b0,
 `endif
+    parameter SPLIT_PAD_IF = 1'b0
 ) (
     input  wire clk,
+    input  wire por_n,
     input  wire rst_n,
+    input  wire scan_mode,
+    input  wire mbist_mode,
+    output wire wdt_reset_out,
 
-    // External GPIO Pins
+    // External GPIO Pins (legacy inout when SPLIT_PAD_IF==0, split when SPLIT_PAD_IF==1)
     inout  wire [31:0] gpio_pins,
+    input  wire [31:0] gpio_in,
+    output wire [31:0] gpio_out,
+    output wire [31:0] gpio_oe,
 
     // Product UART/modem pins. Legacy/UVM configurations leave these disabled.
     input  wire        uart_rx,
@@ -45,9 +53,13 @@ module mips_soc_impl #(
     output wire        spi_mosi,
     input  wire        spi_miso,
     inout  wire [3:0]  qspi_io,
+    input  wire [3:0]  qspi_io_in,
+    output wire [3:0]  qspi_io_out,
+    output wire [3:0]  qspi_io_oen_p,
 
     // JTAG Interface
     input  wire        tck,
+    input  wire        trst_n,
     input  wire        tms,
     input  wire        tdi,
     output wire        tdo,
@@ -576,24 +588,33 @@ module mips_soc_impl #(
     wire        arb_spi_sclk;
     wire        arb_spi_cs_n;
     wire        arb_spi_mosi;
+    wire        soc_por_sync_n;
     wire        soc_por_n;
-    wire        soc_rst_pre_n;
+    reg  [2:0]  wdt_rst_stretch_q;
     wire        soc_rst_n;
+    assign wdt_reset_out = wdt_reset;
     reset_sync #(
         .STAGES (3)
     ) u_soc_por_sync (
         .clk       (clk),
-        .rst_pre_n (rst_n),
-        .rst_n     (soc_por_n)
+        .rst_pre_n (por_n & rst_n),
+        .rst_n     (soc_por_sync_n)
     );
-    assign soc_rst_pre_n = rst_n & ~wdt_reset;
-    reset_sync #(
-        .STAGES (3)
-    ) u_soc_reset_sync (
-        .clk       (clk),
-        .rst_pre_n (soc_rst_pre_n),
-        .rst_n     (soc_rst_n)
-    );
+    assign soc_por_n = scan_mode ? rst_n : soc_por_sync_n;
+
+    // Glitch-free 3-cycle synchronous warm-reset stretcher for watchdog expiry.
+    // Sharing u_soc_por_sync as the single AASD root eliminates metastability
+    // skew and intra-domain RDC crossings between always-on and warm-reset logic.
+    always @(posedge clk or negedge soc_por_n) begin
+        if (!soc_por_n) begin
+            wdt_rst_stretch_q <= 3'b000;
+        end else if (wdt_reset) begin
+            wdt_rst_stretch_q <= 3'b111;
+        end else begin
+            wdt_rst_stretch_q <= {1'b0, wdt_rst_stretch_q[2:1]};
+        end
+    end
+    assign soc_rst_n = scan_mode ? rst_n : (soc_por_n & ~wdt_rst_stretch_q[0]);
 
     // Command and AXI XIP share one physical SPI pin boundary. The arbiter
     // holds an owner across the transaction and blocks a new AXI AR while a
@@ -621,7 +642,8 @@ module mips_soc_impl #(
     );
 
     qspi_soc_pad_mux #(
-        .ENABLE_QUAD_IO (ENABLE_QSPI_QUAD)
+        .ENABLE_QUAD_IO (ENABLE_QSPI_QUAD),
+        .SPLIT_PAD_IF   (SPLIT_PAD_IF)
     ) u_qspi_soc_pad_mux (
         .cmd_grant  (qspi_cmd_grant),
         .cmd_sclk   (qspi_cmd_sclk),
@@ -641,6 +663,10 @@ module mips_soc_impl #(
         .qspi_io_oe (arb_qspi_io_oe),
         .qspi_io    (qspi_io)
     );
+    assign qspi_io_out   = arb_qspi_io_o;
+    assign qspi_io_oen_p = arb_qspi_io_oe;
+    wire [3:0] qspi_io_sample = SPLIT_PAD_IF ? qspi_io_in : qspi_io;
+    wire _unused_qspi_in = SPLIT_PAD_IF ? 1'b0 : (|qspi_io_in);
 
     // =========================================================================
     // Instantiations
@@ -707,6 +733,14 @@ module mips_soc_impl #(
     wire c0_scu_inv_snoop = ENABLE_SCU_MESI && c0_scu_snp_valid && (c0_scu_snp_cmd != 2'b00);
     wire c1_scu_inv_snoop = ENABLE_SCU_MESI && c1_scu_snp_valid && (c1_scu_snp_cmd != 2'b00);
 
+    wire ext_dma_snoop_valid = (m2_awvalid && m2_awready) || (jtag_awvalid && jtag_awready);
+    wire [31:0] ext_dma_snoop_addr = (m2_awvalid && m2_awready) ? m2_awaddr : jtag_awaddr;
+    assign m0_awready = 1'b0;
+    assign m0_wready  = 1'b0;
+    assign m0_bid     = 4'd0;
+    assign m0_bresp   = 2'd0;
+    assign m0_bvalid  = 1'b0;
+
     soc_core_subsystem #(.ENABLE_COHERENCY(ENABLE_DUAL_CORE), .ENABLE_SCU_MESI(ENABLE_SCU_MESI),
         .ENABLE_VEIC(ENABLE_VEIC),
         .ENABLE_HARDWARE_WALKER(ENABLE_HARDWARE_WALKER),
@@ -728,8 +762,9 @@ module mips_soc_impl #(
         .perf_mdu_stall_count(perf_mdu_stall_count),
         .coh_store_valid(core0_coh_store_valid),
         .coh_store_addr(core0_coh_store_addr),
-        .coh_snoop_valid((ENABLE_DUAL_CORE && core1_coh_store_valid) || c0_scu_inv_snoop),
-        .coh_snoop_addr(c0_scu_inv_snoop ? {c0_scu_snp_addr, 5'd0} : core1_coh_store_addr),
+        .coh_snoop_valid((ENABLE_DUAL_CORE && core1_coh_store_valid) || c0_scu_inv_snoop || ext_dma_snoop_valid),
+        .coh_snoop_addr(c0_scu_inv_snoop ? {c0_scu_snp_addr, 5'd0} :
+                        ((ENABLE_DUAL_CORE && core1_coh_store_valid) ? core1_coh_store_addr : ext_dma_snoop_addr)),
         .scu_req_valid(c0_scu_req_valid),
         .scu_req_ready(c0_scu_req_ready),
         .scu_req_cmd(c0_scu_req_cmd),
@@ -827,16 +862,29 @@ module mips_soc_impl #(
     wire        smp_ipi_irq_c1;
     wire        smp_core1_soft_reset;
     wire        smp_core1_release;
+    reg         core1_soft_rst_q;
+    wire        core1_soft_rst_active = core1_soft_rst_q;
+
+    always @(posedge clk or negedge soc_rst_n) begin
+        if (!soc_rst_n) begin
+            core1_soft_rst_q <= 1'b1;
+        end else begin
+            core1_soft_rst_q <= core1_reset_req | smp_core1_soft_reset;
+        end
+    end
+    wire        _unused_core1_soft_rst = ENABLE_DUAL_CORE ? 1'b0 : core1_soft_rst_active;
 
     generate
         if (ENABLE_DUAL_CORE) begin : g_dual_core
+            wire core1_rst_n = scan_mode ? rst_n : (soc_rst_n & ~core1_soft_rst_active);
             dual_core_axi_subsystem #(.ENABLE_VEIC(ENABLE_VEIC), .ENABLE_SCU_MESI(ENABLE_SCU_MESI)) u_core1 (
-                .clk(clk), .rst_n(soc_rst_n & ~core1_reset_req & ~smp_core1_soft_reset), .ext_int({4'd0, smp_ipi_irq_c1, core1_ipi_int}),
+                .clk(clk), .rst_n(core1_rst_n), .ext_int({4'd0, smp_ipi_irq_c1, core1_ipi_int}),
                 .external_vec_id(vic_vec_id),
                 .sim_exception_req(core1_sim_exception_req), .sim_exception_code(core1_sim_exception_code),
                 .coh_store_valid(core1_coh_store_valid), .coh_store_addr(core1_coh_store_addr),
-                .coh_snoop_valid(core0_coh_store_valid || c1_scu_inv_snoop),
-                .coh_snoop_addr(c1_scu_inv_snoop ? {c1_scu_snp_addr, 5'd0} : core0_coh_store_addr),
+                .coh_snoop_valid(core0_coh_store_valid || c1_scu_inv_snoop || ext_dma_snoop_valid),
+                .coh_snoop_addr(c1_scu_inv_snoop ? {c1_scu_snp_addr, 5'd0} :
+                                (core0_coh_store_valid ? core0_coh_store_addr : ext_dma_snoop_addr)),
                 .scu_req_valid(c1_scu_req_valid), .scu_req_ready(c1_scu_req_ready),
                 .scu_req_cmd(c1_scu_req_cmd), .scu_req_addr(c1_scu_req_addr),
                 .scu_req_wdata(c1_scu_req_wdata), .scu_resp_valid(c1_scu_resp_valid),
@@ -1581,11 +1629,12 @@ module mips_soc_impl #(
         .clk          (clk),
         .por_n        (soc_por_n),
         .rst_n        (soc_rst_n),
+        .mbist_mode   (mbist_mode),
         .spi_sclk     (mem_spi_sclk),
         .spi_cs_n     (mem_spi_cs_n),
         .spi_mosi     (mem_spi_mosi),
         .spi_miso     (spi_miso),
-        .qspi_io_i    (qspi_io),
+        .qspi_io_i    (qspi_io_sample),
         .qspi_io_o    (mem_qspi_io_o),
         .qspi_io_oe   (mem_qspi_io_oe),
         .spi_arb_grant          (mem_spi_grant),
@@ -1808,11 +1857,18 @@ module mips_soc_impl #(
         .ENABLE_QSPI_SHARED_ARB   (1'b1),
         .ENABLE_QSPI_QUAD         (ENABLE_QSPI_QUAD),
         .ENABLE_DUAL_CORE_IPI     (ENABLE_DUAL_CORE),
-        .ENABLE_GATEWAY_PERIPHS   (ENABLE_GATEWAY_PERIPHS)
+        .ENABLE_GATEWAY_PERIPHS   (ENABLE_GATEWAY_PERIPHS),
+        .SPLIT_PAD_IF             (SPLIT_PAD_IF),
+        .USE_EXT_SYS_RST          (1'b1)
     ) u_peripheral_subsystem (
         .clk          (clk),
-        .rst_n        (rst_n),
+        .rst_n        (soc_por_n),
+        .sys_rst_n    (soc_rst_n),
+        .scan_mode    (scan_mode),
         .gpio_pins    (gpio_pins),
+        .gpio_in      (gpio_in),
+        .gpio_out     (gpio_out),
+        .gpio_oe      (gpio_oe),
         .uart_rx      (uart_rx_int), .uart_tx      (uart_tx_int),
         .uart_cts_n   (uart_cts_n_int), .uart_rts_n   (uart_rts_n_int),
         .uart_dsr_n   (uart_dsr_n_int), .uart_dtr_n   (uart_dtr_n_int),
@@ -1859,7 +1915,7 @@ module mips_soc_impl #(
         .spi_sclk     (qspi_cmd_sclk),
         .spi_cs_n     (qspi_cmd_cs_n),
         .spi_mosi     (qspi_cmd_mosi),
-        .qspi_io_i    (qspi_io),
+        .qspi_io_i    (qspi_io_sample),
         .qspi_io_o    (qspi_cmd_io_o),
         .qspi_io_oe   (qspi_cmd_io_oe),
         .qspi_active  (qspi_cmd_active),
@@ -1975,8 +2031,9 @@ module mips_soc_impl #(
     soc_debug_subsystem u_debug_subsystem (
         .clk          (clk),
         .rst_n        (soc_rst_n),
+        .scan_mode    (scan_mode),
         .tck          (tck),
-        .trst_n       (rst_n),
+        .trst_n       (trst_n),
         .tms          (tms),
         .tdi          (tdi),
         .tdo          (tdo),

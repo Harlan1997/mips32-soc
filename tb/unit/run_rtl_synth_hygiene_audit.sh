@@ -182,7 +182,10 @@ if module is-avail verilator 2>/dev/null || command -v verilator >/dev/null 2>&1
             "${ROOT_DIR}"/rtl/cpu/*.v \
             "${ROOT_DIR}"/rtl/axi/*.v \
             "${ROOT_DIR}"/rtl/cache/*.v \
+            "${ROOT_DIR}"/rtl/io/*.v \
             "${ROOT_DIR}"/rtl/perips/*.v \
+    "${ROOT_DIR}"/rtl/perips/eth_mac/*.v \
+            "${ROOT_DIR}"/rtl/perips/eth_mac/*.v \
             "${ROOT_DIR}"/rtl/soc_*.v \
             "${ROOT_DIR}"/rtl/mips_soc*.v > preproc_product.v
         if grep -n -E 'DCACHE_ARRAY_TRACE|L1NB |DIRECT_JAL|BRLIKELY|ROBF |EXCEPTION TAKEN' preproc_product.v; then
@@ -206,6 +209,7 @@ vcs -full64 -sverilog +lint=TFIPC-L -timescale=1ns/1ps \
     "${ROOT_DIR}"/rtl/axi/*.v \
     "${ROOT_DIR}"/rtl/cache/*.v \
     "${ROOT_DIR}"/rtl/perips/*.v \
+    "${ROOT_DIR}"/rtl/perips/eth_mac/*.v \
     "${ROOT_DIR}"/rtl/soc_fabric.v \
     "${ROOT_DIR}"/rtl/soc_core_subsystem.v \
     "${ROOT_DIR}"/rtl/soc_memory_subsystem.v \

@@ -3,10 +3,8 @@
 // Design:    Foundry-replaceable Single-Port Synchronous Mask-ROM Wrapper
 // Description:
 //   Isolates the Boot ROM storage array and simulation hex-preload hooks from
-//   the synthesizable AXI4 Boot ROM controller (axi_boot_rom.v). For ASIC
-//   synthesis/tape-out, replace the behavioral body below with a foundry
-//   mask-ROM compiler macro; SpyGlass Lint/CDC/RDC treats this wrapper as a
-//   blackbox stop unit while checking axi_boot_rom's AXI4 FSM in full.
+//   the synthesizable AXI4 Boot ROM controller (axi_boot_rom.v). Exposes
+//   standard ASIC Mask-ROM MBIST, EMA, and retention collar pins.
 // =============================================================================
 
 module rom_sp_wrapper #(
@@ -18,14 +16,26 @@ module rom_sp_wrapper #(
     input  wire                  clk,
     input  wire                  en,
     input  wire [ADDR_WIDTH-1:0] addr,
-    output reg  [DATA_WIDTH-1:0] rdata
+    output reg  [DATA_WIDTH-1:0] rdata,
+
+    // DFT / MBIST & Foundry ROM Assist / Retention Pins
+    input  wire                  mbist_en,
+    input  wire                  mbist_cen,
+    input  wire [ADDR_WIDTH-1:0] mbist_addr,
+    output wire [DATA_WIDTH-1:0] mbist_rdata,
+    input  wire [2:0]            ema,
+    input  wire                  ret1n
 );
+
+    wire                  eff_en   = mbist_en ? ~mbist_cen : en;
+    wire [ADDR_WIDTH-1:0] eff_addr = mbist_en ? mbist_addr : addr;
+    wire                  _unused_ema = ^ema;
+
+    assign mbist_rdata = rdata;
 
 `ifndef SYNTHESIS
     reg [DATA_WIDTH-1:0] rom [0:DEPTH_WORDS-1];
     integer i;
-    // Long aggregate build paths are valid simulation inputs; do not truncate
-    // the Boot ROM image plusarg at a legacy 128-character buffer limit.
     reg [4095:0] image_hex;
 
     initial begin
@@ -43,14 +53,14 @@ module rom_sp_wrapper #(
     end
 
     always @(posedge clk) begin
-        if (en) begin
-            rdata <= rom[addr];
+        if (ret1n && eff_en) begin
+            rdata <= rom[eff_addr];
         end
     end
 `else
     always @(posedge clk) begin
-        if (en) begin
-            rdata <= {DATA_WIDTH{1'b0}};
+        if (ret1n && eff_en) begin
+            rdata <= {DATA_WIDTH{eff_addr[0] & 1'b0}};
         end
     end
 `endif

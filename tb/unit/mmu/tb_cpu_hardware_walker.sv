@@ -31,19 +31,21 @@ module tb_cpu_hardware_walker;
   mips_cpu u_cpu (
     .clk(clk), .rst_n(rst_n), .inst_addr_ok(1'b1), .inst_data_ok(1'b1),
     .inst_bus_error(1'b0), .inst_cache_error(1'b0), .inst_rdata(zero32),
-    .data_addr_ok(1'b1), .data_data_ok(1'b0), .data_bus_error(1'b0),
+    .data_addr_ok(1'b1), .data_data_ok(1'b0), .data_resp_id(4'd0), .data_bus_error(1'b0),
     .data_cache_error(1'b0), .data_cache_tag_rdata(zero32),
     .data_rdata(zero32), .data_cache_op_done(1'b0),
     .data_cache_op_error(1'b0), .ext_int(6'd0), .tlb_inv_en(1'b0),
     .tlb_inv_vpn2(19'd0), .tlb_inv_asid(8'd0), .tlb_inv_scope(2'd0),
     .tlb_inv_wired_floor(6'd0), .sim_exception_req(1'b0),
-    .sim_exception_code(5'd0), .coh_snoop_valid(1'b0),
+    .sim_exception_code(5'd0), .external_vec_id(8'd0), .coh_snoop_valid(1'b0),
     .coh_snoop_addr(32'd0), .ctx_save_req(1'b0), .ctx_restore_req(1'b0),
     .ctx_restore_pc(32'd0), .ctx_restore_status(32'd0),
-    .ctx_restore_asid(8'd0), .ctx_restore_gpr(1024'd0),
+    .ctx_restore_asid(8'd0), .ctx_restore_ptebase(32'd0), .ctx_restore_ptebase_valid(1'b0),
+    .ctx_restore_userlocal(32'd0), .ctx_restore_gpr(1024'd0),
     .hardware_walker_enable(1'b1), .hardware_walker_ptbr(32'h0000_1000),
     .ptw_mem_valid(ptw_mem_valid), .ptw_mem_addr(ptw_mem_addr),
     .ptw_mem_ready(1'b1), .ptw_mem_rdata(ptw_rdata), .ptw_mem_error(1'b0),
+    .ptw_mem_write_ready(1'b0), .ptw_mem_write_error(1'b0),
     .ptw_fault_valid(ptw_fault_valid), .ptw_fault_code(ptw_fault_code)
   );
 

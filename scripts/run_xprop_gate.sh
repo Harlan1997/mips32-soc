@@ -72,9 +72,10 @@ run_unit_xprop reset_combinations tb_reset_combinations "REGRESSION_TEST_SUCCESS
     "${ROOT_DIR}/rtl/perips/axi_sram.v" \
     "${ROOT_DIR}/tb/unit/reset/tb_reset_combinations.sv"
 
-# 2. L2 write-through + sram_async_rd_wrapper
+# 2. L2 write-through + 1RW synchronous SRAM wrappers
 run_unit_xprop l2_wt_xprop tb_l2_wt "WT_TEST_SUCCESS" \
-    "${ROOT_DIR}/rtl/cache/sram_async_rd_wrapper.v" \
+    "${ROOT_DIR}/rtl/cache/sram_sp_wrapper.v" \
+    "${ROOT_DIR}/rtl/cache/sram_sp_be_wrapper.v" \
     "${ROOT_DIR}/rtl/cache/l2_cache_wt.v" \
     "${ROOT_DIR}/tb/unit/l2/tb_l2_wt.v"
 

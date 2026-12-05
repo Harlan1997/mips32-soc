@@ -142,7 +142,7 @@ module dual_core_axi_subsystem #(
     );
 
     assign ext_awid = dawid; assign ext_awaddr = core1_ipi_alias(dawaddr); assign ext_awlen = dawlen;
-    assign ext_awsize = dawsize; assign ext_awburst = dawburst; assign ext_awlock = dlock;
+    assign ext_awsize = dawsize; assign ext_awburst = dawburst; assign ext_awlock = dawlock;
     assign ext_awcache = dawcache; assign ext_awprot = dawprot; assign ext_awvalid = dawvalid;
     assign ext_wdata = ddata; assign ext_wstrb = dstrb; assign ext_wlast = dwlast;
     assign ext_wvalid = dwvalid; assign ext_bready = dbready;

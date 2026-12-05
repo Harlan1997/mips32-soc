@@ -85,7 +85,7 @@ module tb_apb_misc_perips_cov;
         .pclk(clk), .presetn(rst_n), .paddr(paddr[11:0]),
         .psel(psel_gpio), .penable(penable), .pwrite(pwrite), .pwdata(pwdata),
         .pready(gpio_pready), .prdata(gpio_prdata), .pslverr(gpio_pslverr),
-        .gpio_pins(gpio_pins)
+        .gpio_pins(gpio_pins), .gpio_in(32'd0), .gpio_out(), .gpio_oe()
     );
 
     // 6. apb_timer

@@ -102,27 +102,15 @@ bind soc_verif_top soc_observation_bind u_soc_observation_bind (
     .retire_rob_commit    (!u_dut.u_core_subsystem.u_core.u_cpu.rob_stall &&
                            u_dut.u_core_subsystem.u_core.u_cpu.rob_head_ready),
     .retire_rob_flush     (u_dut.u_core_subsystem.u_core.u_cpu.flush_mem_wb),
-    .retire_fpu_mem_load  (u_dut.u_core_subsystem.u_core.u_cpu.fpu_mem_lwc1_commit ||
-                           u_dut.u_core_subsystem.u_core.u_cpu.fpu_mem_ldc1_commit),
+    .retire_fpu_mem_load  (1'b0),
     .retire_pc            (u_dut.u_core_subsystem.u_core.u_cpu.wb_pc),
     .retire_instr         (u_dut.u_core_subsystem.u_core.u_cpu.wb_inst),
     .retire_next_pc       (u_dut.u_core_subsystem.u_core.u_cpu.wb_next_pc),
-    .retire_gpr_we        ((u_dut.u_core_subsystem.u_core.u_cpu.wb_reg_write ||
-                           ((`SOC_FPU_ENABLE != 0) &&
-                            (u_dut.u_core_subsystem.u_core.u_cpu.wb_inst[31:26] == 6'b010001) &&
-                            ((u_dut.u_core_subsystem.u_core.u_cpu.wb_inst[25:21] == 5'b00000) ||
-                             (u_dut.u_core_subsystem.u_core.u_cpu.wb_inst[25:21] == 5'b00010) ||
-                             (u_dut.u_core_subsystem.u_core.u_cpu.wb_inst[25:21] == 5'b00011)))) &&
+    .retire_gpr_we        (u_dut.u_core_subsystem.u_core.u_cpu.wb_reg_write &&
                            !u_dut.u_core_subsystem.u_core.u_cpu.wb_except_req &&
                            (u_dut.u_core_subsystem.u_core.u_cpu.wb_waddr != 5'd0)),
     .retire_gpr_addr      (u_dut.u_core_subsystem.u_core.u_cpu.wb_waddr),
-    .retire_gpr_data      (((`SOC_FPU_ENABLE != 0) &&
-                            (u_dut.u_core_subsystem.u_core.u_cpu.wb_inst[31:26] == 6'b010001) &&
-                            ((u_dut.u_core_subsystem.u_core.u_cpu.wb_inst[25:21] == 5'b00000) ||
-                             (u_dut.u_core_subsystem.u_core.u_cpu.wb_inst[25:21] == 5'b00010) ||
-                             (u_dut.u_core_subsystem.u_core.u_cpu.wb_inst[25:21] == 5'b00011))) ?
-                           u_dut.u_core_subsystem.u_core.u_cpu.ctx_save_gpr[u_dut.u_core_subsystem.u_core.u_cpu.wb_waddr * 32 +: 32] :
-                           u_dut.u_core_subsystem.u_core.u_cpu.wb_wdata),
+    .retire_gpr_data      (u_dut.u_core_subsystem.u_core.u_cpu.wb_wdata),
     .retire_gpr_state     (u_dut.u_core_subsystem.u_core.u_cpu.ctx_save_gpr),
     .retire_hilo_state    ({u_dut.u_core_subsystem.u_core.u_cpu.u_mips_ex_stage.u_mips_mdu.hi_out,
                             u_dut.u_core_subsystem.u_core.u_cpu.u_mips_ex_stage.u_mips_mdu.lo_out}),
@@ -132,10 +120,10 @@ bind soc_verif_top soc_observation_bind u_soc_observation_bind (
     .retire_cp0_addr      (u_dut.u_core_subsystem.u_core.u_cpu.wb_rd_addr),
     .retire_cp0_sel       (u_dut.u_core_subsystem.u_core.u_cpu.wb_cp0_sel),
     .retire_cp0_data      (u_dut.u_core_subsystem.u_core.u_cpu.wb_ex_out),
-    .retire_fpr_state     (u_dut.u_core_subsystem.u_core.u_cpu.ctx_save_fpr),
-    .retire_fpr_hi_state  (u_dut.u_core_subsystem.u_core.u_cpu.ctx_save_fpr_hi),
-    .retire_fpr_fr        (u_dut.u_core_subsystem.u_core.u_cpu.cpu_fpu_fr),
-    .retire_fcsr_state    (u_dut.u_core_subsystem.u_core.u_cpu.ctx_save_fcsr),
+    .retire_fpr_state     (1024'd0),
+    .retire_fpr_hi_state  (1024'd0),
+    .retire_fpr_fr        (1'b0),
+    .retire_fcsr_state    (32'd0),
     .retire_mem_valid     (u_dut.u_core_subsystem.u_core.u_cpu.wb_mem_read_trace ||
                            u_dut.u_core_subsystem.u_core.u_cpu.wb_mem_write_trace),
     .retire_mem_read      (u_dut.u_core_subsystem.u_core.u_cpu.wb_mem_read_trace),

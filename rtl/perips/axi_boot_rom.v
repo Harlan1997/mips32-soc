@@ -104,10 +104,16 @@ module axi_boot_rom #(
         .DATA_WIDTH    (32),
         .ROM_INIT_FILE (ROM_INIT_FILE)
     ) u_rom_macro (
-        .clk   (clk),
-        .en    (rom_rd_en),
-        .addr  (rom_word_addr),
-        .rdata (rom_rdata)
+        .clk         (clk),
+        .en          (rom_rd_en),
+        .addr        (rom_word_addr),
+        .rdata       (rom_rdata),
+        .mbist_en    (1'b0),
+        .mbist_cen   (1'b1),
+        .mbist_addr  ({ROM_ADDR_WIDTH{1'b0}}),
+        .mbist_rdata (),
+        .ema         (3'b010),
+        .ret1n       (1'b1)
     );
 
     wire rd_error = !addr_in_range(rd_addr) || (rd_size > 3'd2);

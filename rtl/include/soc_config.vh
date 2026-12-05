@@ -7,6 +7,38 @@
 `define SOC_CONFIG_VH
 
 // ---------------------------------------------------------------------------
+// Commercial ASIC Tape-Out SKU Freeze (Pure-Integer Dual-Core Gateway SoC):
+// Under SYNTHESIS, default all product architectural features ON unless
+// explicitly overridden by a profile build flag.
+// ---------------------------------------------------------------------------
+`ifdef SYNTHESIS
+`ifndef SOC_PRODUCT_BOOT_ENABLE
+`define SOC_PRODUCT_BOOT_ENABLE 1
+`endif
+`ifndef SOC_MMU_ENABLE
+`define SOC_MMU_ENABLE 1
+`endif
+`ifndef SOC_MICRO_TLB_ENABLE
+`define SOC_MICRO_TLB_ENABLE 1
+`endif
+`ifndef SOC_PERF_COUNTERS
+`define SOC_PERF_COUNTERS 1
+`endif
+`ifndef SOC_BPU_ENABLE
+`define SOC_BPU_ENABLE 1
+`endif
+`ifndef SOC_ENABLE_DUAL_CORE
+`define SOC_ENABLE_DUAL_CORE 1
+`endif
+`ifndef SOC_EJTAG_ENABLE
+`define SOC_EJTAG_ENABLE 1
+`endif
+`ifndef SOC_GATEWAY_PERIPHS_ENABLE
+`define SOC_GATEWAY_PERIPHS_ENABLE 1
+`endif
+`endif
+
+// ---------------------------------------------------------------------------
 // v2 cutover flags — only for pending integrations (v2 core spec-complete
 // but downstream UVM/firmware coordination still open). MDU v2 and VIC are
 // already the DUT baseline (v1 files deleted after signoff #12).
@@ -93,22 +125,10 @@
 `define SOC_LINUX_GUEST_ENABLE 0
 `endif
 
-// Opt-in single-precision COP1 development contract. Integer-only default
-// behavior remains unchanged and unsupported COP1 instructions stay RI.
-`ifndef SOC_FPU_ENABLE
-`define SOC_FPU_ENABLE 0
-`endif
-
 // Opt-in radix-4 restoring divider. The default radix-2 path remains the
 // compatibility baseline until the separate latency gate is signed off.
 `ifndef SOC_MDU_DIV_RADIX
 `define SOC_MDU_DIV_RADIX 2
-`endif
-
-// Opt-in MIPS32r2 shadow-register-set data path. The default integer CPU
-// keeps the existing single GPR bank and treats RDPGPR/WRPGPR as RI.
-`ifndef SOC_SRS_ENABLE
-`define SOC_SRS_ENABLE 0
 `endif
 
 // Opt-in MIPS32 EJTAG 4.10 debug architecture (+define+SOC_EJTAG_ENABLE=1:

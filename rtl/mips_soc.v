@@ -15,7 +15,12 @@ module mips_soc #(
     parameter ENABLE_APB_FAULT_INJECTOR = 1'b0,
     parameter ENABLE_VEIC = 1'b0,
     parameter ENABLE_HARDWARE_WALKER = 1'b0,
-    parameter [31:0] HARDWARE_WALKER_PTBR = 32'd0
+    parameter [31:0] HARDWARE_WALKER_PTBR = 32'd0,
+`ifdef SOC_GATEWAY_PERIPHS_ENABLE
+    parameter ENABLE_GATEWAY_PERIPHS = 1'b1
+`else
+    parameter ENABLE_GATEWAY_PERIPHS = 1'b0
+`endif
 ) (
     input  wire clk,
     input  wire rst_n,
@@ -67,32 +72,44 @@ module mips_soc #(
         .HARDWARE_WALKER_PTBR      (HARDWARE_WALKER_PTBR),
         .ENABLE_UART_PINS          (ENABLE_UART_PINS),
         .SPI_READ_TIMEOUT_CYCLES   (SPI_READ_TIMEOUT_CYCLES),
-        .ENABLE_QSPI_QUAD          (ENABLE_QSPI_QUAD)
+        .ENABLE_QSPI_QUAD          (ENABLE_QSPI_QUAD),
+        .ENABLE_GATEWAY_PERIPHS    (ENABLE_GATEWAY_PERIPHS)
     ) u_impl (
-        .clk          (clk),
-        .rst_n        (rst_n),
+        .clk           (clk),
+        .por_n         (rst_n),
+        .rst_n         (rst_n),
+        .scan_mode     (1'b0),
+        .mbist_mode    (1'b0),
+        .wdt_reset_out (),
 
-        .gpio_pins    (gpio_pins),
+        .gpio_pins     (gpio_pins),
+        .gpio_in       (32'd0),
+        .gpio_out      (),
+        .gpio_oe       (),
 
-        .uart_rx      (uart_rx),
-        .uart_tx      (uart_tx),
-        .uart_cts_n   (uart_cts_n),
-        .uart_rts_n   (uart_rts_n),
-        .uart_dsr_n   (uart_dsr_n),
-        .uart_dtr_n   (uart_dtr_n),
-        .uart_dcd_n   (uart_dcd_n),
-        .uart_ri_n    (uart_ri_n),
+        .uart_rx       (uart_rx),
+        .uart_tx       (uart_tx),
+        .uart_cts_n    (uart_cts_n),
+        .uart_rts_n    (uart_rts_n),
+        .uart_dsr_n    (uart_dsr_n),
+        .uart_dtr_n    (uart_dtr_n),
+        .uart_dcd_n    (uart_dcd_n),
+        .uart_ri_n     (uart_ri_n),
 
-        .spi_sclk     (spi_sclk),
-        .spi_cs_n     (spi_cs_n),
-        .spi_mosi     (spi_mosi),
-        .spi_miso     (spi_miso),
-        .qspi_io      (qspi_io),
+        .spi_sclk      (spi_sclk),
+        .spi_cs_n      (spi_cs_n),
+        .spi_mosi      (spi_mosi),
+        .spi_miso      (spi_miso),
+        .qspi_io       (qspi_io),
+        .qspi_io_in    (4'd0),
+        .qspi_io_out   (),
+        .qspi_io_oen_p (),
 
-        .tck          (tck),
-        .tms          (tms),
-        .tdi          (tdi),
-        .tdo          (tdo),
+        .tck           (tck),
+        .trst_n        (rst_n),
+        .tms           (tms),
+        .tdi           (tdi),
+        .tdo           (tdo),
 
         .ext_awid     (4'd0),
         .ext_awaddr   (32'd0),

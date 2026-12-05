@@ -13,8 +13,7 @@ bind `RETIRE_BIND_TARGET soc_observation_bind u_soc_retire_observation_bind (
     .retire_rob_commit    (!u_soc.u_impl.u_core_subsystem.u_core.u_cpu.rob_stall &&
                            u_soc.u_impl.u_core_subsystem.u_core.u_cpu.rob_head_ready),
     .retire_rob_flush     (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.flush_mem_wb),
-    .retire_fpu_mem_load  (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.fpu_mem_lwc1_commit ||
-                           u_soc.u_impl.u_core_subsystem.u_core.u_cpu.fpu_mem_ldc1_commit),
+    .retire_fpu_mem_load  (1'b0),
     .retire_pc            (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.wb_pc),
     .retire_instr         (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.wb_inst),
     .retire_next_pc       (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.wb_next_pc),
@@ -39,10 +38,10 @@ bind `RETIRE_BIND_TARGET soc_observation_bind u_soc_retire_observation_bind (
     .retire_cp0_addr      (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.wb_rd_addr),
     .retire_cp0_sel       (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.wb_cp0_sel),
     .retire_cp0_data      (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.wb_ex_out),
-    .retire_fpr_state     (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.ctx_save_fpr),
-    .retire_fpr_hi_state  (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.ctx_save_fpr_hi),
-    .retire_fpr_fr        (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.cpu_fpu_fr),
-    .retire_fcsr_state    (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.ctx_save_fcsr),
+    .retire_fpr_state     (1024'd0),
+    .retire_fpr_hi_state  (1024'd0),
+    .retire_fpr_fr        (1'b0),
+    .retire_fcsr_state    (32'd0),
     .retire_mem_valid     (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.wb_mem_read_trace ||
                            u_soc.u_impl.u_core_subsystem.u_core.u_cpu.wb_mem_write_trace),
     .retire_mem_read      (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.wb_mem_read_trace),

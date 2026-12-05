@@ -217,69 +217,50 @@ module mips_core #(
 
     wire        icache_cpu_req = cpu_inst_req & ~cpu_data_cache_op_valid;
 
-    wire sched_enable_i = ENABLE_SCHEDULER && (scheduler_enable === 1'b1);
+    wire sched_enable_i = ENABLE_SCHEDULER && scheduler_enable;
     wire [3:0] sched_active_mask_i = sched_enable_i ? scheduler_active_mask : 4'b0001;
     wire sched_save_req, sched_save_done;
     wire [7:0] sched_save_task;
     wire [31:0] sched_save_pc, sched_save_sp, sched_save_status;
     wire [7:0] sched_save_asid;
     wire [31:0] sched_save_ptebase;
-    wire [31:0] sched_save_srsctl;
     wire [31:0] sched_save_userlocal;
     wire [1023:0] sched_save_gpr;
-    wire [16383:0] sched_save_srs_gpr;
-    wire [1023:0] sched_save_fpr;
-    wire [1023:0] sched_save_fpr_hi;
-    wire [31:0] sched_save_fcsr;
     wire sched_restore_req, sched_restore_ack;
     wire [7:0] sched_restore_task;
     wire [31:0] sched_restore_pc, sched_restore_sp, sched_restore_status;
     wire [7:0] sched_restore_asid;
     wire [31:0] sched_restore_ptebase;
     wire sched_restore_ptebase_valid;
-    wire [31:0] sched_restore_srsctl;
     wire [31:0] sched_restore_userlocal;
     wire [1023:0] sched_restore_gpr;
-    wire [16383:0] sched_restore_srs_gpr;
-    wire [1023:0] sched_restore_fpr;
-    wire [1023:0] sched_restore_fpr_hi;
-    wire [31:0] sched_restore_fcsr;
     wire sched_unused_ack;
 
-    // SP is architecturally GPR29; keep the scheduler's explicit SP field
-    // coherent with the packed register image used by the CPU boundary.
     assign sched_save_sp = sched_save_gpr[29*32 +: 32];
 
     cpu_scheduler #(.TASKS(4)) u_cpu_scheduler (
         .clk(clk), .rst_n(rst_n), .enable(sched_enable_i),
-        .timer_tick(scheduler_timer_tick === 1'b1),
-        .ipi_resched(scheduler_ipi_resched === 1'b1),
-        .yield_req(scheduler_yield_req === 1'b1),
+        .timer_tick(scheduler_timer_tick),
+        .ipi_resched(scheduler_ipi_resched),
+        .yield_req(scheduler_yield_req),
         .active_mask(sched_active_mask_i),
         .resched_ack(sched_unused_ack), .scheduler_busy(), .current_task(),
         .switch_valid(), .switch_from(), .switch_to(),
         .ctx_save_req(sched_save_req), .ctx_save_task(sched_save_task),
         .ctx_save_done(sched_save_done), .ctx_save_pc(sched_save_pc),
         .ctx_save_sp(sched_save_sp), .ctx_save_status(sched_save_status),
-        .ctx_save_asid(sched_save_asid), .ctx_save_srsctl(sched_save_srsctl),
+        .ctx_save_asid(sched_save_asid),
         .ctx_save_userlocal(sched_save_userlocal),
         .ctx_save_ptebase(sched_save_ptebase),
         .ctx_save_gpr(sched_save_gpr),
-        .ctx_save_srs_gpr(sched_save_srs_gpr),
-        .ctx_save_fpr(sched_save_fpr), .ctx_save_fpr_hi(sched_save_fpr_hi),
-        .ctx_save_fcsr(sched_save_fcsr),
         .ctx_restore_req(sched_restore_req), .ctx_restore_task(sched_restore_task),
         .ctx_restore_ack(sched_restore_ack), .ctx_restore_pc(sched_restore_pc),
         .ctx_restore_sp(sched_restore_sp), .ctx_restore_status(sched_restore_status),
-        .ctx_restore_asid(sched_restore_asid), .ctx_restore_srsctl(sched_restore_srsctl),
+        .ctx_restore_asid(sched_restore_asid),
         .ctx_restore_userlocal(sched_restore_userlocal),
         .ctx_restore_ptebase(sched_restore_ptebase),
         .ctx_restore_ptebase_valid(sched_restore_ptebase_valid),
-        .ctx_restore_gpr(sched_restore_gpr),
-        .ctx_restore_srs_gpr(sched_restore_srs_gpr),
-        .ctx_restore_fpr(sched_restore_fpr),
-        .ctx_restore_fpr_hi(sched_restore_fpr_hi),
-        .ctx_restore_fcsr(sched_restore_fcsr)
+        .ctx_restore_gpr(sched_restore_gpr)
     );
     
     // Instantiating the CPU Pipeline
@@ -313,24 +294,17 @@ module mips_core #(
         .external_vec_id(external_vec_id),
         .ctx_save_req(sched_save_req), .ctx_save_done(sched_save_done),
         .ctx_save_pc(sched_save_pc), .ctx_save_status(sched_save_status),
-        .ctx_save_asid(sched_save_asid), .ctx_save_srsctl(sched_save_srsctl),
+        .ctx_save_asid(sched_save_asid),
         .ctx_save_userlocal(sched_save_userlocal),
         .ctx_save_ptebase(sched_save_ptebase),
         .ctx_save_gpr(sched_save_gpr),
-        .ctx_save_srs_gpr(sched_save_srs_gpr),
-        .ctx_save_fpr(sched_save_fpr), .ctx_save_fpr_hi(sched_save_fpr_hi),
-        .ctx_save_fcsr(sched_save_fcsr),
         .ctx_restore_req(sched_restore_req), .ctx_restore_pc(sched_restore_pc),
         .ctx_restore_status(sched_restore_status), .ctx_restore_asid(sched_restore_asid),
         .ctx_restore_ptebase(sched_restore_ptebase),
         .ctx_restore_ptebase_valid(sched_restore_ptebase_valid),
-        .ctx_restore_srsctl(sched_restore_srsctl),
         .ctx_restore_userlocal(sched_restore_userlocal),
-        .ctx_restore_gpr(sched_restore_gpr), .ctx_restore_srs_gpr(sched_restore_srs_gpr),
-        .ctx_restore_set(sched_restore_srsctl[3:0]),
-        .ctx_restore_fpr(sched_restore_fpr),
-        .ctx_restore_fpr_hi(sched_restore_fpr_hi),
-        .ctx_restore_fcsr(sched_restore_fcsr), .ctx_restore_ack(sched_restore_ack),
+        .ctx_restore_gpr(sched_restore_gpr),
+        .ctx_restore_ack(sched_restore_ack),
         .hardware_walker_enable(hardware_walker_enable),
         .hardware_walker_ptbr(hardware_walker_ptbr),
         .ptw_mem_valid(ptw_mem_valid), .ptw_mem_addr(ptw_mem_addr),

@@ -19,7 +19,7 @@ module mmu_asid_allocator #(parameter SLOTS=4) (
   if(release_req) begin
    if(release_asid!=0 && release_asid<=SLOTS)
     release_slot=release_asid;
-   if(release_slot>=1 && used[release_slot] && generation[release_slot]===release_generation)
+   if(release_slot>=1 && used[release_slot] && generation[release_slot]==release_generation)
     release_match=1'b1;
   end
   found=1'b0;

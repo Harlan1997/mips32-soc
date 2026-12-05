@@ -23,6 +23,7 @@ set_option incdir [list \
     "${root_dir}/rtl/axi" \
     "${root_dir}/rtl/cache" \
     "${root_dir}/rtl/ddr" \
+    "${root_dir}/rtl/io" \
     "${root_dir}/rtl/perips" \
     "${root_dir}/rtl/clock" \
 ]
@@ -33,19 +34,32 @@ set_option y [list \
     "${root_dir}/rtl/axi" \
     "${root_dir}/rtl/cache" \
     "${root_dir}/rtl/ddr" \
+    "${root_dir}/rtl/io" \
     "${root_dir}/rtl/perips" \
     "${root_dir}/rtl/perips/eth_mac" \
 ]
 set_option libext [list .v .sv]
 set_option mthresh 16384
 set_option sgsyn_loop_limit 4096
+if {$top_mod ne "soc_chip_top" && (![info exists ::env(CDC_GOAL)] || $::env(CDC_GOAL) ne "rdc/rdc_verify_struct")} {
+    set_option define_cell_sim_depth 12
+}
 if {$top_mod eq "soc_chip_top"} {
     set_option define {SYNTHESIS SOC_USE_DFI_DDR_SUBSYS}
-    set_option stop {rom_sp_wrapper ddr4_phy_wrapper sram_sp_wrapper sram_sp_be_wrapper sram_async_rd_wrapper clkgate_icg pll_wrapper}
+    # Abstract pure single-clock (clk_sys / soc_rst_n) interior CPU/cache leaf blocks
+    # on 3.6 GiB RAM host; full-flat Lint on soc_chip_top and full-flat CDC/RDC on soc_top
+    # already verify those single-clock interiors, while all 3 clock domains (clk_sys,
+    # clk_jtag, clk_rmii), all reset synchronizers, DFT scan muxes, IO pads, dual-core
+    # caches/SCU/fabric, DDR4/DFI, I2C, ETH MAC, and JTAG remain fully elaborated here.
+    set_option stop {rom_sp_wrapper ddr4_phy_wrapper sram_sp_wrapper sram_1rw_be_macro clkgate_icg mips_cpu l2_cache_wt}
+    read_file -type verilog "${root_dir}/rtl/io/pad_cells.v"
     read_file -type verilog "${root_dir}/rtl/soc_chip_top.v"
     read_file -type sgdc "${root_dir}/tb/cdc/soc_chip_top.sgdc"
+    if {[file exists "${root_dir}/tb/cdc/soc_chip_top_cdc_waivers.swl"]} {
+        read_file -type awl "${root_dir}/tb/cdc/soc_chip_top_cdc_waivers.swl"
+    }
 } else {
-    set_option stop {axi_ddr_model axi_ddr_behavioral axi_flash_image_model rom_sp_wrapper ddr4_backing_mem_behavioral ddr4_phy_wrapper sram_sp_wrapper sram_sp_be_wrapper sram_async_rd_wrapper}
+    set_option stop {axi_ddr_model axi_ddr_behavioral axi_flash_image_model rom_sp_wrapper ddr4_backing_mem_behavioral ddr4_phy_wrapper sram_sp_wrapper sram_1rw_be_macro}
     read_file -type verilog "${root_dir}/rtl/soc_top.v"
     read_file -type sgdc "${root_dir}/tb/cdc/soc_top.sgdc"
     if {[file exists "${root_dir}/tb/cdc/soc_top_cdc_waivers.swl"]} {

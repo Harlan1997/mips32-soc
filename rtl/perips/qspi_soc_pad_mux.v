@@ -1,12 +1,10 @@
 // SoC-facing vendor-neutral QSPI pad mux.
-//
-// Ownership is decided by qspi_shared_pin_arbiter.  This block only maps the
-// selected command/memory source to the legacy x1 pins and to a true four-lane
-// tri-state pad boundary.  It contains no PHY delay, drive-strength, voltage,
-// or board timing behavior.
+// Supports `SPLIT_PAD_IF = 1` (pure digital core signals for ASIC pad ring,
+// zero internal tristates) and `SPLIT_PAD_IF = 0` (legacy `inout` simulation).
 
 module qspi_soc_pad_mux #(
-    parameter ENABLE_QUAD_IO = 1'b0
+    parameter ENABLE_QUAD_IO = 1'b0,
+    parameter SPLIT_PAD_IF   = 1'b0
 ) (
     input  wire       cmd_grant,
     input  wire       cmd_sclk,
@@ -44,8 +42,12 @@ module qspi_soc_pad_mux #(
                         (selected_cmd ? cmd_io_oe :
                          selected_mem ? mem_io_oe : 4'h0) : 4'h0;
 
-    assign qspi_io[0] = qspi_io_oe[0] ? qspi_io_o[0] : 1'bz;
-    assign qspi_io[1] = qspi_io_oe[1] ? qspi_io_o[1] : 1'bz;
-    assign qspi_io[2] = qspi_io_oe[2] ? qspi_io_o[2] : 1'bz;
-    assign qspi_io[3] = qspi_io_oe[3] ? qspi_io_o[3] : 1'bz;
+    generate
+        if (!SPLIT_PAD_IF) begin : g_legacy_qspi_tristate
+            assign qspi_io[0] = qspi_io_oe[0] ? qspi_io_o[0] : 1'bz;
+            assign qspi_io[1] = qspi_io_oe[1] ? qspi_io_o[1] : 1'bz;
+            assign qspi_io[2] = qspi_io_oe[2] ? qspi_io_o[2] : 1'bz;
+            assign qspi_io[3] = qspi_io_oe[3] ? qspi_io_o[3] : 1'bz;
+        end
+    endgenerate
 endmodule

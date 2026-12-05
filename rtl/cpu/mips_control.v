@@ -40,9 +40,8 @@ module mips_control (
     output reg  [1:0]  mem_to_reg,   // 0: EX output, 1: MEM load data, 2: PC+8 (link address)
     
     // Branch / Jump Control
-    output reg  [2:0]  branch_op,    // 000: None, 001: BEQ, 010: BNE, 011: BLEZ, 100: BGTZ, 101: BLTZ, 110: BGEZ, 111: BC1
+    output reg  [2:0]  branch_op,    // 000: None, 001: BEQ, 010: BNE, 011: BLEZ, 100: BGTZ, 101: BLTZ, 110: BGEZ
     output reg         branch_likely, // Branch-likely; annul the delay slot when not taken
-    output reg         fpu_branch_invert,
     output reg  [1:0]  jump_op,      // 00: None, 01: J/JAL (direct), 10: JR/JALR (register)
     
     // Exception
@@ -67,20 +66,7 @@ module mips_control (
 
     // MOVN/MOVZ (Phase B ISA R2): tell id_stage to gate waddr by val_rt.
     output reg         is_movn,
-    output reg         is_movz,
-
-    // COP1 conditional moves use the selected FCSR condition code in this
-    // opt-in slice; rt[1] and other reserved fields remain RI.
-    output reg         is_movf,
-    output reg         is_movt,
-    output reg         is_rdpgpr,
-    output reg         is_wrpgpr,
-    // MIPS32 COP1 condition-code selector.  MOVF/MOVT encode cc in rt[4:2],
-    // keep rt[1] reserved, and encode polarity in rt[0].
-    output reg  [2:0]  fpu_condition_code,
-    // Status.FR selects the 32 x 64-bit FPR view.  Unconnected legacy unit
-    // tests are treated as FR=0 so odd double selectors remain reserved.
-    input  wire        fpu_fr_enable
+    output reg         is_movz
 );
 
     wire [5:0] opcode = inst[31:26];
@@ -109,7 +95,6 @@ module mips_control (
         mem_to_reg   = 2'b00;
         branch_op    = 3'b000;
         branch_likely = 1'b0;
-        fpu_branch_invert = 1'b0;
         jump_op      = 2'b00;
         illegal_inst = 1'b0;
         cp0_we       = 1'b0;
@@ -125,11 +110,6 @@ module mips_control (
         tlb_op       = 3'b000;
         is_movn      = 1'b0;
         is_movz      = 1'b0;
-        is_movf      = 1'b0;
-        is_movt      = 1'b0;
-        is_rdpgpr    = 1'b0;
-        is_wrpgpr    = 1'b0;
-        fpu_condition_code = 3'd0;
 
         case (opcode)
             6'b000000: begin // SPECIAL (R-type)
@@ -258,18 +238,8 @@ module mips_control (
                             is_movn   = 1'b1;
                         end
                     end
-                    6'b000001: begin // MOVF/MOVT rd, rs, cc (R2/COP1)
-                        if ((`SOC_FPU_ENABLE == 0) || rt[1] ||
-                            inst[10:8] != 3'd0 || inst[7:6] != 2'd0) begin
-                            illegal_inst = 1'b1;
-                        end else begin
-                            alu_op    = 5'b10110; // pass rs
-                            reg_write = 1'b1;
-                            reg_dst   = 2'b01;
-                            is_movf   = !rt[0];
-                            is_movt   = rt[0];
-                            fpu_condition_code = rt[4:2];
-                        end
+                    6'b000001: begin // MOVF/MOVT (unimplemented in pure-integer gateway SKU)
+                        illegal_inst = 1'b1;
                     end
                     6'b000000: begin // SLL
                         // SLL is valid for every rt/rd/shamt combination as
@@ -483,30 +453,8 @@ module mips_control (
                 mem_to_reg = 2'b01;
                 imm_signed = 1'b1;
             end
-            6'b110001: begin // LWC1 (single precision, opt-in)
-                if (`SOC_FPU_ENABLE == 0) begin
-                    illegal_inst = 1'b1;
-                end else begin
-                    alu_op    = 5'b00001;
-                    alu_src   = 1'b1;
-                    mem_read  = 1'b1;
-                    mem_op    = 3'b100;
-                    mem_to_reg = 2'b01;
-                    imm_signed = 1'b1;
-                end
-            end
-            6'b110101: begin // LDC1 (double precision, opt-in)
-                if (`SOC_FPU_ENABLE == 0 ||
-                    ((fpu_fr_enable !== 1'b1) && rt[0])) begin
-                    illegal_inst = 1'b1;
-                end else begin
-                    alu_op    = 5'b00001;
-                    alu_src   = 1'b1;
-                    mem_read  = 1'b1;
-                    mem_op    = 3'b100;
-                    mem_to_reg = 2'b01;
-                    imm_signed = 1'b1;
-                end
+            6'b110001, 6'b110101: begin // LWC1/LDC1 (unimplemented in pure-integer SKU)
+                illegal_inst = 1'b1;
             end
             6'b110000: begin // LL (word)
                 alu_op    = 5'b00001;
@@ -585,28 +533,8 @@ module mips_control (
                 mem_op     = 3'b100;
                 imm_signed = 1'b1;
             end
-            6'b111001: begin // SWC1 (single precision, opt-in)
-                if (`SOC_FPU_ENABLE == 0) begin
-                    illegal_inst = 1'b1;
-                end else begin
-                    alu_op    = 5'b00001;
-                    alu_src   = 1'b1;
-                    mem_write = 1'b1;
-                    mem_op    = 3'b100;
-                    imm_signed = 1'b1;
-                end
-            end
-            6'b111101: begin // SDC1 (double precision, opt-in)
-                if (`SOC_FPU_ENABLE == 0 ||
-                    ((fpu_fr_enable !== 1'b1) && rt[0])) begin
-                    illegal_inst = 1'b1;
-                end else begin
-                    alu_op    = 5'b00001;
-                    alu_src   = 1'b1;
-                    mem_write = 1'b1;
-                    mem_op    = 3'b100;
-                    imm_signed = 1'b1;
-                end
+            6'b111001, 6'b111101: begin // SWC1/SDC1 (unimplemented in pure-integer SKU)
+                illegal_inst = 1'b1;
             end
             6'b111000: begin // SC (word)
                 alu_op    = 5'b00001;
@@ -1068,184 +996,22 @@ module mips_control (
                             illegal_inst = 1'b1;
                         end
                     end
-                    5'b01010: begin // RDPGPR (shadow GPR read)
-                        if (`SOC_SRS_ENABLE != 0 && sa == 5'd0 && func == 6'd0) begin
-                            reg_write = 1'b1;
-                            reg_dst   = 2'b01; // rd receives shadow[rt]
-                            alu_op    = 5'b10110; // pass shadow read value
-                            is_rdpgpr = 1'b1;
-                        end else begin
-                            illegal_inst = 1'b1;
-                        end
-                    end
-                    5'b01110: begin // WRPGPR (shadow GPR write)
-                        if (`SOC_SRS_ENABLE != 0 && sa == 5'd0 && func == 6'd0)
-                            is_wrpgpr = 1'b1;
-                        else
-                            illegal_inst = 1'b1;
-                    end
                     default: begin
                         illegal_inst = 1'b1;
                     end
                 endcase
             end
-            6'b010011: begin // COP1X indexed memory and fused arithmetic
-                // PREFX is an integer-cache hint in the COP1X encoding space
-                // and remains legal when the optional FPU is disabled.
+            6'b010011: begin // COP1X: only PREFX integer cache hint is legal
                 if (func == 6'h0f) begin
-                    // PREFX has no architectural result; model the
-                    // implementation-defined prefetch as an ordered no-op.
                     if (sa != 5'd0)
                         illegal_inst = 1'b1;
-                end else if (func == 6'h00 || func == 6'h01 ||
-                             func == 6'h05 || func == 6'h08 ||
-                             func == 6'h09 || func == 6'h0d) begin
-                    // LWXC1/LDXC1/LUXC1 and SWXC1/SDXC1/SUXC1 use
-                    // GPR[rs]+GPR[rt] as an indexed address and rd as the
-                    // FPR selector.  LUXC1/SUXC1 are the unaligned 64-bit
-                    // forms; the MEM stage owns their aligned two-beat
-                    // word decomposition.
-                    // Double transfers require an even FPR pair in FR=0;
-                    // FR=1 names one independently addressable 64-bit FPR.
-                    if (`SOC_FPU_ENABLE == 0 ||
-                        ((fpu_fr_enable !== 1'b1) &&
-                         (func == 6'h01 || func == 6'h05 ||
-                          func == 6'h09 || func == 6'h0d) && rd[0])) begin
-                        illegal_inst = 1'b1;
-                    end else begin
-                        alu_op    = 5'b00001;
-                        alu_src   = 1'b0;
-                        mem_op    = 3'b100;
-                        imm_signed = 1'b1;
-                        if (func == 6'h00 || func == 6'h01 || func == 6'h05) begin
-                            mem_read  = 1'b1;
-                            mem_to_reg = 2'b01;
-                        end else begin
-                            mem_write = 1'b1;
-                        end
-                    end
-                end else if (`SOC_FPU_ENABLE == 0) begin
-                    illegal_inst = 1'b1;
                 end else begin
-                    case (func)
-                        6'h20, 6'h21, 6'h28, 6'h29,
-                        6'h30, 6'h31, 6'h38, 6'h39: begin
-                            // COP1X uses rs=fr, rt=ft, rd=fs, sa=fd.
-                            // Odd function encodings are the D forms, where
-                            // every selector names the first word of a pair.
-                            if ((fpu_fr_enable !== 1'b1) && func[0] &&
-                                (rs[0] || rt[0] || rd[0] || sa[0]))
-                                illegal_inst = 1'b1;
-                        end
-                        default: illegal_inst = 1'b1;
-                    endcase
+                    illegal_inst = 1'b1;
                 end
             end
 
-            6'b010001: begin // COP1 single/double development slice
-                if (`SOC_FPU_ENABLE == 0) begin
-                    illegal_inst = 1'b1;
-                end else begin
-                    case (rs)
-                        5'b01000: begin // BC1F/BC1T and branch-likely forms
-                            // rt[4:2] selects FCC0..FCC7; rt[1:0] selects
-                            // F/T and their likely forms. All eight condition
-                            // selectors use the same four branch modes.
-                            branch_op = 3'b111;
-                            branch_likely = rt[1];
-                            fpu_branch_invert = ~rt[0];
-                            fpu_condition_code = rt[4:2];
-                        end
-                        5'b00000, 5'b00010, 5'b00011,
-                        5'b00100, 5'b00110, 5'b00111: begin
-                            // MFC1/CFC1/MFHC1/MTC1/CTC1/MTHC1 side effects
-                            // are committed by the opt-in CP1 state block.
-                            // The low eleven bits are reserved for transfers;
-                            // CFC1/CTC1 expose FCSR or its architectural
-                            // FCCR/FEXR/FENR aliases.
-                            if (inst[10:0] != 11'd0 ||
-                                ((rs == 5'b00010 || rs == 5'b00110) &&
-                                 !(inst[15:11] == 5'd0 ||
-                                   inst[15:11] == 5'd25 ||
-                                   inst[15:11] == 5'd26 ||
-                                   inst[15:11] == 5'd28 ||
-                                   inst[15:11] == 5'd31)))
-                                illegal_inst = 1'b1;
-                        end
-                        5'b10000, 5'b10001, 5'b10100, 5'b10101: begin
-                            case (func)
-                                6'h00, 6'h01, 6'h02, 6'h03, 6'h04,
-                                6'h05, 6'h06, 6'h07,
-                                6'h08, 6'h09, 6'h0a, 6'h0b,
-                                6'h0c, 6'h0d, 6'h0e, 6'h0f,
-                                6'h11,
-                                6'h15, 6'h16,
-                                6'h12, 6'h13,
-                                6'h20, 6'h21, 6'h24, 6'h25,
-                                6'h30, 6'h31, 6'h32, 6'h33,
-                                6'h34, 6'h35, 6'h36, 6'h37,
-                                6'h38, 6'h39, 6'h3a, 6'h3b,
-                                6'h3c, 6'h3d, 6'h3e, 6'h3f: begin end
-                                default: illegal_inst = 1'b1;
-                            endcase
-                            // C.cond is defined only for single/double
-                            // formats. Its fd field is repurposed as cc,
-                            // with bits [7:6] fixed zero; accepting W/L or
-                            // nonzero reserved bits would execute a malformed
-                            // compare using the single-format datapath.
-                            if (func >= 6'h30 && func <= 6'h3f &&
-                                ((rs != 5'b10000 && rs != 5'b10001) ||
-                                 inst[7:6] != 2'b00))
-                                illegal_inst = 1'b1;
-                            // fmt=D uses an even-numbered register pair for
-                            // fd/fs/ft.  Reject odd or malformed encodings at
-                            // decode so no partial FPR state can commit.
-                            // MOVZ/MOVN use the rt field as an integer GPR
-                            // condition, not as the D-format ft FPR.  Only
-                            // ordinary D operations require all three FPR
-                            // selectors to be even.
-                            if ((fpu_fr_enable !== 1'b1) &&
-                                (rs == 5'b10001) &&
-                                ((inst[6] &&
-                                  func != 6'h20 && func != 6'h24 &&
-                                  func != 6'h0c && func != 6'h0d &&
-                                  func != 6'h0e && func != 6'h0f) ||
-                                 inst[11] ||
-                                 ((func == 6'h11) ? inst[17] :
-                                  ((func != 6'h12 && func != 6'h13) &&
-                                   inst[16]))))
-                                illegal_inst = 1'b1;
-                            if ((fpu_fr_enable !== 1'b1) &&
-                                ((rs == 5'b10000 || rs == 5'b10100) &&
-                                 (func == 6'h21) && inst[6]))
-                                illegal_inst = 1'b1;
-                            if ((rs == 5'b10100 &&
-                                 func != 6'h20 && func != 6'h21))
-                                illegal_inst = 1'b1;
-                            if ((rs == 5'b10101 &&
-                                 func != 6'h20 && func != 6'h21))
-                                illegal_inst = 1'b1;
-                            // 64-bit source or destination operands name an
-                            // even pair in FR=0 mode.  This applies to the
-                            // long-format conversions as well as the existing
-                            // double arithmetic/conversion subset.
-                            if ((fpu_fr_enable !== 1'b1) &&
-                                ((rs == 5'b10101 &&
-                                  (inst[11] ||
-                                   ((func == 6'h21) && inst[6]))) ||
-                                 ((rs == 5'b10000 || rs == 5'b10001) &&
-                                  ((func == 6'h25 ||
-                                    (func >= 6'h08 && func <= 6'h0b)) &&
-                                   (inst[6] ||
-                                    ((rs == 5'b10001) && inst[11]))))))
-                                illegal_inst = 1'b1;
-                            if ((rs == 5'b10000 && func == 6'h20) ||
-                                (rs == 5'b10001 && func == 6'h21))
-                                illegal_inst = 1'b1;
-                        end
-                        default: illegal_inst = 1'b1;
-                    endcase
-                end
+            6'b010001: begin // COP1 (unimplemented in pure-integer SKU)
+                illegal_inst = 1'b1;
             end
             default: begin
                 illegal_inst = 1'b1;

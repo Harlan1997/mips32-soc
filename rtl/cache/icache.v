@@ -131,11 +131,9 @@ module icache (
     reg         refill_error;
     reg         miss_flush_pending;
     reg         uc_flush_pending;
-    wire        flush_active = (flush === 1'b1);
+    wire        flush_active = flush;
 
-    // Keep legacy direct icache unit benches source-compatible while the
-    // maintenance ports are added: an omitted input is Z, never a request.
-    wire        maint_req = (cache_op_valid === 1'b1);
+    wire        maint_req = cache_op_valid;
 
     reg [31:0]  maint_addr;
     reg [4:0]   maint_op;
@@ -166,14 +164,14 @@ module icache (
 
     // Synchronous read for SRAM (fan out across 4 ways)
     wire sram_read_en  = (state == IDLE &&
-                          ((cpu_req && (cpu_uncacheable !== 1'b1)) || maint_req)) ||
+                          ((cpu_req && !cpu_uncacheable) || maint_req)) ||
                          (state == LOOKUP && cpu_req && cpu_addr_ok);
     wire sram_write_en = (state == REFILL && rvalid && rlast &&
                           !(refill_error || (rresp != 2'b00)));
     wire [5:0] sram_addr = sram_write_en ? req_buf_addr[10:5] :
                            ((state == IDLE && maint_req) ? cache_op_addr[10:5] :
                             (sram_read_en ? cpu_addr[10:5] : req_buf_addr[10:5]));
-    wire sim_parity_target = (sim_parity_inject_valid === 1'b1) &&
+    wire sim_parity_target = sim_parity_inject_valid &&
                              (sram_addr == sim_parity_inject_index);
 
     integer ri;
@@ -183,10 +181,10 @@ module icache (
                 tag_rdata[ri]  <= tag_ram[ri][sram_addr];
                 tag_parity_rdata[ri]  <= tag_parity_ram[ri][sram_addr] ^
                     (sim_parity_target && (sim_parity_inject_way == ri) &&
-                     (sim_parity_inject_tag === 1'b1));
+                     sim_parity_inject_tag);
                 data_parity_rdata[ri] <= data_parity_ram[ri][sram_addr] ^
                     (sim_parity_target && (sim_parity_inject_way == ri) &&
-                     (sim_parity_inject_data === 1'b1));
+                     sim_parity_inject_data);
             end
             plru_rdata <= plru_ram[sram_addr];
         end
@@ -277,7 +275,7 @@ module icache (
         case (state)
             IDLE:   begin
                 if (cpu_req)
-                    next_state = (cpu_uncacheable === 1'b1) ? UC_REQ : LOOKUP;
+                    next_state = cpu_uncacheable ? UC_REQ : LOOKUP;
                 else if (maint_req) next_state = CACHE_LOOKUP;
             end
             LOOKUP: begin
@@ -407,7 +405,7 @@ module icache (
                     end else if (cpu_req) begin
                         req_buf_valid <= 1'b1;
                         req_buf_addr  <= cpu_addr;
-                        if (cpu_uncacheable === 1'b1) begin
+                        if (cpu_uncacheable) begin
                             araddr  <= {cpu_addr[31:2], 2'b00};
                             arvalid <= 1'b1;
                         end
@@ -508,28 +506,33 @@ module icache (
             cpu_rdata = rdata;
     end
 
-    // 4-way Data SRAM macro wrappers (16,384 bits per way)
-    wire data_sram_re = sram_read_en || sram_write_en;
+    // 4-way 1RW Synchronous Data SRAM macro wrappers (64 x 256b per way)
     genvar gw;
     generate
         for (gw = 0; gw < WAYS; gw = gw + 1) begin : g_data_sram
-            wire way_we = (state == REFILL) && sram_write_en && (victim_way == gw[1:0]);
+            wire way_we  = (state == REFILL) && sram_write_en && (victim_way == gw[1:0]);
+            wire way_cen = ~(sram_read_en | way_we);
+            wire way_wen = ~way_we;
             sram_sp_wrapper #(
-                .DEPTH      (SETS),
-                .WIDTH      (256),
-                .ADDR_W     (6),
-                .RESET_ZERO (1)
+                .DEPTH  (SETS),
+                .WIDTH  (256),
+                .ADDR_W (6)
             ) u_data_ram (
-                .clk     (clk),
-                .rst_n   (rst_n),
-                .re      (data_sram_re),
-                .raddr   (sram_addr),
-                .rdata   (data_rdata[gw]),
-                .we      (way_we),
-                .waddr   (sram_addr),
-                .wdata   (full_refill_line),
-                .c_raddr (6'd0),
-                .c_rdata ()
+                .clk         (clk),
+                .cen         (way_cen),
+                .wen         (way_wen),
+                .addr        (sram_addr),
+                .wdata       (full_refill_line),
+                .rdata       (data_rdata[gw]),
+                .mbist_en    (1'b0),
+                .mbist_cen   (1'b1),
+                .mbist_wen   (1'b1),
+                .mbist_addr  (6'd0),
+                .mbist_wdata (256'd0),
+                .mbist_rdata (),
+                .ema         (3'b010),
+                .emaw        (2'b01),
+                .ret1n       (1'b1)
             );
         end
     endgenerate

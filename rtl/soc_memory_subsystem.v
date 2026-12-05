@@ -21,6 +21,7 @@ module soc_memory_subsystem #(
     input  wire        clk,
     input  wire        por_n,
     input  wire        rst_n,
+    input  wire        mbist_mode,
 
     output wire        spi_sclk,
     output wire        spi_cs_n,
@@ -273,6 +274,7 @@ module soc_memory_subsystem #(
     ) u_axi_sram (
         .clk             (clk),
         .rst_n           (rst_n),
+        .mbist_mode      (mbist_mode),
         .s_awid          (l2m_awid),
         .s_awaddr        (l2m_awaddr),
         .s_awlen         (l2m_awlen),
@@ -312,6 +314,7 @@ module soc_memory_subsystem #(
     ) u_axi_sram (
         .clk             (clk),
         .rst_n           (rst_n),
+        .mbist_mode      (mbist_mode),
 
         .s_awid          (s0_awid),
         .s_awaddr        (s0_awaddr),

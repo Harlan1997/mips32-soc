@@ -19,6 +19,14 @@
 
 waive -rule Ac_cdc01a -msg {*u_jtag_debug_top.rdata_ack_tog*} \
       -comment "4-phase req/ack toggle handshake; stable across tck domain capture"
+waive -rule Ac_cdc01a -msg {*u_jtag_debug_top.tap_active_tck*} \
+      -comment "Quasi-static JTAG TAP out-of-reset guard synchronized ahead of 3FF cmd_req_tog"
+waive -rule Ac_conv01 -msg {*u_jtag_debug_top*} \
+      -comment "2FF tap_active_clk guard intentionally precedes 3FF cmd_req_tog on trst_n assertion"
+waive -rule Ac_conv02 -msg {*u_jtag_debug_top*} \
+      -comment "2FF tap_active_clk guard intentionally precedes 3FF cmd_req_tog on trst_n assertion"
+waive -rule Reset_sync04 -msg {*u_jtag_debug_top*} \
+      -comment "Independent JTAG CDC synchronizers sharing common dst_rst_n"
 waive -rule Ac_datahold01a -msg {*u_jtag_debug_top.cmd_is_write_q*} \
       -comment "MCP held stable by JTAG TAP FSM until 4-phase ack returns"
 waive -rule Ac_datahold01a -msg {*u_jtag_debug_top.axi_addr_q*} \
@@ -29,3 +37,5 @@ waive -rule Ac_datahold01a -msg {*u_jtag_debug_top.axi_rdata_tck*} \
       -comment "MCP held stable by clk AXI FSM until next JTAG request"
 waive -rule Reset_sync04 -msg {*u_apb_gpio.gpio_in_sync1*} \
       -comment "Independent 2FF external pin synchronizers sharing common rst_n"
+waive -rule Reset_sync04 -msg {*u_eth_mac*u_tx_fifo*} \
+      -comment "Single-clock soc_top simulation wrapper ties rmii_ref_clk to clk; multi-clock CDC verified on soc_chip_top and eth_mac_top"

@@ -80,24 +80,8 @@ module mips_ex_mem_reg (
     output reg  [1:0]  mem_mem_to_reg,
     output reg         mem_cache_op_valid,
     output reg  [4:0]  mem_cache_op,
-    output reg         mem_done,
-    output reg  [1:0]  mem_double_phase
+    output reg         mem_done
 );
-
-    wire mem_is_unaligned_double_mem =
-                              (mem_inst[31:26] == 6'b010011) &&
-                              (mem_inst[5:0] == 6'h05 ||
-                               mem_inst[5:0] == 6'h0d);
-    wire mem_is_double_mem = (mem_inst[31:26] == 6'b110101) ||
-                              (mem_inst[31:26] == 6'b111101) ||
-                              ((mem_inst[31:26] == 6'b010011) &&
-                               (mem_inst[5:0] == 6'h01 ||
-                                mem_inst[5:0] == 6'h09)) ||
-                              mem_is_unaligned_double_mem;
-    // LUXC1/SUXC1 clear EffectiveAddress[2:0] before issuing the access.
-    // Every indexed doubleword therefore has exactly two aligned word beats,
-    // regardless of the original low address bits.
-    wire [1:0] mem_last_double_phase = 2'd1;
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
@@ -128,7 +112,6 @@ module mips_ex_mem_reg (
             mem_delay_slot_next_pc <= 32'd0;
             mem_delay_slot_branch_inst <= 32'd0;
             mem_done       <= 1'b0;
-            mem_double_phase <= 2'd0;
         end else if (flush) begin
             mem_ex_out     <= 32'd0;
             mem_val_rt     <= 32'd0;
@@ -157,19 +140,9 @@ module mips_ex_mem_reg (
             mem_delay_slot_next_pc <= 32'd0;
             mem_delay_slot_branch_inst <= 32'd0;
             mem_done       <= 1'b0;
-            mem_double_phase <= 2'd0;
-        end else if ((!stall ||
+        end else if (!stall ||
                      (enable_nonblocking_load && mem_mem_read && !mem_done &&
-                      dmem_addr_ok)) &&
-                     !(mem_is_double_mem &&
-                       dmem_data_ok)) begin
-            // A nonblocking load is allocated into the ROB on this edge.  The
-            // same edge may therefore replace EX/MEM with the next EX
-            // instruction; the load's architectural metadata is already
-            // owned by the ROB and its data may arrive later.
-            // Link instructions architecturally write PC+8.  Store that
-            // selected value in the EX/MEM result as well so the existing
-            // MEM forwarding path sees the same value as WB.
+                      dmem_addr_ok)) begin
             mem_ex_out     <= (ex_mem_to_reg == 2'b10) ? ex_pc_plus_8 : ex_out;
             mem_val_rt     <= ex_val_rt;
             mem_pc_plus_8  <= ex_pc_plus_8;
@@ -197,18 +170,9 @@ module mips_ex_mem_reg (
             mem_cache_op_valid <= ex_cache_op_valid;
             mem_cache_op   <= ex_cache_op;
             mem_done       <= 1'b0;
-            mem_double_phase <= 2'd0;
         end else if (((!enable_nonblocking_load || !mem_mem_read) && dmem_data_ok) ||
-                     (cache_op_done === 1'b1)) begin
-            // Doubleword COP1 memory forms stay in EX/MEM until their final
-            // aligned word beat.  All supported forms use two beats.
-            if (mem_is_double_mem &&
-                (mem_double_phase < mem_last_double_phase) &&
-                dmem_data_ok) begin
-                mem_double_phase <= mem_double_phase + 2'd1;
-            end else begin
-                mem_done <= 1'b1;
-            end
+                     cache_op_done) begin
+            mem_done <= 1'b1;
         end
     end
 

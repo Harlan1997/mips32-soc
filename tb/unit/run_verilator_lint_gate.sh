@@ -36,6 +36,7 @@ run_verilator_cfg() {
         -y "${ROOT_DIR}/rtl/cpu" \
         -y "${ROOT_DIR}/rtl/axi" \
         -y "${ROOT_DIR}/rtl/perips" \
+        -y "${ROOT_DIR}/rtl/perips/eth_mac" \
         -y "${ROOT_DIR}/rtl/cache" \
         "$@" \
         "${ROOT_DIR}/rtl/soc_top.v" >"${log}" 2>&1 || true
@@ -113,12 +114,12 @@ run_verilator_chip_top() {
 
 run_verilator_cfg default
 run_verilator_cfg product_mmu -DSOC_PRODUCT_BOOT_ENABLE=1 -DSOC_MMU_ENABLE=1 -DSOC_MICRO_TLB_ENABLE=1
-run_verilator_cfg nb_fpu_mmu \
+run_verilator_cfg nb_gateway_mmu \
     -DSOC_L1_NONBLOCKING_ENABLE=1 \
     -DSOC_CPU_NONBLOCKING_ENABLE=1 \
     -DSOC_ROB_FIFO_ENABLE=1 \
     -DSOC_L2_NONBLOCKING=1 \
-    -DSOC_FPU_ENABLE=1 \
+    -DSOC_GATEWAY_PERIPHS_ENABLE=1 \
     -DSOC_MMU_ENABLE=1
 run_verilator_ddr_dfi
 run_verilator_chip_top

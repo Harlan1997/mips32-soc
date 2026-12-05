@@ -154,19 +154,26 @@ module jtag_debug_top (
     reg [31:0] axi_wdata;
     reg        cmd_req_tog;
     reg        cmd_is_write;
+    reg        tap_active_tck;
+    // Non-resettable MCP launch payload registers (immune to async trst_n RDC)
+    reg [31:0] mcp_axi_addr;
+    reg [31:0] mcp_axi_wdata;
+    reg        mcp_cmd_is_write;
     reg [31:0] axi_rdata_tck;
     reg        cmd_ack_tck_d;
     wire       cmd_ack_tck_sync;
 
     always @(posedge tck or negedge trst_n) begin
         if (!trst_n) begin
-            axi_cmd_shift <= 65'd0;
-            axi_addr      <= 32'd0;
-            axi_wdata     <= 32'd0;
-            cmd_req_tog   <= 1'b0;
-            cmd_is_write  <= 1'b0;
-            bypass_reg    <= 32'd0;
+            axi_cmd_shift  <= 65'd0;
+            axi_addr       <= 32'd0;
+            axi_wdata      <= 32'd0;
+            cmd_req_tog    <= 1'b0;
+            cmd_is_write   <= 1'b0;
+            tap_active_tck <= 1'b0;
+            bypass_reg     <= 32'd0;
         end else begin
+            tap_active_tck <= 1'b1;
             if (tap_state == CAPTURE_DR) begin
                 if (ir_reg == IR_IDCODE)
                     axi_cmd_shift[31:0] <= IDCODE_VAL;
@@ -191,6 +198,15 @@ module jtag_debug_top (
             end
         end
     end
+
+    always @(posedge tck) begin
+        if ((tap_state == UPDATE_DR) && (ir_reg == IR_AXI_CMD)) begin
+            mcp_axi_addr     <= axi_cmd_shift[63:32];
+            mcp_axi_wdata    <= axi_cmd_shift[31:0];
+            mcp_cmd_is_write <= axi_cmd_shift[64];
+        end
+    end
+    wire _unused_tck_shadow = ^{axi_wdata, cmd_is_write};
 
     // TDO Output (falling edge)
     always @(negedge tck or negedge trst_n) begin
@@ -217,10 +233,22 @@ module jtag_debug_top (
     // TCK domain on UPDATE_DR and held stable while cmd_req_tog propagates
     // through sync_2ff into the clk domain (DMUX / MCP-safe CDC).
     wire cmd_req_clk_sync;
+    wire tap_active_clk;
     reg  cmd_req_clk_d;
 
+    // 2-stage active-TAP guard arrives >= 1 clk cycle ahead of 3-stage cmd_req_tog
+    // on asynchronous trst_n assertion, suppressing spurious reset-induced toggles.
     sync_2ff #(
         .STAGES (2)
+    ) u_jtag_tap_active_sync (
+        .dst_clk   (clk),
+        .dst_rst_n (rst_n),
+        .src_data  (tap_active_tck),
+        .dst_data  (tap_active_clk)
+    );
+
+    sync_2ff #(
+        .STAGES (3)
     ) u_jtag_req_sync (
         .dst_clk   (clk),
         .dst_rst_n (rst_n),
@@ -235,7 +263,7 @@ module jtag_debug_top (
             cmd_req_clk_d <= cmd_req_clk_sync;
     end
 
-    wire cmd_req_pulse = (cmd_req_clk_sync ^ cmd_req_clk_d);
+    wire cmd_req_pulse = tap_active_clk && (cmd_req_clk_sync ^ cmd_req_clk_d);
 
     // =========================================================================
     // AXI4 Master State Machine (System Clock Domain)
@@ -267,9 +295,9 @@ module jtag_debug_top (
         end else begin
             cmd_req_pulse_d <= cmd_req_pulse;
             if (cmd_req_pulse) begin
-                cmd_is_write_q <= cmd_is_write;
-                axi_addr_q     <= axi_addr;
-                axi_wdata_q    <= axi_wdata;
+                cmd_is_write_q <= mcp_cmd_is_write;
+                axi_addr_q     <= mcp_axi_addr;
+                axi_wdata_q    <= mcp_axi_wdata;
             end
         end
     end
@@ -306,11 +334,16 @@ module jtag_debug_top (
     
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
-            captured_rdata <= 32'd0;
-            rdata_ack_tog  <= 1'b0;
+            rdata_ack_tog <= 1'b0;
         end else if (axi_state == ST_R && m_rvalid && m_rready) begin
+            rdata_ack_tog <= ~rdata_ack_tog;
+        end
+    end
+
+    // Non-resettable MCP read-data payload flop (qualified by rdata_ack_tog)
+    always @(posedge clk) begin
+        if (axi_state == ST_R && m_rvalid && m_rready) begin
             captured_rdata <= m_rdata;
-            rdata_ack_tog  <= ~rdata_ack_tog;
         end
     end
 

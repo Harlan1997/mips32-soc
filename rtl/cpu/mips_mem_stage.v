@@ -15,10 +15,6 @@ module mips_mem_stage (
     input  wire        mem_write,
     input  wire [2:0]  mem_op,         // 000:B, 001:BU, 010:H, 011:HU, 100:W
     input  wire        mem_done,
-    input  wire        mem_unaligned_double,
-    input  wire [1:0]  mem_double_phase,
-    input  wire [31:0] mem_double_store_low,
-    input  wire [31:0] mem_double_store_high,
     input  wire        enable_nonblocking_load,
     input  wire        reverse_endian,
     input  wire        mem_cache_op_valid,
@@ -73,7 +69,7 @@ module mips_mem_stage (
     // A cacheable load may leave MEM after address acceptance; its response
     // is completed by the tagged retirement FIFO. Stores, uncached traffic
     // and CACHE operations retain the blocking precise handshake.
-    assign stall_req_mem = ((enable_nonblocking_load === 1'b1) && mem_read) ?
+    assign stall_req_mem = (enable_nonblocking_load && mem_read) ?
                            (dmem_en & ~dmem_addr_ok) :
                            ((dmem_en & ~dmem_data_ok) |
                             (cache_op_valid & ~cache_op_done));
@@ -82,36 +78,19 @@ module mips_mem_stage (
     // The cache fabric is physically little-endian.  Status.RE presents the
     // same word lanes to user mode in reverse order, so byte/halfword selects
     // and the merge opcodes use the big-endian MIPS forms below.
-    wire re = (reverse_endian === 1'b1);
+    wire re = reverse_endian;
     wire [1:0] byte_lane = re ? (2'b11 - addr_align) : addr_align;
     wire       half_lane = re ? ~addr_align[1] : addr_align[1];
 
     // Align & Duplicate store data
     reg [31:0] wdata_aligned;
     reg [3:0]  we_aligned;
-    
+
     always @(*) begin
         wdata_aligned = 32'd0;
         we_aligned    = 4'b0000;
-        
-        if (mem_write && mem_unaligned_double) begin
-            // SUXC1 ignores EffectiveAddress[2:0] and writes the aligned
-            // doubleword as two complete little-endian word beats.
-            case (mem_double_phase)
-                2'd0: begin
-                    wdata_aligned = mem_double_store_low;
-                    we_aligned    = 4'b1111;
-                end
-                2'd1: begin
-                    wdata_aligned = mem_double_store_high;
-                    we_aligned    = 4'b1111;
-                end
-                default: begin
-                    wdata_aligned = 32'd0;
-                    we_aligned    = 4'b0000;
-                end
-            endcase
-        end else if (mem_write) begin
+
+        if (mem_write) begin
             case (mem_op)
                 3'b000: begin // SB: Store Byte
                     wdata_aligned = {4{mem_val_rt[7:0]}}; // Duplicate across all bytes

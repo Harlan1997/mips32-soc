@@ -77,6 +77,7 @@ module tb_jtag_cdc_sweep;
     soc_debug_subsystem dut (
         .clk       (clk),
         .rst_n     (rst_n),
+        .scan_mode (1'b0),
         .tck       (tck),
         .trst_n    (trst_n),
         .tms       (tms),

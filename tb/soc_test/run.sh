@@ -102,11 +102,11 @@ fi
     "${ROOT_DIR}"/rtl/cpu/scu_mesi.v \
     "${ROOT_DIR}"/rtl/cpu/scu_axi_bridge.v \
     "${ROOT_DIR}"/rtl/cpu/dual_core_axi_subsystem.v \
-    "${ROOT_DIR}"/rtl/cache/sram_async_rd_wrapper.v "${ROOT_DIR}"/rtl/cpu/cpu_scheduler.v "${ROOT_DIR}"/rtl/cpu/mips_page_table_walker.v \
+    "${ROOT_DIR}"/rtl/cpu/cpu_scheduler.v "${ROOT_DIR}"/rtl/cpu/mips_page_table_walker.v \
     "${ROOT_DIR}"/rtl/cpu/mips_alu.v "${ROOT_DIR}"/rtl/cpu/mips_control.v \
     "${ROOT_DIR}"/rtl/cpu/mips_core.v "${ROOT_DIR}"/rtl/cpu/mips_cp0.v "${ROOT_DIR}"/rtl/cpu/mips_tlb.v "${ROOT_DIR}"/rtl/cpu/mips_micro_tlb.v "${ROOT_DIR}"/rtl/cpu/mips_mmu.v "${ROOT_DIR}"/rtl/cpu/mips_bpu.v "${ROOT_DIR}"/rtl/cpu/mips_ejtag_unit.v "${ROOT_DIR}"/rtl/cpu/mips_cpu.v "${ROOT_DIR}"/rtl/cpu/mips_ex_mem_reg.v \
     "${ROOT_DIR}"/rtl/cpu/mips_ex_stage.v "${ROOT_DIR}"/rtl/cpu/mips_id_ex_reg.v "${ROOT_DIR}"/rtl/cpu/mips_id_stage.v \
-    "${ROOT_DIR}"/rtl/cpu/mips_perf_counters.v "${ROOT_DIR}"/rtl/cpu/mips_fpu.v \
+    "${ROOT_DIR}"/rtl/cpu/mips_perf_counters.v \
     "${ROOT_DIR}"/rtl/cpu/mips_if_id_reg.v "${ROOT_DIR}"/rtl/cpu/mips_if_stage.v "${ROOT_DIR}"/rtl/cpu/mips_mdu.v \
     "${ROOT_DIR}"/rtl/cpu/mips_mem_stage.v "${ROOT_DIR}"/rtl/cpu/mips_mem_wb_reg.v "${ROOT_DIR}"/rtl/cpu/mips_rob.v "${ROOT_DIR}"/rtl/cpu/mips_regfile.v \
     "${ROOT_DIR}"/rtl/cpu/mips_wb_stage.v "${ROOT_DIR}"/rtl/cpu/mips_rob_fifo.v "${ROOT_DIR}"/rtl/axi/axi2apb_bridge.v "${ROOT_DIR}"/rtl/axi/axi_timeout_guard.v "${ROOT_DIR}"/rtl/axi/axi_crossbar.v "${ROOT_DIR}"/rtl/axi/axi_read_timeout_guard.v \

@@ -52,7 +52,7 @@ module tb_periph_subsys_cov;
         .ENABLE_QSPI_QUAD(1'b1),
         .ENABLE_DUAL_CORE_IPI(1'b1)
     ) dut (
-        .clk(clk), .rst_n(rst_n), .gpio_pins(gpio_pins),
+        .clk(clk), .rst_n(rst_n), .sys_rst_n(rst_n), .scan_mode(1'b0), .gpio_pins(gpio_pins),
         .uart_rx(1'b1), .uart_tx(uart_tx), .uart_cts_n(1'b0), .uart_rts_n(uart_rts_n),
         .uart_dsr_n(1'b1), .uart_dtr_n(uart_dtr_n), .uart_dcd_n(1'b1), .uart_ri_n(1'b1),
         .cpu_int(cpu_int), .vic_vec_id(vic_vec_id), .wdt_reset(wdt_reset),

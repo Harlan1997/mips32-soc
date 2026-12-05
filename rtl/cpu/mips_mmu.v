@@ -114,9 +114,9 @@ module mips_mmu (
 
         if (!req_valid) begin
             // Idle: leave defaults
-        end else if (((is_supervisor === 1'b1) &&
+        end else if ((is_supervisor &&
                       (is_kseg_dir || (req_va[31:29] == 3'b111))) ||
-                     ((is_supervisor !== 1'b1) && !is_kernel && req_va[31])) begin
+                     (!is_supervisor && !is_kernel && req_va[31])) begin
             // User mode can access only kuseg. Supervisor mode can access
             // kuseg and sseg, but kseg0/kseg1/kseg3 are kernel-only. These
             // segment permissions apply even when the compatibility identity
@@ -139,21 +139,22 @@ module mips_mmu (
         end else begin
             // TLB-translated path (MMU active). The TLB supplies an effective
             // PFN that preserves any larger-page offset above VA[11:0].
-            if (tlb_lookup_multi_hit === 1'b1) begin
+            if (tlb_lookup_multi_hit) begin
                 ok_r    = 1'b0;
                 fault_r = 3'b110;
             end else if (!tlb_lookup_hit) begin
                 ok_r    = 1'b0;
                 fault_r = req_is_store ? 3'b010 : 3'b001;   // TLBS or TLBL
-            end else if (!tlb_lookup_v) begin
-                ok_r    = 1'b0;
-                fault_r = req_is_store ? 3'b010 : 3'b001;   // Invalid → same ExcCode, different vector (B.3.d)
-            end else if (req_is_store && !tlb_lookup_d) begin
-                ok_r    = 1'b0;
-                fault_r = 3'b011;                             // Mod
             end else begin
                 pa_r   = pa_tlb;
                 attr_r = attr_tlb;
+                if (!tlb_lookup_v) begin
+                    ok_r    = 1'b0;
+                    fault_r = req_is_store ? 3'b010 : 3'b001;   // Invalid → same ExcCode, different vector (B.3.d)
+                end else if (req_is_store && !tlb_lookup_d) begin
+                    ok_r    = 1'b0;
+                    fault_r = 3'b011;                             // Mod
+                end
             end
         end
     end

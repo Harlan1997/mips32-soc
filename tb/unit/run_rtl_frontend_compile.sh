@@ -17,6 +17,7 @@ RTL_FILES=(
     "${ROOT_DIR}"/rtl/cpu/*.v
     "${ROOT_DIR}"/rtl/axi/*.v
     "${ROOT_DIR}"/rtl/perips/*.v
+    "${ROOT_DIR}"/rtl/perips/eth_mac/*.v
     "${ROOT_DIR}"/rtl/cache/*.v
     "${ROOT_DIR}"/rtl/soc_fabric.v
     "${ROOT_DIR}"/rtl/soc_core_subsystem.v
@@ -110,7 +111,7 @@ run_soc_compile micro_tlb +define+SOC_PRODUCT_BOOT_ENABLE=1 +define+SOC_MMU_ENAB
 run_soc_compile l2_nonblocking +define+SOC_USE_L2_CACHE=1 +define+SOC_L2_CACHING=1 +define+SOC_L2_NONBLOCKING=1
 run_soc_compile l1_nonblocking +define+SOC_L1_NONBLOCKING_ENABLE=1
 run_soc_compile cpu_nonblocking +define+SOC_L1_NONBLOCKING_ENABLE=1 +define+SOC_ROB_FIFO_ENABLE=1 +define+SOC_CPU_NONBLOCKING_ENABLE=1
-run_soc_compile fpu_opt_in +define+SOC_FPU_ENABLE=1
+run_soc_compile gateway_smp +define+SOC_ENABLE_DUAL_CORE=1 +define+SOC_GATEWAY_PERIPHS_ENABLE=1
 if [[ "${SOC_BPU_ENABLE:-0}" == "1" ]]; then
     run_soc_compile bpu_opt_in +define+SOC_BPU_ENABLE=1
 fi
@@ -118,10 +119,10 @@ run_ddr4_compile
 run_ddr4_dfi_compile
 run_soc_chip_top_compile
 
-FRONTEND_CONFIGS="default,product_mmu,micro_tlb,l2_nonblocking,l1_nonblocking,cpu_nonblocking,fpu_opt_in,ddr4_controller,ddr_subsys_dfi,soc_chip_top_synth"
+FRONTEND_CONFIGS="default,product_mmu,micro_tlb,l2_nonblocking,l1_nonblocking,cpu_nonblocking,gateway_smp,ddr4_controller,ddr_subsys_dfi,soc_chip_top_synth"
 FRONTEND_COUNT=10
 if [[ "${SOC_BPU_ENABLE:-0}" == "1" ]]; then
-    FRONTEND_CONFIGS="default,product_mmu,micro_tlb,l2_nonblocking,l1_nonblocking,cpu_nonblocking,fpu_opt_in,bpu_opt_in,ddr4_controller,ddr_subsys_dfi,soc_chip_top_synth"
+    FRONTEND_CONFIGS="default,product_mmu,micro_tlb,l2_nonblocking,l1_nonblocking,cpu_nonblocking,gateway_smp,bpu_opt_in,ddr4_controller,ddr_subsys_dfi,soc_chip_top_synth"
     FRONTEND_COUNT=11
 fi
 

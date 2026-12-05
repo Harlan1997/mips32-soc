@@ -74,29 +74,16 @@ module mips_cpu #(
     output wire [31:0] ctx_save_status,
     output wire [7:0]  ctx_save_asid,
     output wire [31:0] ctx_save_ptebase,
-    output wire [31:0] ctx_save_srsctl,
     output wire [31:0] ctx_save_userlocal,
     output wire [1023:0] ctx_save_gpr,
-    output wire [16383:0] ctx_save_srs_gpr,
-    output wire [1023:0] ctx_save_fpr,
-    // FR=1 exposes one 64-bit architectural register per index.  Keep the
-    // upper words in the context image so a task switch cannot lose them.
-    output wire [1023:0] ctx_save_fpr_hi,
-    output wire [31:0] ctx_save_fcsr,
     input  wire        ctx_restore_req,
     input  wire [31:0] ctx_restore_pc,
     input  wire [31:0] ctx_restore_status,
     input  wire [7:0]  ctx_restore_asid,
     input  wire [31:0] ctx_restore_ptebase,
     input  wire        ctx_restore_ptebase_valid,
-    input  wire [31:0] ctx_restore_srsctl,
     input  wire [31:0] ctx_restore_userlocal,
     input  wire [1023:0] ctx_restore_gpr,
-    input  wire [16383:0] ctx_restore_srs_gpr,
-    input  wire [3:0]  ctx_restore_set,
-    input  wire [1023:0] ctx_restore_fpr,
-    input  wire [1023:0] ctx_restore_fpr_hi,
-    input  wire [31:0] ctx_restore_fcsr,
     output wire        ctx_restore_ack,
 
     input  wire        hardware_walker_enable,
@@ -163,18 +150,6 @@ module mips_cpu #(
     // it with the other forward references because the owner token is formed
     // before the retirement-buffer wiring below.
     wire        wb_mem_write_trace;
-    wire        mem_unaligned_double_mem = (`SOC_FPU_ENABLE != 0) &&
-                                           (mem_inst[31:26] == 6'b010011) &&
-                                           (mem_inst[5:0] == 6'h05 ||
-                                            mem_inst[5:0] == 6'h0d);
-    wire        mem_double_mem = (`SOC_FPU_ENABLE != 0) &&
-                                 ((mem_inst[31:26] == 6'b110101) ||
-                                  (mem_inst[31:26] == 6'b111101) ||
-                                  ((mem_inst[31:26] == 6'b010011) &&
-                                   (mem_inst[5:0] == 6'h01 ||
-                                    mem_inst[5:0] == 6'h09)) ||
-                                  mem_unaligned_double_mem);
-    wire [1:0]  mem_double_phase;
     wire        mem_done;
     wire        dmem_request_blocked;
     wire        id_is_wait;
@@ -186,24 +161,10 @@ module mips_cpu #(
                                 (`SOC_L1_NONBLOCKING_ENABLE != 0) &&
                                 (`SOC_ROB_FIFO_ENABLE != 0) &&
                                 data_data_ok && data_resp_id[3];
-    // Tagged late responses are consumed by the ROB, not by the instruction
-    // currently occupying MEM.  Keeping a separate current-transaction
-    // handshake prevents an older load response from completing a legacy
-    // store or a newer load.
     wire data_data_ok_current = data_data_ok && !tagged_data_response;
-    // A two-word COP1 access must also freeze the upstream pipeline on the
-    // response cycles.  Otherwise ID/EX can advance the successor while
-    // EX/MEM is still consuming the second beat, dropping that successor.
-    wire double_response_stall = mem_double_mem && data_data_ok_current &&
-                                  !mem_done;
     wire data_bus_error_current = data_bus_error && !tagged_data_response;
     wire data_cache_error_current = data_cache_error && !tagged_data_response;
-    
-    // Global stall if IF, MEM, or MDU stalls. Keep the ROB backpressure term
-    // separate so the allocation event below can be defined without a
-    // combinational self-dependency: the FIFO must stop a pipeline advance,
-    // but it must not make an already-held EX/MEM instruction look newly
-    // retired on every cycle.
+
     reg ptw_busy;
     reg ptw_refill_pending;
     reg ptw_fault_pending;
@@ -211,16 +172,13 @@ module mips_cpu #(
     reg wait_state;
     reg [31:0] wait_resume_pc;
     wire walker_d_stall;
-    wire context_active = (ctx_save_req === 1'b1) | (ctx_restore_req === 1'b1);
-    wire global_stall_pre_rob = stall_req_if | stall_req_mem | double_response_stall |
+    wire context_active = ctx_save_req | ctx_restore_req;
+    wire global_stall_pre_rob = stall_req_if | stall_req_mem |
                                 ~mdu_ready |
                                 context_active | ptw_busy | ptw_refill_pending |
                                 walker_d_stall | wait_state;
     wire global_stall = global_stall_pre_rob | rob_backpressure;
 
-    // WAIT is retired before entering the suspended state.  The CP0 interrupt
-    // request remains combinational, so a pending enabled interrupt can wake
-    // the core even though ordinary pipeline movement is frozen.
     // Exceptions
     wire wb_except_req;
     wire wb_valid;
@@ -236,12 +194,6 @@ module mips_cpu #(
     wire [31:0] wb_val_rt;
     wire        wb_reg_write;
     wire [1:0]  wb_mem_to_reg;
-    wire [3:0]  srs_current_set;
-    wire [3:0]  srs_previous_set;
-    wire        srs_shadow_we;
-    wire [3:0]  srs_shadow_wset = srs_previous_set;
-    wire [4:0]  srs_shadow_waddr = wb_inst[15:11];
-    wire [31:0] srs_shadow_wdata = wb_val_rt;
     // These pipeline nets are assigned by the stage registers below but
     // participate in the earlier asynchronous-interrupt arbitration.
     wire [31:0] id_pc_plus_4;
@@ -286,7 +238,7 @@ module mips_cpu #(
           (ex_inst[5:0] == 6'b001001)));
     
     // Exception PC redirection
-    wire sim_exception_active = (sim_exception_req === 1'b1);
+    wire sim_exception_active = sim_exception_req;
     // The ROB's wb_valid pulse is the sole ownership token for the registered
     // WB bundle.  In particular, wb_except_req and wb_is_eret are payload
     // fields, not independent valid signals: a stalled/empty FIFO may retain
@@ -480,7 +432,6 @@ module mips_cpu #(
     wire        cp0_bev;
     wire        cp0_vint_enabled;
     wire [31:0] cp0_vint_offset;
-    wire [3:0]  cp0_vint_srs_set;
     wire [31:0] cp0_taglo;
     wire [31:0] cp0_taghi;
     // LL/SC reservation state. A peer store clears a reservation at line
@@ -541,7 +492,6 @@ module mips_cpu #(
     wire        id_branch_taken;
     wire        id_branch_likely_annul;
     wire        id_branch_likely_taken;
-    wire        id_fpu_branch_invert;
     wire [31:0] id_branch_target;
     wire        id_jump_taken;
     wire [31:0] id_jump_target;
@@ -656,8 +606,6 @@ module mips_cpu #(
                                      !(wb_is_eret && wb_commit_valid));
     wire        mmu_i_supervisor_mode = cpu_supervisor_mode && !sync_exception_flush;
     wire        cpu_cu0;
-    wire        cpu_cu1;
-    wire        cpu_fpu_fr;
     wire        cpu_reverse_endian;
     wire [31:0] cpu_hwrena;
     wire [31:0] mmu_ilookup_va;
@@ -674,16 +622,12 @@ module mips_cpu #(
     wire        mmu_dlookup_d;
     wire [2:0]  mmu_dlookup_c;
     wire [19:0] mmu_dlookup_pfn;
-    // Translation is requested from the MEM-stage operation itself rather
-    // than from data_req.  data_req is intentionally suppressed below when
-    // translation fails, so deriving the MMU request from it would hide the
-    // fault and deadlock the pipeline waiting for data_data_ok.
     wire dmem_translate_req;
 
-    wire hw_walker_i_miss = (hardware_walker_enable === 1'b1) &&
+    wire hw_walker_i_miss = hardware_walker_enable &&
                              inst_req && !mmu_i_ok &&
                              (mmu_i_fault_type == 3'b001);
-    wire hw_walker_d_miss = (hardware_walker_enable === 1'b1) &&
+    wire hw_walker_d_miss = hardware_walker_enable &&
                              dmem_translate_req && !mmu_d_ok &&
                              ((mmu_d_fault_type == 3'b001) ||
                              (mmu_d_fault_type == 3'b010));
@@ -701,7 +645,7 @@ module mips_cpu #(
     // offset needed to classify a merge access at a page boundary.
     wire [31:0] ptw_req_va = hw_walker_i_miss ? if_vaddr : mem_access_addr;
     wire [1:0] ptw_req_access = hw_walker_i_miss ? 2'd0 :
-                                 (data_we ? 2'd2 : 2'd1);
+                                 (mem_mem_write ? 2'd2 : 2'd1);
     wire ptw_req_user = !cpu_kernel_mode;
     reg [31:0] ptw_va_q;
     wire hw_tlb_wr_ready;
@@ -798,8 +742,8 @@ module mips_cpu #(
     // possible.
     // Case equality keeps legacy standalone CPU harnesses that omit the new
     // optional cache-error sideband electrically quiet rather than X-active.
-    wire        if_bus_fault  = inst_req & inst_data_ok & (inst_bus_error === 1'b1);
-    wire        if_cache_fault = inst_req & inst_data_ok & (inst_cache_error === 1'b1);
+    wire        if_bus_fault  = inst_req & inst_data_ok & inst_bus_error;
+    wire        if_cache_fault = inst_req & inst_data_ok & inst_cache_error;
     assign if_fault_req  = if_adel_exception | if_cache_fault | if_bus_fault |
                            hw_walker_i_fault |
                            ((~mmu_i_ok & inst_req) & !hw_walker_i_miss);
@@ -966,14 +910,6 @@ module mips_cpu #(
     wire        wb_except_is_data;
     wire        ex_except_is_tlb_refill;
     wire        mem_except_is_tlb_refill;
-    wire        fpu_mem_lwc1;
-    wire        fpu_mem_swc1;
-    wire        fpu_mem_lwc1_commit;
-    wire        fpu_mem_ldc1_commit;
-    wire [31:0] mem_fpu_store_data;
-    wire [31:0] mem_fpu_store_data_hi;
-    wire [4:0]  mem_fpu_reg = (mem_inst[31:26] == 6'b010011) ?
-                               mem_inst[15:11] : mem_inst[20:16];
     // Phase B.5: delay-slot marker propagated with each instruction so an
     // exception on a delay-slot instruction can drive Cause.BD=1 and EPC=PC-4.
     reg  [31:0] id_delay_slot_next_pc_r;
@@ -1012,581 +948,14 @@ module mips_cpu #(
     wire [1:0]  mem_mem_to_reg;
 
 
-    // Opt-in COP1 development slice. State is committed in ID because the
-    // existing integer pipeline has no CP1 payload fields. MFC1/CFC1 use the
-    // single integer register-file write port and wait on an older WB write.
-    wire        fpu_id_cop1x = (id_inst[31:26] == 6'b010011);
-    wire        fpu_id_cop1 = (id_inst[31:26] == 6'b010001);
-    wire        fpu_id_valid = (`SOC_FPU_ENABLE != 0) &&
-                               (fpu_id_cop1 || fpu_id_cop1x);
-    // MIPS32 FCSR bits 22:18 are reserved and read as zero. CTC1 writes
-    // every other architectural field, including the Cause field; keeping
-    // the mask in one place also prevents a scheduler restore from exposing
-    // non-architectural state through CFC1 or the retire trace.
-    localparam [31:0] FCSR_RW_MASK = 32'hff83ffff;
-    // Match the QEMU 24Kf capability contract used by the opt-in system
-    // differential: F64/L/W plus S/D formats and implementation ID 0x93.
-    // FCR0 is read-only; CTC1 to fs=0 is accepted as an ignored write.
-    localparam [31:0] FCR0_VALUE = 32'h0073_9300;
-    reg [31:0] fcsr;
-
-    // MIPS32 exposes three compact FCSR aliases in addition to FCR31:
-    // FCCR (25), FEXR (26), and FENR (28). Keep the projections explicit so
-    // CFC1/CTC1 preserve unrelated FCSR fields and reserved bits exactly as
-    // the architectural register definitions require.
-    function automatic [31:0] fcsr_alias_read;
-        input [31:0] value;
-        input [4:0]  sel;
-        begin
-            case (sel)
-                5'd0:  fcsr_alias_read = FCR0_VALUE;
-                5'd25: fcsr_alias_read = ((value >> 24) & 32'h000000fe) |
-                                         ((value >> 23) & 32'h00000001);
-                5'd26: fcsr_alias_read = value & 32'h0003f07c;
-                5'd28: fcsr_alias_read = (value & 32'h00000f83) |
-                                         ((value >> 22) & 32'h00000004);
-                default: fcsr_alias_read = value & FCSR_RW_MASK;
-            endcase
-        end
-    endfunction
-
-    function automatic [31:0] fcsr_alias_write;
-        input [31:0] current;
-        input [31:0] value;
-        input [4:0]  sel;
-        reg [31:0] next_value;
-        begin
-            case (sel)
-                5'd25: next_value = (current & 32'h017fffff) |
-                                    ((value & 32'h000000fe) << 24) |
-                                    ((value & 32'h00000001) << 23);
-                5'd26: next_value = (current & 32'hfffc0f83) |
-                                    (value & 32'h0003f07c);
-                5'd28: next_value = (current & 32'hfefff07c) |
-                                    (value & 32'h00000f83) |
-                                    ((value & 32'h00000004) << 22);
-                default: next_value = value;
-            endcase
-            fcsr_alias_write = next_value & FCSR_RW_MASK;
-        end
-    endfunction
-    // FCSR condition-code layout: FCC0 is bit 23; FCC1..FCC7 are bits
-    // 25..31; bit 24 is the FS flush-subnormals mode.
-    wire [7:0] fpu_conditions = {fcsr[31:25], fcsr[23]};
-    wire        fpu_mem_id_valid = (`SOC_FPU_ENABLE != 0) &&
-                                   ((id_inst[31:26] == 6'b110001) ||
-                                    (id_inst[31:26] == 6'b111001) ||
-                                    (id_inst[31:26] == 6'b110101) ||
-                                    (id_inst[31:26] == 6'b111101) ||
-                                    ((id_inst[31:26] == 6'b010011) &&
-                                     (id_inst[5:0] == 6'h00 ||
-                                      id_inst[5:0] == 6'h01 ||
-                                      id_inst[5:0] == 6'h05 ||
-                                      id_inst[5:0] == 6'h08 ||
-                                      id_inst[5:0] == 6'h09 ||
-                                      id_inst[5:0] == 6'h0d)));
-    wire        fpu_id_mfc1 = fpu_id_cop1 && (id_inst[25:21] == 5'b00000);
-    wire        fpu_id_fcr0 = (id_inst[15:11] == 5'd0);
-    wire        fpu_id_fcsr_alias = (id_inst[15:11] == 5'd25) ||
-                                    (id_inst[15:11] == 5'd26) ||
-                                    (id_inst[15:11] == 5'd28) ||
-                                    (id_inst[15:11] == 5'd31);
-    wire        fpu_id_cfc1 = fpu_id_cop1 &&
-                              (id_inst[25:21] == 5'b00010) &&
-                              (fpu_id_fcr0 || fpu_id_fcsr_alias);
-    wire        fpu_id_mfhc1 = fpu_id_cop1 && (id_inst[25:21] == 5'b00011);
-    wire        fpu_id_mtc1 = fpu_id_cop1 && (id_inst[25:21] == 5'b00100);
-    wire        fpu_id_ctc1 = fpu_id_cop1 &&
-                              (id_inst[25:21] == 5'b00110) &&
-                              fpu_id_fcsr_alias;
-    wire        fpu_id_mthc1 = fpu_id_cop1 && (id_inst[25:21] == 5'b00111);
-    wire        fpu_id_cop1x_arith = fpu_id_cop1x &&
-                               ((id_inst[5:0] == 6'h20) ||
-                                (id_inst[5:0] == 6'h21) ||
-                                (id_inst[5:0] == 6'h28) ||
-                                (id_inst[5:0] == 6'h29) ||
-                                (id_inst[5:0] == 6'h30) ||
-                                (id_inst[5:0] == 6'h31) ||
-                                (id_inst[5:0] == 6'h38) ||
-                                (id_inst[5:0] == 6'h39));
-    wire        fpu_id_arith = fpu_id_cop1x_arith ||
-                               (fpu_id_cop1 &&
-                               ((id_inst[25:21] == 5'b10000) ||
-                                (id_inst[25:21] == 5'b10001) ||
-                                (id_inst[25:21] == 5'b10100) ||
-                                (id_inst[25:21] == 5'b10101)));
-    wire        fpu_id_cond_move = fpu_id_cop1 &&
-                                   (id_inst[5:0] == 6'h12 ||
-                                    id_inst[5:0] == 6'h13);
-    // COP1 MOVF/MOVT use funct=0x11 and the same FCC selector/tf encoding as
-    // integer conditional moves, but commit an FPR (fd <- fs).
-    wire        fpu_id_fpr_cond_move = fpu_id_cop1 &&
-                                       (id_inst[5:0] == 6'h11) &&
-                                       (id_inst[25:21] == 5'b10000 ||
-                                        id_inst[25:21] == 5'b10001);
-    wire        fpu_id_fpr_cond_move_ok = !fpu_id_fpr_cond_move ||
-                         (fpu_conditions[id_inst[20:18]] ^ ~id_inst[16]);
-    wire        fpu_id_cond_move_ok = !fpu_id_cond_move ||
-                                      ((id_inst[5:0] == 6'h12) ?
-                                       (id_val_rt == 32'd0) :
-                                       (id_val_rt != 32'd0));
-    wire        fpu_id_double = (fpu_id_cop1 &&
-                                (id_inst[25:21] == 5'b10001)) ||
-                                (fpu_id_cop1x && id_inst[0]);
-    wire        fpu_id_long = fpu_id_cop1 &&
-                              (id_inst[25:21] == 5'b10101);
-    wire        fpu_id_double_result =
-                         (fpu_id_cop1x && id_inst[0]) ||
-                         (fpu_id_double && (id_inst[5:0] <= 6'h07)) ||
-                               (fpu_id_double && (id_inst[5:0] == 6'h12 ||
-                                                  id_inst[5:0] == 6'h13)) ||
-                               (fpu_id_double && (id_inst[5:0] == 6'h15 ||
-                                                  id_inst[5:0] == 6'h16)) ||
-                               ((fpu_id_cop1 &&
-                                 (id_inst[25:21] == 5'b10000 ||
-                                 id_inst[25:21] == 5'b10100) &&
-                                id_inst[5:0] == 6'h21)) ||
-                               (fpu_id_cop1 &&
-                                ((id_inst[5:0] == 6'h25) ||
-                                 (id_inst[5:0] >= 6'h08 &&
-                                  id_inst[5:0] <= 6'h0b)) &&
-                                (id_inst[25:21] == 5'b10000 ||
-                                 id_inst[25:21] == 5'b10001)) ||
-                               (fpu_id_cop1 && fpu_id_long &&
-                                id_inst[5:0] == 6'h21);
-    wire        fpu_id_gpr_write = fpu_id_mfc1 | fpu_id_cfc1 | fpu_id_mfhc1;
-    wire        fpu_id_gpr_movft = (`SOC_FPU_ENABLE != 0) &&
-                                   (id_inst[31:26] == 6'b000000) &&
-                                   (id_inst[5:0] == 6'b000001) &&
-                                   !id_illegal_inst;
-    wire        id_fpu_unusable = (fpu_id_valid || fpu_mem_id_valid ||
-                                   fpu_id_gpr_movft) && !cpu_cu1;
-    // FCSR Enables[11:7] correspond to the primitive flag order
-    // {invalid, div0, overflow, underflow, inexact}.  An enabled flag is a
-    // precise FPE exception: the FPU result must not commit and CP0 receives
-    // ExcCode 15 through the normal exception pipeline. CTC1 also checks the
-    // newly written Cause/Enable fields immediately; Cause.Unimplemented is
-    // unconditionally enabled by the architecture.
-    wire [4:0]  fpu_exception_flags;
-    // IEEE 754 / MIPS32: when the Underflow trap enable (FCSR[8]) is clear,
-    // Underflow is raised only when the tiny result also loses accuracy
-    // (Inexact=1).  When Underflow trap is enabled, tininess alone triggers it.
-    wire [4:0] fpu_arch_flags = {fpu_exception_flags[4:2],
-                                 fpu_exception_flags[1] & (fcsr[8] | fpu_exception_flags[0]),
-                                 fpu_exception_flags[0]};
-    wire [4:0] fpu_enabled_flags = fpu_arch_flags & fcsr[11:7];
-    wire [31:0] fpu_ctc1_next = fcsr_alias_write(fcsr, id_val_rt,
-                                                  id_inst[15:11]);
-    wire [4:0] fpu_ctc1_cause = fpu_ctc1_next[16:12];
-    wire [4:0] fpu_ctc1_enable = fpu_ctc1_next[11:7];
-    wire       fpu_ctc1_exception = fpu_id_ctc1 &&
-                                    (fpu_ctc1_next[17] ||
-                                     (|(fpu_ctc1_cause & fpu_ctc1_enable)));
-    wire       id_fpu_exception = (`SOC_FPU_ENABLE != 0) &&
-                                  fpu_id_valid && !id_except_req_in &&
-                                  !id_fpu_unusable && !id_illegal_inst &&
-                                  (fpu_ctc1_exception ||
-                                   (|fpu_enabled_flags));
-    // LWC1 completes through the ordinary MEM response edge, while COP1
-    // consumers read the FPR array combinationally in ID. Hold a dependent
-    // COP1 instruction until the load has committed to avoid observing the
-    // previous FPR value.
-    wire        ex_fpu_word_load = (ex_inst[31:26] == 6'b110001) ||
-                                    (ex_inst[31:26] == 6'b110101) ||
-                                    ((ex_inst[31:26] == 6'b010011) &&
-                                     (ex_inst[5:0] == 6'h00 ||
-                                      ex_inst[5:0] == 6'h01 ||
-                                      ex_inst[5:0] == 6'h05));
-    wire        mem_fpu_word_load = (mem_inst[31:26] == 6'b110001) ||
-                                     (mem_inst[31:26] == 6'b110101) ||
-                                     ((mem_inst[31:26] == 6'b010011) &&
-                                      (mem_inst[5:0] == 6'h00 ||
-                                       mem_inst[5:0] == 6'h01 ||
-                                       mem_inst[5:0] == 6'h05));
-    wire [4:0]  ex_fpu_load_reg = (ex_inst[31:26] == 6'b010011) ?
-                                   ex_inst[15:11] : ex_inst[20:16];
-    wire [4:0]  mem_fpu_load_reg = (mem_inst[31:26] == 6'b010011) ?
-                                    mem_inst[15:11] : mem_inst[20:16];
-    wire        ex_fpu_load_double = (ex_inst[31:26] == 6'b110101) ||
-                                     ((ex_inst[31:26] == 6'b010011) &&
-                                      (ex_inst[5:0] == 6'h01 ||
-                                       ex_inst[5:0] == 6'h05));
-    wire        mem_fpu_load_double = (mem_inst[31:26] == 6'b110101) ||
-                                      ((mem_inst[31:26] == 6'b010011) &&
-                                       (mem_inst[5:0] == 6'h01 ||
-                                        mem_inst[5:0] == 6'h05));
-    wire ex_fpu_load_hazard = ex_fpu_word_load &&
-                              ((ex_fpu_load_reg == id_inst[15:11]) ||
-                               (ex_fpu_load_double &&
-                                (ex_fpu_load_reg + 1'b1 == id_inst[15:11])) ||
-                               (ex_fpu_load_reg == id_inst[20:16]) ||
-                               (ex_fpu_load_double &&
-                                (ex_fpu_load_reg + 1'b1 == id_inst[20:16])) ||
-                               (ex_fpu_load_reg == id_inst[10:6]) ||
-                               (ex_fpu_load_double &&
-                                (ex_fpu_load_reg + 1'b1 == id_inst[10:6])));
-    wire mem_fpu_load_hazard = mem_fpu_word_load &&
-                               ((mem_fpu_load_reg == id_inst[15:11]) ||
-                                (mem_fpu_load_double &&
-                                 (mem_fpu_load_reg + 1'b1 == id_inst[15:11])) ||
-                                (mem_fpu_load_reg == id_inst[20:16]) ||
-                                (mem_fpu_load_double &&
-                                 (mem_fpu_load_reg + 1'b1 == id_inst[20:16])) ||
-                                (mem_fpu_load_reg == id_inst[10:6]) ||
-                                (mem_fpu_load_double &&
-                                 (mem_fpu_load_reg + 1'b1 == id_inst[10:6])));
-    wire        fpu_lwc1_hazard = fpu_id_valid &&
-                                  (ex_fpu_load_hazard || mem_fpu_load_hazard);
-    reg [31:0]  fpr [0:31];
-    // FR=1 gives each FPR its own high word. FR=0 retains the architectural
-    // even/odd pair view used by the legacy 24Kf path.
-    reg [31:0]  fpr_hi [0:31];
-    // FCSR condition-code layout: FCC0 is bit 23, FCC1..FCC7 are bits
-    // 25..31 (bit 24 is the FS mode) in this vector order. Keep the
-    // architectural selector local to the decoder so all COP1 consumers use
-    // the same mapping.
-    reg [31:0]  fpu_double_low;
-    integer     fpu_i;
-    function automatic [31:0] fpu_double_high_word;
-        input [4:0] index;
-        begin
-            fpu_double_high_word = cpu_fpu_fr ? fpr_hi[index] :
-                                   fpr[index + 1'b1];
-        end
-    endfunction
-    // LUXC1 uses the same ordered two-word commit as aligned doubleword loads.
-    // Its effective address is aligned down before the first beat is issued;
-    // the architectural low address bits are ignored rather than merged.
-    wire [31:0] fpu_mem_low_commit = fpu_double_low;
-    wire [31:0] fpu_mem_high_commit = mem_rdata_fmt;
-    wire [5:0]  fpu_op = (fpu_id_cop1x &&
-                          (id_inst[5:0] == 6'h20 || id_inst[5:0] == 6'h21)) ? 6'd25 :
-                         (fpu_id_cop1x &&
-                          (id_inst[5:0] == 6'h28 || id_inst[5:0] == 6'h29)) ? 6'd26 :
-                         (fpu_id_cop1x &&
-                          (id_inst[5:0] == 6'h30 || id_inst[5:0] == 6'h31)) ? 6'd27 :
-                         (fpu_id_cop1x &&
-                          (id_inst[5:0] == 6'h38 || id_inst[5:0] == 6'h39)) ? 6'd28 :
-                         (fpu_id_cop1 && id_inst[25:21] == 5'b10101 &&
-                          id_inst[5:0] == 6'h20) ? 6'd29 :
-                         (fpu_id_cop1 && id_inst[25:21] == 5'b10101 &&
-                          id_inst[5:0] == 6'h21) ? 6'd30 :
-                         (fpu_id_cop1 && id_inst[25:21] == 5'b10000 &&
-                          id_inst[5:0] == 6'h25) ? 6'd31 :
-                         (fpu_id_cop1 && id_inst[25:21] == 5'b10001 &&
-                          id_inst[5:0] == 6'h25) ? 6'd32 :
-                         (fpu_id_cop1 && id_inst[25:21] == 5'b10000 &&
-                          id_inst[5:0] == 6'h08) ? 6'd33 :
-                         (fpu_id_cop1 && id_inst[25:21] == 5'b10000 &&
-                          id_inst[5:0] == 6'h09) ? 6'd34 :
-                         (fpu_id_cop1 && id_inst[25:21] == 5'b10000 &&
-                          id_inst[5:0] == 6'h0a) ? 6'd35 :
-                         (fpu_id_cop1 && id_inst[25:21] == 5'b10000 &&
-                          id_inst[5:0] == 6'h0b) ? 6'd36 :
-                         (fpu_id_cop1 && id_inst[25:21] == 5'b10001 &&
-                          id_inst[5:0] == 6'h08) ? 6'd37 :
-                         (fpu_id_cop1 && id_inst[25:21] == 5'b10001 &&
-                          id_inst[5:0] == 6'h09) ? 6'd38 :
-                         (fpu_id_cop1 && id_inst[25:21] == 5'b10001 &&
-                          id_inst[5:0] == 6'h0a) ? 6'd39 :
-                         (fpu_id_cop1 && id_inst[25:21] == 5'b10001 &&
-                          id_inst[5:0] == 6'h0b) ? 6'd40 :
-                         (id_inst[25:21] == 5'b10100 &&
-                         id_inst[5:0] == 6'h20) ? 6'd9 :
-                         (id_inst[25:21] == 5'b10001 &&
-                          id_inst[5:0] == 6'h20) ? 6'd15 :
-                         (id_inst[25:21] == 5'b10000 &&
-                          id_inst[5:0] == 6'h21) ? 6'd16 :
-                         (id_inst[25:21] == 5'b10100 &&
-                          id_inst[5:0] == 6'h21) ? 6'd17 :
-                         (id_inst[25:21] == 5'b10001 &&
-                          id_inst[5:0] == 6'h24) ? 6'd18 :
-                         (id_inst[25:21] == 5'b10001 &&
-                          id_inst[5:0] == 6'h0c) ? 6'd19 :
-                         (id_inst[25:21] == 5'b10001 &&
-                          id_inst[5:0] == 6'h0d) ? 6'd20 :
-                         (id_inst[25:21] == 5'b10001 &&
-                          id_inst[5:0] == 6'h0e) ? 6'd21 :
-                         (id_inst[25:21] == 5'b10001 &&
-                          id_inst[5:0] == 6'h0f) ? 6'd22 :
-                         (id_inst[5:0] == 6'h15) ? 6'd23 :
-                         (id_inst[5:0] == 6'h16) ? 6'd24 :
-                         ((id_inst[25:21] == 5'b10000 ||
-                           id_inst[25:21] == 5'b10001) &&
-                          (id_inst[5:0] == 6'h12 ||
-                           id_inst[5:0] == 6'h13)) ? 6'd6 :
-                         (id_inst[25:21] == 5'b10000 &&
-                          id_inst[5:0] == 6'h24) ? 6'd10 :
-                         (id_inst[25:21] == 5'b10000 &&
-                          id_inst[5:0] == 6'h0c) ? 6'd11 :
-                         (id_inst[25:21] == 5'b10000 &&
-                          id_inst[5:0] == 6'h0d) ? 6'd12 :
-                         (id_inst[25:21] == 5'b10000 &&
-                          id_inst[5:0] == 6'h0e) ? 6'd13 :
-                         (id_inst[25:21] == 5'b10000 &&
-                          id_inst[5:0] == 6'h0f) ? 6'd14 :
-                         (id_inst[5:0] <= 6'h07) ? {2'b0, id_inst[3:0]} :
-                         ((fpu_id_cop1 && id_inst[5:0] >= 6'h30) ? 6'd8 : 6'd63);
-    wire [31:0] fpu_result;
-    wire [63:0] fpu_result_double;
-    wire [31:0] fpu_result_word;
-    wire        fpu_compare_true;
-    wire [3:0]  fpu_compare_condition = id_inst[3:0];
-    // COP1X arithmetic is fs * ft +/- fr; the encoding names these as
-    // rd, rt, and rs respectively, with sa as fd.
-    wire [4:0] fpu_a_index = id_inst[15:11];
-    wire [4:0] fpu_b_index = id_inst[20:16];
-    wire [4:0] fpu_c_index = fpu_id_cop1x ? id_inst[25:21] : id_inst[10:6];
-    wire [63:0] fpu_a_double = {fpu_double_high_word(fpu_a_index),
-                                 fpr[fpu_a_index]};
-    wire [63:0] fpu_b_double = {fpu_double_high_word(fpu_b_index),
-                                 fpr[fpu_b_index]};
-    wire [31:0] fpu_c = fpr[fpu_c_index];
-    wire [63:0] fpu_c_double = {fpu_double_high_word(fpu_c_index),
-                                fpr[fpu_c_index]};
-    // Product boundary: mips_fpu is an opt-in simulation-only IEEE-754 model
-    // (uses $shortrealtobits). Exclude it from elaboration when SOC_FPU_ENABLE=0
-    // so the default product configuration is 100% synthesizable.
-    generate
-        if (`SOC_FPU_ENABLE != 0) begin : g_fpu
-            mips_fpu u_mips_fpu (
-                .op               (fpu_op),
-                .a                (fpr[fpu_a_index]),
-                .b                (fpr[fpu_b_index]),
-                .result           (fpu_result),
-                .compare_true     (fpu_compare_true),
-                .compare_condition(fpu_compare_condition),
-                .fmt_double       (fpu_id_double),
-                .rounding_mode    (fcsr[1:0]),
-                .flush_subnormals (fcsr[24]),
-                .a_double         (fpu_a_double),
-                .b_double         (fpu_b_double),
-                .c                (fpu_c),
-                .c_double         (fpu_c_double),
-                .result_double    (fpu_result_double),
-                .result_word      (fpu_result_word),
-                .exception_flags  (fpu_exception_flags)
-            );
-        end else begin : g_no_fpu
-            assign fpu_result          = 32'd0;
-            assign fpu_compare_true    = 1'b0;
-            assign fpu_result_double   = 64'd0;
-            assign fpu_result_word     = 32'd0;
-            assign fpu_exception_flags = 5'd0;
-        end
-    endgenerate
-    wire older_except_pending = ex_except_req_out || mem_except_req_out ||
-                                exception_flush || ctx_restore_req;
-    wire fpu_id_commit = fpu_id_valid && !global_stall && !stall_req_id &&
-                         !older_except_pending && !id_except_req_in &&
-                         !id_fpu_unusable && !id_illegal_inst &&
-                         !id_fpu_exception &&
-                         fpu_id_cond_move_ok && fpu_id_fpr_cond_move_ok;
-
-    always @(posedge clk or negedge rst_n) begin
-        if (!rst_n) begin
-            fcsr <= 32'd0;
-            fpu_double_low <= 32'd0;
-            for (fpu_i = 0; fpu_i < 32; fpu_i = fpu_i + 1) begin
-                fpr[fpu_i] <= 32'd0;
-                fpr_hi[fpu_i] <= 32'd0;
-            end
-        end else if (ctx_restore_req) begin
-            fcsr <= ctx_restore_fcsr & FCSR_RW_MASK;
-            fpu_double_low <= 32'd0;
-            for (fpu_i = 0; fpu_i < 32; fpu_i = fpu_i + 1) begin
-                fpr[fpu_i] <= ctx_restore_fpr[fpu_i*32 +: 32];
-                fpr_hi[fpu_i] <= ((`SOC_FPU_ENABLE != 0) &&
-                                  (ctx_restore_status[26] === 1'b1)) ?
-                                  ctx_restore_fpr_hi[fpu_i*32 +: 32] : 32'd0;
-            end
-        end else begin
-            // MEM-stage FPU load commits and ID-stage FPU execution can target
-            // disjoint registers in the same cycle; keep them independent so
-            // an in-flight LWC1/LDC1 never drops an unrelated ID FPU commit.
-            if (mem_double_mem &&
-                ((mem_inst[31:26] == 6'b110101) ||
-                 ((mem_inst[31:26] == 6'b010011) &&
-                  (mem_inst[5:0] == 6'h01 ||
-                   mem_inst[5:0] == 6'h05))) &&
-                mem_mem_read &&
-                (mem_double_phase == 2'd0) && data_data_ok_current &&
-                !(data_bus_error_current === 1'b1) &&
-                !(data_cache_error_current === 1'b1) &&
-                !dmem_request_blocked) begin
-                fpu_double_low <= mem_rdata_fmt;
-            end else if (fpu_mem_lwc1_commit) begin
-                // LWC1 is a normal word memory transaction; its architectural
-                // destination is the FPR named by rt, not the GPR file.
-                fpr[mem_fpu_reg] <= mem_rdata_fmt;
-            end else if (fpu_mem_ldc1_commit) begin
-                fpr[mem_fpu_reg] <= fpu_mem_low_commit;
-                if (cpu_fpu_fr)
-                    fpr_hi[mem_fpu_reg] <= fpu_mem_high_commit;
-                else
-                    fpr[mem_fpu_reg + 1'b1] <= fpu_mem_high_commit;
-            end
-
-            if (id_fpu_exception && fpu_id_valid && !global_stall &&
-                !stall_req_id && !older_except_pending) begin
-                if (fpu_id_ctc1) begin
-                    // CTC1 commits its masked control image before the enabled
-                    // Cause condition raises FPE, matching the CP1 helper path.
-                    fcsr <= fpu_ctc1_next;
-                end else begin
-                    // Arithmetic is trapped before architectural FPR commit, but
-                    // the sticky flag and most-recent Cause field are still
-                    // visible to the FPE handler through CFC1.
-                    fcsr[6:2] <= fcsr[6:2] | fpu_arch_flags;
-                    fcsr[16:12] <= fpu_arch_flags;
-                end
-            end else if (fpu_id_commit) begin
-            if (fpu_id_mtc1)
-                fpr[id_inst[15:11]] <= id_val_rt;
-            else if (fpu_id_mthc1) begin
-                // MTHC1 writes the high word of the selected 64-bit FPR.
-                if (cpu_fpu_fr)
-                    fpr_hi[id_inst[15:11]] <= id_val_rt;
-                else
-                    fpr[id_inst[15:11] + 1'b1] <= id_val_rt;
-            end
-            else if (fpu_id_ctc1)
-                fcsr <= fpu_ctc1_next;
-            else if (fpu_id_fpr_cond_move) begin
-                if (fpu_id_double) begin
-                    if (cpu_fpu_fr)
-                        fpr_hi[id_inst[10:6]] <= fpr_hi[id_inst[15:11]];
-                    else
-                        fpr[id_inst[10:6] + 1'b1] <= fpr[id_inst[15:11] + 1'b1];
-                end
-                fpr[id_inst[10:6]] <= fpr[id_inst[15:11]];
-            end
-            else if (fpu_id_arith) begin
-                if (fpu_id_cop1 && id_inst[5:0] >= 6'h30) begin
-                    case (id_inst[10:8])
-                        3'd0: fcsr[23] <= fpu_compare_true;
-                        3'd1: fcsr[25] <= fpu_compare_true;
-                        3'd2: fcsr[26] <= fpu_compare_true;
-                        3'd3: fcsr[27] <= fpu_compare_true;
-                        3'd4: fcsr[28] <= fpu_compare_true;
-                        3'd5: fcsr[29] <= fpu_compare_true;
-                        3'd6: fcsr[30] <= fpu_compare_true;
-                        3'd7: fcsr[31] <= fpu_compare_true;
-                    endcase
-                end
-                else if (fpu_id_double_result) begin
-                    fpr[id_inst[10:6]] <= fpu_result_double[31:0];
-                    if (cpu_fpu_fr)
-                        fpr_hi[id_inst[10:6]] <= fpu_result_double[63:32];
-                    else
-                        fpr[id_inst[10:6] + 1] <= fpu_result_double[63:32];
-                end else if ((fpu_op >= 5'd10 && fpu_op <= 5'd14) ||
-                             (fpu_op >= 5'd18 && fpu_op <= 5'd22))
-                    fpr[id_inst[10:6]] <= fpu_result_word;
-                else
-                    fpr[id_inst[10:6]] <= fpu_result;
-                // FCSR Flags[6:2] are sticky; Cause[16:12] describes the
-                // exception from the most recent completed arithmetic operation.
-                // Bitwise moves (ABS/MOV/NEG) do not update FCSR Cause/Flags.
-                if (fpu_op != 5'd5 && fpu_op != 5'd6 && fpu_op != 5'd7) begin
-                    fcsr[6:2] <= fcsr[6:2] | fpu_arch_flags;
-                    fcsr[16:12] <= fpu_arch_flags;
-                end
-            end
-            end
-        end
-    end
-
-    // The architectural GPR write port is shared by the ID-stage COP1
-    // transfers and the ordinary WB stage.  WB has priority when both are
-    // active; selecting the FPU destination while accepting an older WB
-    // write would redirect that older write into the COP1 transfer's `rt`.
-    wire        fpu_id_gpr_write_port = fpu_id_gpr_write && !wb_reg_write;
-    wire [4:0]  rf_waddr_selected = fpu_id_gpr_write_port ? id_inst[20:16] : wb_waddr;
-    wire [31:0] rf_wdata_selected = fpu_id_gpr_write_port && fpu_id_mfc1 ? fpr[id_inst[15:11]] :
-                                    fpu_id_gpr_write_port && fpu_id_mfhc1 ?
-                                    fpu_double_high_word(id_inst[15:11]) :
-                                    fpu_id_gpr_write_port && fpu_id_cfc1 ?
-                                    fcsr_alias_read(fcsr, id_inst[15:11]) : wb_wdata;
-    // The nonblocking retirement FIFO keeps its control bundle registered,
-    // while wb_valid is the one-cycle commit pulse.  Gate GPR writes with
-    // that pulse or an older load/store control word will be replayed into
-    // later instructions after the FIFO goes empty.
+    wire [4:0]  rf_waddr_selected = wb_waddr;
+    wire [31:0] rf_wdata_selected = wb_wdata;
     wire        wb_rf_we = wb_reg_write && wb_commit_valid &&
                            !(wb_except_req && wb_arch_valid);
-    wire        rf_we_selected = fpu_id_gpr_write_port ?
-                                 (!global_stall && !stall_req_id &&
-                                  !older_except_pending && !id_except_req_in &&
-                                  !id_fpu_unusable && !id_illegal_inst &&
-                                  !id_fpu_exception) :
-                                 wb_rf_we;
-
-    // MFC1/MFHC1/CFC1 write the integer register file directly from ID.
-    // A following branch or ALU instruction can already be in ID when that
-    // edge occurs, so retain one cycle of the transfer and expose it through
-    // the ordinary WB forwarding path.  Without this bypass the consumer
-    // sees the pre-transfer GPR value and can redirect control flow using
-    // stale state.
-    reg        fpu_gpr_bypass_valid;
-    reg [4:0]  fpu_gpr_bypass_addr;
-    reg [31:0] fpu_gpr_bypass_data;
-    always @(posedge clk or negedge rst_n) begin
-        if (!rst_n) begin
-            fpu_gpr_bypass_valid <= 1'b0;
-            fpu_gpr_bypass_addr <= 5'd0;
-            fpu_gpr_bypass_data <= 32'd0;
-        end else begin
-            fpu_gpr_bypass_valid <= 1'b0;
-            if (rf_we_selected && fpu_id_gpr_write_port &&
-                (rf_waddr_selected != 5'd0)) begin
-                fpu_gpr_bypass_valid <= 1'b1;
-                fpu_gpr_bypass_addr <= rf_waddr_selected;
-                fpu_gpr_bypass_data <= rf_wdata_selected;
-            end
-        end
-    end
-
-    // Use wb_rf_we (not rf_we_selected) on the WB forwarding path: ID-stage
-    // MFC1/MFHC1/CFC1 writes are already committed into regs[] on the previous
-    // edge (and mirrored in fpu_gpr_bypass_*), so an active WB write takes
-    // forwarding priority while avoiding any stall_req_id -> rf_we_selected
-    // combinational feedback loop.
-    wire        fw_wb_we_selected = wb_rf_we || fpu_gpr_bypass_valid;
-    wire [4:0]  fw_wb_waddr_selected = wb_rf_we ? wb_waddr : fpu_gpr_bypass_addr;
-    wire [31:0] fw_wb_val_selected = wb_rf_we ? wb_wdata : fpu_gpr_bypass_data;
-
-    // MFC1/MFHC1/CFC1 write the integer register file directly from ID, so
-    // they do not carry an ordinary GPR-write bit through the EX/MEM/WB
-    // registers.  Mark their valid in-flight destinations explicitly for the
-    // next ID instruction.  This closes the branch/ALU consumer window while
-    // retaining the precise exception and FPR-selector decode rules.
-    wire ex_fpu_gpr_transfer = (`SOC_FPU_ENABLE != 0) && ex_flush_valid &&
-                                !ex_except_req &&
-                                (ex_inst[31:26] == 6'b010001) &&
-                                ((ex_inst[25:21] == 5'b00000) ||
-                                 (ex_inst[25:21] == 5'b00011) ||
-                                 ((ex_inst[25:21] == 5'b00010) &&
-                                  ((ex_inst[15:11] == 5'd0) ||
-                                   (ex_inst[15:11] == 5'd25) ||
-                                   (ex_inst[15:11] == 5'd26) ||
-                                   (ex_inst[15:11] == 5'd28) ||
-                                   (ex_inst[15:11] == 5'd31))));
-    wire mem_fpu_gpr_transfer = (`SOC_FPU_ENABLE != 0) && mem_flush_valid &&
-                                 !mem_except_req &&
-                                 (mem_inst[31:26] == 6'b010001) &&
-                                 ((mem_inst[25:21] == 5'b00000) ||
-                                  (mem_inst[25:21] == 5'b00011) ||
-                                  ((mem_inst[25:21] == 5'b00010) &&
-                                   ((mem_inst[15:11] == 5'd0) ||
-                                    (mem_inst[15:11] == 5'd25) ||
-                                    (mem_inst[15:11] == 5'd26) ||
-                                    (mem_inst[15:11] == 5'd28) ||
-                                    (mem_inst[15:11] == 5'd31))));
-    wire [31:0] fpu_gpr_pending_reg =
-        (ex_fpu_gpr_transfer && (ex_inst[20:16] != 5'd0) ?
-         (32'b1 << ex_inst[20:16]) : 32'd0) |
-        (mem_fpu_gpr_transfer && (mem_inst[20:16] != 5'd0) ?
-         (32'b1 << mem_inst[20:16]) : 32'd0);
+    wire        rf_we_selected = wb_rf_we;
+    wire        fw_wb_we_selected = wb_rf_we;
+    wire [4:0]  fw_wb_waddr_selected = wb_waddr;
+    wire [31:0] fw_wb_val_selected = wb_wdata;
 
     wire id_is_rdhwr = (id_inst[31:26] == 6'b011111) &&
                        (id_inst[25:21] == 5'b00000) &&
@@ -1595,55 +964,10 @@ module mips_cpu #(
                         (id_inst[15:11] == 5'd29)) &&
                        (id_inst[5:0] == 6'b111011);
 
-    // CP0 reads are serialized through the WB read-data mux.  Treat them as
-    // a distinct one-entry resource so adjacent MFC0 instructions
-    // cannot observe the previous instruction's CP0 address/selector.
     wire cp0_read_hazard = id_is_mfc0 &&
                            ((ex_mem_to_reg == 2'b11) ||
                             (mem_mem_to_reg == 2'b11) ||
                             (wb_mem_to_reg == 2'b11));
-    // COP1 instructions read CU1/FR combinationally from CP0 in ID.  A
-    // preceding MTC0 Status is still in flight while it occupies EX/MEM/WB,
-    // so decoding COP1 in that window would sample the old CU1/FR value and
-    // either raise a false Coprocessor Unusable exception or use the wrong
-    // FPR mode.  Use the stage validity tokens rather than the retained
-    // control bundles; an empty or squashed slot must not stall unrelated
-    // COP1 work.  CP0 writes that already carry an exception cannot commit
-    // and therefore are not hazards for this purpose.
-    wire ex_cp0_status_write = ex_flush_valid && ex_cp0_we &&
-                               !ex_except_req &&
-                               (ex_cp0_raddr == 5'd12) &&
-                               (ex_cp0_sel == 3'd0);
-    wire mem_cp0_status_write = mem_flush_valid && mem_cp0_we &&
-                                !mem_except_req &&
-                                (mem_cp0_raddr == 5'd12) &&
-                                (mem_cp0_sel == 3'd0);
-    wire wb_cp0_status_write = wb_arch_valid && wb_cp0_we &&
-                               !(wb_except_req && wb_arch_valid) &&
-                               (wb_cp0_raddr == 5'd12) &&
-                               (wb_cp0_sel == 3'd0);
-    // The memory forms are decoded separately from ordinary COP1 arithmetic,
-    // but they consume the same CU1 and FR state in ID/EX.  Include them so a
-    // Status write cannot let LWC1/LDC1/SWC1/SDC1 or indexed COP1X memory
-    // observe the pre-write privilege or register-pair mode.  In nonblocking
-    // ROB-FIFO mode an MTC0 Status can also sit inside mips_rob_fifo between
-    // MEM and WB, so drain queued ROB entries before decoding COP1 CU1/FR.
-    wire rob_cp0_status_pending = (`SOC_CPU_NONBLOCKING_ENABLE != 0) &&
-                                  (`SOC_L1_NONBLOCKING_ENABLE != 0) &&
-                                  (`SOC_ROB_FIFO_ENABLE != 0) &&
-                                  rob_busy;
-    wire fpu_cp0_status_hazard = (fpu_id_valid || fpu_mem_id_valid) &&
-                                 id_flush_valid &&
-                                 (ex_cp0_status_write ||
-                                  mem_cp0_status_write ||
-                                  wb_cp0_status_write ||
-                                  rob_cp0_status_pending);
-    // A tagged load can leave EX/MEM before its data reaches architectural
-    // WB.  Its consumer is not limited to a branch/jump: ordinary ALU,
-    // address-generation, store, and CP0-source instructions must also wait
-    // while the destination tag remains outstanding.  Restricting this check
-    // to id_control_valid allowed an `addu` immediately after an LHU/LW to
-    // consume the older value from the register file.
     wire nb_load_use_hazard = (`SOC_CPU_NONBLOCKING_ENABLE != 0) &&
                                ((nb_load_busy[0] && (nb_load_rd[0] != 0) &&
                                  ((nb_load_rd[0] == id_rs_addr) ||
@@ -1657,114 +981,49 @@ module mips_cpu #(
                                 (nb_load_busy[3] && (nb_load_rd[3] != 0) &&
                                  ((nb_load_rd[3] == id_rs_addr) ||
                                   (nb_load_rd[3] == id_rt_addr))));
-    // MFC1/CFC1/MFHC1 write the integer regfile directly in ID.  Stall when
-    // WB is using the write port OR when an older EX/MEM instruction targets
-    // the same GPR (preventing an older WB write from overwriting the younger
-    // ID-stage transfer, i.e., a WAW hazard, and preserving retire-order state).
-    wire        fpu_rf_conflict = fpu_id_gpr_write &&
-                                  (wb_reg_write ||
-                                   ((id_inst[20:16] != 5'd0) &&
-                                    ((ex_flush_valid && ex_reg_write &&
-                                      (ex_waddr == id_inst[20:16])) ||
-                                     (mem_flush_valid && mem_reg_write &&
-                                      (mem_waddr == id_inst[20:16])) ||
-                                     fpu_gpr_pending_reg[id_inst[20:16]])));
-    // ID-stage FPU commits mutate architectural FPR/FCSR/GPR state ahead of
-    // WB.  Hold them until older EX/MEM instructions that can still fault in
-    // MEM (loads, stores, CACHE ops, ERET) have completed, preserving precise
-    // architectural FPU state on AdEL/AdES/TLB/DBE/CacheErr exceptions in both
-    // blocking and nonblocking configurations.
-    wire        fpu_precise_order_hazard = (`SOC_FPU_ENABLE != 0) &&
-                                           (fpu_id_valid || fpu_id_gpr_write ||
-                                            fpu_id_gpr_movft) &&
-                                           ((ex_flush_valid &&
-                                             (ex_mem_read || ex_mem_write ||
-                                              ex_cache_op_valid || ex_is_eret)) ||
-                                            (mem_flush_valid &&
-                                             (mem_mem_read || mem_mem_write ||
-                                              mem_cache_op_valid || mem_is_eret)));
-    // In nonblocking ROB-FIFO mode, also wait for outstanding nonblocking
-    // loads and queued ROB entries to drain so an older faulting load cannot
-    // be preceded by speculative FPU state mutations (and retire-aligned FPU
-    // snapshots remain exact).
-    wire        fpu_nb_order_hazard = (`SOC_CPU_NONBLOCKING_ENABLE != 0) &&
-                                      (`SOC_L1_NONBLOCKING_ENABLE != 0) &&
-                                      (`SOC_ROB_FIFO_ENABLE != 0) &&
-                                      (fpu_id_valid || fpu_id_gpr_write ||
-                                       fpu_id_gpr_movft) &&
-                                      ((|nb_load_busy) || rob_busy);
-    assign stall_req_id = stall_req_id_raw | fpu_rf_conflict |
-                          fpu_lwc1_hazard |
+    assign stall_req_id = stall_req_id_raw |
                           cp0_read_hazard |
-                          fpu_cp0_status_hazard |
-                          nb_load_use_hazard |
-                          fpu_precise_order_hazard |
-                          fpu_nb_order_hazard;
-    
+                          nb_load_use_hazard;
+
     mips_id_stage u_mips_id_stage (
-        .clk           (clk),
-        .rst_n         (rst_n),
-        .fpu_condition (fpu_conditions),
-        .fpu_branch_invert (id_fpu_branch_invert),
-        .fpu_fr_enable (cpu_fpu_fr),
-        .inst          (id_inst),
-        .pc_plus_4     (id_pc_plus_4),
-        
+        .clk             (clk),
+        .rst_n           (rst_n),
+        .inst            (id_inst),
+        .pc_plus_4       (id_pc_plus_4),
+
         // Writeback port
-        .rf_waddr      (rf_waddr_selected),
-        .rf_wdata      (rf_wdata_selected),
-        .rf_we         (rf_we_selected),
-        .srs_current_set(srs_current_set),
-        .srs_previous_set(srs_previous_set),
-        .srs_shadow_we(srs_shadow_we),
-        .srs_shadow_wset(srs_shadow_wset),
-        .srs_shadow_waddr(srs_shadow_waddr),
-        .srs_shadow_wdata(srs_shadow_wdata),
-        .ctx_save_req  (ctx_save_req),
-        .ctx_save_done (),
-        .ctx_save_data (ctx_save_gpr),
-        .ctx_save_srs_data (ctx_save_srs_gpr),
-        .ctx_restore_req(ctx_restore_req),
+        .rf_waddr        (rf_waddr_selected),
+        .rf_wdata        (rf_wdata_selected),
+        .rf_we           (rf_we_selected),
+        .ctx_save_req    (ctx_save_req),
+        .ctx_save_done   (),
+        .ctx_save_data   (ctx_save_gpr),
+        .ctx_restore_req (ctx_restore_req),
         .ctx_restore_data(ctx_restore_gpr),
-        .ctx_restore_srs_data(ctx_restore_srs_gpr),
-        .ctx_restore_set(ctx_restore_set),
         .ctx_restore_done(),
-        
+
         // Forwarding
-        // Link instructions (JAL/JALR/BGEZAL/BLTZAL/likely) architecturally
-        // write PC+8; forward ex_pc_plus_8 so a delay-slot consumer reading
-        // $ra/rd from EX receives the link address instead of ALU output.
-        .fw_ex_we      (fw_ex_we),
-        .fw_ex_waddr   (ex_waddr),
-        .fw_ex_val     ((ex_mem_to_reg == 2'b10) ? ex_pc_plus_8 : ex_out),
-        .fw_mem_we     (fw_mem_we),
-        .fw_mem_waddr  (mem_waddr),
-        // SC writes its architectural success bit through the same MEM/WB
-        // payload used by retirement. Forward that value to an immediate
-        // consumer instead of forwarding the SC address from EX.
-        .fw_mem_val    (mem_ex_out_wb),
-        .fw_wb_we      (fw_wb_we_selected),
-        .fw_wb_waddr   (fw_wb_waddr_selected),
-        .fw_wb_val     (fw_wb_val_selected),
-        
+        .fw_ex_we        (fw_ex_we),
+        .fw_ex_waddr     (ex_waddr),
+        .fw_ex_val       ((ex_mem_to_reg == 2'b10) ? ex_pc_plus_8 : ex_out),
+        .fw_mem_we       (fw_mem_we),
+        .fw_mem_waddr    (mem_waddr),
+        .fw_mem_val      (mem_ex_out_wb),
+        .fw_wb_we        (fw_wb_we_selected),
+        .fw_wb_waddr     (fw_wb_waddr_selected),
+        .fw_wb_val       (fw_wb_val_selected),
+
         // Hazard detection
-        // SC has a deferred register result just like a load.  Keep a
-        // dependent instruction in ID while SC is in EX, then use the
-        // MEM-side success-bit forwarding once its response is available.
-        .ex_mem_read   (ex_mem_read ||
-                        (ex_mem_write && (ex_mem_op == 3'b111))),
-        .ex_waddr      (ex_waddr),
-        // An outstanding SC has a load-like result dependency: its success
-        // bit is unknown until the data response determines reservation
-        // ownership. Hold a dependent consumer until that response arrives.
-        .mem_mem_read  (mem_mem_read ||
-                        (mem_mem_write && (mem_mem_op == 3'b111) &&
-                         !mem_done && !data_data_ok_current)),
-        .ex_mem_to_reg (ex_mem_to_reg),
-        .mem_mem_to_reg(mem_mem_to_reg),
-        .nb_pending_reg(nb_pending_reg),
-        .fpu_gpr_pending_reg(fpu_gpr_pending_reg),
-        .stall_req     (stall_req_id_raw),
+        .ex_mem_read     (ex_mem_read ||
+                          (ex_mem_write && (ex_mem_op == 3'b111))),
+        .ex_waddr        (ex_waddr),
+        .mem_mem_read    (mem_mem_read ||
+                          (mem_mem_write && (mem_mem_op == 3'b111) &&
+                           !mem_done && !data_data_ok_current)),
+        .ex_mem_to_reg   (ex_mem_to_reg),
+        .mem_mem_to_reg  (mem_mem_to_reg),
+        .nb_pending_reg  (nb_pending_reg),
+        .stall_req       (stall_req_id_raw),
         
         // Branch & Jump
         .branch_taken  (id_branch_taken),
@@ -1825,22 +1084,8 @@ module mips_cpu #(
     // decoded inside mips_id_stage for their architectural side effects, so
     // detect their fixed encodings here as well; otherwise enabling SRS would
     // accidentally make those privileged operations executable in user mode.
-    wire id_is_rdpgpr = (`SOC_SRS_ENABLE != 0) &&
-                        (id_inst[31:26] == 6'b010000) &&
-                        (id_inst[25:21] == 5'b01010) &&
-                        (id_inst[10:6] == 5'd0) &&
-                        (id_inst[5:0] == 6'd0);
-    wire id_is_wrpgpr = (`SOC_SRS_ENABLE != 0) &&
-                        (id_inst[31:26] == 6'b010000) &&
-                        (id_inst[25:21] == 5'b01110) &&
-                        (id_inst[10:6] == 5'd0) &&
-                        (id_inst[5:0] == 6'd0);
-    // MFMC0 DI/EI also access Status atomically and are privileged in User
-    // mode. Keep them behind the same CU0/kernel gate as MFC0/MTC0 so a
-    // userspace instruction cannot change interrupt state before trapping.
     wire id_is_priv     = id_cp0_we | id_is_mfc0 | id_is_di | id_is_ei |
-                          id_is_eret | id_is_wait | (|id_tlb_op) |
-                          id_is_rdpgpr | id_is_wrpgpr;
+                          id_is_eret | id_is_wait | (|id_tlb_op);
     wire id_rdhwr_allowed = id_is_rdhwr && cpu_hwrena[id_inst[15:11]];
     wire id_cpu_unusable = id_is_priv & ~cpu_kernel_mode & ~cpu_cu0 &
                            ~id_rdhwr_allowed;
@@ -1857,15 +1102,14 @@ module mips_cpu #(
 
     // Exception priority at ID: upstream (IF-origin) > CpU > BREAK > TRAP > SYSCALL > RI.
     wire id_except_req_out = id_except_req_in | id_illegal_inst | id_is_syscall | id_is_break | id_trap_taken
-                           | id_cpu_unusable | id_fpu_unusable | id_fpu_exception;
+                           | id_cpu_unusable;
     wire [4:0] id_except_code_out = id_except_req_in ? id_except_code_in :
-                                    (id_cpu_unusable || id_fpu_unusable) ? 5'h0B : // CpU
-                                    id_fpu_exception ? 5'h0F : // FPE
-                                    id_is_break     ? 5'h09 :   // Breakpoint
-                                    id_trap_taken   ? 5'h0D :   // Trap
+                                    id_cpu_unusable  ? 5'h0B :   // CpU
+                                    id_is_break      ? 5'h09 :   // Breakpoint
+                                    id_trap_taken    ? 5'h0D :   // Trap
                                     id_is_syscall    ? 5'h08 :   // Sys
                                     id_illegal_inst  ? 5'h0A :   // RI
-                                                        5'h00;
+                                                       5'h00;
     wire id_except_is_tlb_refill_out = id_except_req_in & id_except_is_tlb_refill_in;
 
     // Phase B.5: delay-slot detector. The current ID-stage instruction is in a
@@ -2149,48 +1393,14 @@ module mips_cpu #(
     // EX/MEM Pipeline Register
     // =========================================================================
     wire [31:0] mem_val_rt;
-    wire [4:0] ex_fpu_store_reg = (ex_inst[31:26] == 6'b010011) ?
-                                   ex_inst[15:11] : ex_inst[20:16];
-    wire [31:0] ex_fpu_store_data =
-                ((`SOC_FPU_ENABLE != 0) &&
-                 ((ex_inst[31:26] == 6'b111001) ||
-                  ((ex_inst[31:26] == 6'b010011) && ex_inst[5:0] == 6'h08))) ?
-                fpr[ex_fpu_store_reg] :
-                ((`SOC_FPU_ENABLE != 0) &&
-                 ((ex_inst[31:26] == 6'b111101) ||
-                  ((ex_inst[31:26] == 6'b010011) &&
-                   (ex_inst[5:0] == 6'h09 || ex_inst[5:0] == 6'h0d)))) ?
-                fpr[ex_fpu_store_reg] : ex_val_rt;
     wire [4:0]  mem_rd_addr;
-    // Only ordinary cacheable loads use the decoupled issue path.  MMU
-    // faults, uncached accesses, stores, CACHE operations, and LL/SC remain
-    // blocking: the atomic pair needs the established reservation/response
-    // ordering and must not be reduced to an ordinary tagged load.
-    // LUXC1/SUXC1 ignore EffectiveAddress[2:0], so every doubleword form
-    // consists of exactly two aligned word beats.
-    wire [1:0] mem_last_double_phase = 2'd1;
-    wire [31:0] mem_double_base_addr = mem_unaligned_double_mem ?
-                                       {mem_ex_out[31:3], 3'b000} :
-                                       mem_ex_out;
-    assign mem_access_addr = mem_double_base_addr +
-                             {28'd0, mem_double_phase, 2'b00};
-    wire mem_double_align_fault = mem_double_mem &&
-                                  !mem_unaligned_double_mem &&
-                                  (mem_ex_out[2:0] != 3'b000);
+    assign mem_access_addr = mem_ex_out;
     wire mem_enable_nb_load = (`SOC_CPU_NONBLOCKING_ENABLE != 0) &&
                               (`SOC_L1_NONBLOCKING_ENABLE != 0) &&
                               (`SOC_ROB_FIFO_ENABLE != 0) &&
-                              !fpu_mem_lwc1 &&
                               (mem_inst[31:26] != 6'b110000) &&
                               (mem_inst[31:26] != 6'b111000) &&
-                              !mem_double_mem &&
                               !data_uncacheable &&
-                              // The prototype L1 owns the on-chip SRAM
-                              // window by default.  The explicit DDR opt-in
-                              // extends the same tagged request/ROB
-                              // contract to the behavioral DDR model; keep
-                              // all other physical regions on the blocking
-                              // response path.
                               ((data_addr[31:16] == 16'h0000) ||
                                ((`SOC_L1_NONBLOCKING_DDR_ENABLE != 0) &&
                                 (data_addr >= `SOC_DDR_BASE) &&
@@ -2200,9 +1410,6 @@ module mips_cpu #(
                                 (mem_cache_op_valid & ~mem_done);
     assign dmem_translation_fault = (~mmu_d_ok & dmem_translate_req &
                                      !hw_walker_d_miss) || hw_walker_d_fault;
-    // A D-side walker miss must hold the MEM operation without exposing the
-    // untranslated address to the data fabric.  The architectural exception
-    // remains deferred until the walker returns a latched fault.
     reg completed_mem_bus_fault_q;
     reg completed_mem_cache_fault_q;
     assign dmem_request_blocked = dmem_translation_fault | hw_walker_d_miss |
@@ -2217,15 +1424,7 @@ module mips_cpu #(
                                       (mmu_d_fault_type == 3'b100) ? 5'h04 :
                                       (mmu_d_fault_type == 3'b101) ? 5'h05 :
                                                                       5'h02;
-    // Translation and the external data port operate on the current aligned
-    // beat (`mem_access_addr`).  COP1X unaligned doubleword operations define
-    // their effective address after clearing the low three bits.  Keep that
-    // aligned base for beat 0, but preserve the phase-1 beat address when the
-    // second page faults so BadVAddr identifies the page that actually failed.
-    wire [31:0] d_fault_capture_vaddr = mem_unaligned_double_mem ?
-                                         ((mem_double_phase == 2'd0) ?
-                                          mem_double_base_addr : mem_access_addr) :
-                                         mem_access_addr;
+    wire [31:0] d_fault_capture_vaddr = mem_access_addr;
 
     // The MEM/WB and ROB control bundles are flushed on the same edge that
     // CP0 consumes a translation exception.  Keep the original virtual
@@ -2367,63 +1566,18 @@ module mips_cpu #(
         else $error("matching data exception lost its D fault owner identity");
 `endif
 
-    assign fpu_mem_lwc1 = (`SOC_FPU_ENABLE != 0) &&
-                          mem_mem_read &&
-                          ((mem_inst[31:26] == 6'b110001) ||
-                           ((mem_inst[31:26] == 6'b010011) &&
-                            mem_inst[5:0] == 6'h00));
-    assign fpu_mem_swc1 = (`SOC_FPU_ENABLE != 0) &&
-                          mem_mem_write &&
-                          ((mem_inst[31:26] == 6'b111001) ||
-                           ((mem_inst[31:26] == 6'b010011) &&
-                            mem_inst[5:0] == 6'h08));
-    assign fpu_mem_lwc1_commit = fpu_mem_lwc1 && data_data_ok_current &&
-                                 !(data_bus_error_current === 1'b1) &&
-                                 !(data_cache_error_current === 1'b1) &&
-                                 !dmem_request_blocked;
-    assign fpu_mem_ldc1_commit = mem_double_mem &&
-                                 ((mem_inst[31:26] == 6'b110101) ||
-                                  ((mem_inst[31:26] == 6'b010011) &&
-                                   (mem_inst[5:0] == 6'h01 ||
-                                    mem_inst[5:0] == 6'h05))) &&
-                                 mem_mem_read &&
-                                 (mem_double_phase == mem_last_double_phase) &&
-                                 data_data_ok_current &&
-                                 !(data_bus_error_current === 1'b1) &&
-                                 !(data_cache_error_current === 1'b1) &&
-                                 !dmem_request_blocked;
-    assign mem_fpu_store_data = fpu_mem_swc1 ?
-                                fpr[mem_fpu_reg] :
-                                (mem_double_mem &&
-                                 ((mem_inst[31:26] == 6'b111101) ||
-                                  ((mem_inst[31:26] == 6'b010011) &&
-                                   (mem_inst[5:0] == 6'h09 ||
-                                    mem_inst[5:0] == 6'h0d))) ?
-                                 (mem_double_phase != 2'd0 ? fpu_double_high_word(mem_fpu_reg) :
-                                                      fpr[mem_fpu_reg]) : mem_val_rt);
-    assign mem_fpu_store_data_hi = (mem_double_mem && mem_mem_write) ?
-                                   fpu_double_high_word(mem_fpu_reg) : 32'd0;
-    
     mips_ex_mem_reg u_mips_ex_mem_reg (
         .clk             (clk),
         .rst_n           (rst_n),
         .stall           (global_stall),
         .flush           (flush_ex_mem),
-        // Advance EX/MEM on a nonblocking address handshake, not merely on
-        // a cache-ready level. Otherwise a held load can be transferred and
-        // allocated repeatedly while the cache remains ready.
-        // A nonblocking load may normally advance EX/MEM on its address
-        // handshake even while the front end is stalled.  Do not use that
-        // bypass while the EX instruction is launching or waiting on the
-        // multi-cycle MDU: otherwise a MUL can be captured with the previous
-        // product before its completion edge.
         .dmem_addr_ok    (data_addr_ok_effective && data_req && mdu_ready),
         .dmem_data_ok    (data_data_ok_current),
         .enable_nonblocking_load(mem_enable_nb_load),
         .cache_op_done   (data_cache_op_done),
-        
+
         .ex_out          (ex_out),
-        .ex_val_rt       (ex_fpu_store_data),
+        .ex_val_rt       (ex_val_rt),
         .ex_pc_plus_8    (ex_pc_plus_8),
         .ex_inst         (ex_inst),
         .ex_waddr        (ex_waddr),
@@ -2473,8 +1627,7 @@ module mips_cpu #(
         .mem_mem_to_reg  (mem_mem_to_reg),
         .mem_cache_op_valid(mem_cache_op_valid),
         .mem_cache_op    (mem_cache_op),
-        .mem_done        (mem_done),
-        .mem_double_phase(mem_double_phase)
+        .mem_done        (mem_done)
     );
     
     // =========================================================================
@@ -2488,15 +1641,11 @@ module mips_cpu #(
     
     mips_mem_stage u_mips_mem_stage (
         .mem_ex_out      (mem_access_addr),
-        .mem_val_rt      (mem_fpu_store_data),
+        .mem_val_rt      (mem_val_rt),
         .mem_read        (mem_mem_read),
         .mem_write       (mem_mem_write),
         .mem_op          (mem_mem_op),
         .mem_done        (mem_done),
-        .mem_unaligned_double(mem_unaligned_double_mem),
-        .mem_double_phase(mem_double_phase),
-        .mem_double_store_low(fpr[mem_fpu_reg]),
-        .mem_double_store_high(mem_fpu_store_data_hi),
         .enable_nonblocking_load(mem_enable_nb_load),
         .reverse_endian  (cpu_reverse_endian),
         .mem_cache_op_valid(mem_cache_op_valid),
@@ -2510,7 +1659,7 @@ module mips_cpu #(
         .dmem_en         (data_req_raw),
         .dmem_addr_ok    (data_addr_ok_effective),
         .dmem_data_ok    (data_data_ok_current),
-        .translation_fault(dmem_request_blocked | mem_double_align_fault),
+        .translation_fault(dmem_request_blocked),
         .cache_op_done   (data_cache_op_done),
         .cache_op_error  (data_cache_op_error),
         
@@ -2611,26 +1760,23 @@ module mips_cpu #(
     wire mem_mmu_refill = mem_mmu_fault & !hw_walker_d_fault &
                           ((mmu_d_fault_type == 3'b001) || (mmu_d_fault_type == 3'b010)) &
                           ~mmu_dlookup_hit;
-    wire mem_bus_fault_now  = data_req & data_data_ok_current & (data_bus_error_current === 1'b1);
-    wire mem_cache_fault_now= data_req & data_data_ok_current & (data_cache_error_current === 1'b1);
+    wire mem_bus_fault_now  = data_req & data_data_ok_current & data_bus_error_current;
+    wire mem_cache_fault_now= data_req & data_data_ok_current & data_cache_error_current;
     wire mem_bus_fault      = mem_bus_fault_now | completed_mem_bus_fault_q;
     wire mem_cache_fault    = mem_cache_fault_now | completed_mem_cache_fault_q;
     wire mem_cache_op_fault_seen = mem_cache_op_fault |
                                    (data_cache_op_valid & data_cache_op_done &
-                                    (data_cache_op_error === 1'b1));
-    assign mem_except_req_out = mem_except_req | mem_mmu_fault | mem_double_align_fault | mem_cache_fault |
+                                    data_cache_op_error);
+    assign mem_except_req_out = mem_except_req | mem_mmu_fault | mem_cache_fault |
                                 mem_cache_op_fault_seen | mem_bus_fault
                               | mem_adel_exception | mem_ades_exception;
     wire [4:0] mem_except_code_out = mem_except_req      ? mem_except_code
                                    : mem_mmu_fault       ? mem_mmu_fault_code
-                                   : mem_double_align_fault ? (mem_mem_write ? 5'h05 : 5'h04)
                                    : (mem_cache_fault || mem_cache_op_fault_seen) ? 5'h1E // CacheErr
                                    : mem_bus_fault       ? 5'h07 // DBE
                                    : mem_adel_exception  ? 5'h04
                                    : mem_ades_exception  ? 5'h05
                                                           : 5'h00;
-    // Upstream (IF-origin) faults keep their is_data (=0); any fault added at
-    // MEM stage is MEM-origin (data-address related), so is_data becomes 1.
     wire mem_except_is_data_out = mem_except_req ? mem_except_is_data : 1'b1;
     wire mem_except_is_tlb_refill_out = mem_except_req ? mem_except_is_tlb_refill
                                                         : mem_mmu_refill;
@@ -2647,8 +1793,7 @@ module mips_cpu #(
     wire ex_mem_bundle_advance = (!global_stall ||
                                   (mem_enable_nb_load && mem_mem_read &&
                                    !mem_done && data_addr_ok_effective &&
-                                   data_req && mdu_ready)) &&
-                                 !(mem_double_mem && data_data_ok_current);
+                                   data_req && mdu_ready));
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             completed_load_data         <= 32'd0;
@@ -2717,8 +1862,7 @@ module mips_cpu #(
     // unblocked fault) advances the bundle; committing beat 0 into the
     // legacy ROB would fire wb_valid prematurely and swallow beat-1 faults.
     wire blocking_response_commit = data_data_ok_current &&
-                                    (mem_mem_read || mem_mem_write) &&
-                                    !mem_double_mem;
+                                    (mem_mem_read || mem_mem_write);
     wire rob_stall = global_stall && !rob_head_ready && !nb_rob_issue &&
                      !blocking_response_commit;
     wire nb_rob_block = mem_enable_nb_load && data_req_raw && !rob_alloc_ready;
@@ -3056,19 +2200,6 @@ module mips_cpu #(
     // Write Back (WB) Stage
     // =========================================================================
     wire [31:0] cp0_rdata;
-    // WRPGPR has no ordinary GPR destination. Commit its source value to the
-    // bank selected by SRSCtl.PSS at the same architectural WB edge.
-    assign srs_shadow_we = (`SOC_SRS_ENABLE != 0) && wb_commit_valid &&
-                           !wb_except_req &&
-                           (wb_inst[31:26] == 6'b010000) &&
-                           (wb_inst[25:21] == 5'b01110) &&
-                           (wb_inst[10:6] == 5'd0) &&
-                           (wb_inst[5:0] == 6'd0);
-    
-    // The retirement buffer already owns the formatted load value for both
-    // blocking and tagged nonblocking paths. A separate completion register
-    // can be overwritten by the next load before the older WB entry consumes
-    // it, which aliases adjacent LB/LBU/LH/LHU results.
     wire [31:0] wb_rdata_selected = wb_rdata_fmt;
 
     wire [31:0] wb_cp0_rdata_mux = ejtag_cp0_reg_hit ? ejtag_cp0_rdata : cp0_rdata;
@@ -3683,18 +2814,14 @@ module mips_cpu #(
         .ctx_save_status(ctx_save_status),
         .ctx_save_asid(ctx_save_asid),
         .ctx_save_ptebase(ctx_save_ptebase),
-        .ctx_save_srsctl(ctx_save_srsctl),
         .ctx_save_userlocal(ctx_save_userlocal),
         .ctx_restore_req(ctx_restore_req),
         .ctx_restore_status(ctx_restore_status),
         .ctx_restore_asid(ctx_restore_asid),
         .ctx_restore_ptebase(ctx_restore_ptebase),
         .ctx_restore_ptebase_valid(ctx_restore_ptebase_valid),
-        .ctx_restore_srsctl(ctx_restore_srsctl),
         .ctx_restore_userlocal(ctx_restore_userlocal),
         .ctx_restore_done(),
-        .interrupt_srs_set(cp0_vint_srs_set),
-        .interrupt_accept_in(interrupt_accept),
         .hw_tlb_wr_en(hw_tlb_wr_en),
         .hw_tlb_wr_index(hw_tlb_wr_index),
         .hw_tlb_wr_vpn2(ptw_va_q[31:13]),
@@ -3715,12 +2842,9 @@ module mips_cpu #(
         .intr_req     (intr_req),
         .vint_enabled_out (cp0_vint_enabled),
         .vint_offset_out  (cp0_vint_offset),
-        .vint_srs_set_out (cp0_vint_srs_set),
         .kernel_mode  (cpu_kernel_mode),
         .supervisor_mode(cpu_supervisor_mode),
         .cu0_enable   (cpu_cu0),
-        .cu1_enable   (cpu_cu1),
-        .fpu_fr_enable(cpu_fpu_fr),
         .reverse_endian_out(cpu_reverse_endian),
         .exl_out      (cp0_exl),
         .hwrena_out   (cpu_hwrena),
@@ -3731,8 +2855,6 @@ module mips_cpu #(
         .cp0_config_k0_out  (cp0_config_k0),
         .taglo_out          (cp0_taglo),
         .taghi_out          (cp0_taghi),
-        .srs_current_set_out(srs_current_set),
-        .srs_previous_set_out(srs_previous_set),
         .mmu_ilookup_va     (mmu_ilookup_va),
         .mmu_ilookup_hit    (mmu_ilookup_hit),
         .mmu_ilookup_multi_hit (mmu_ilookup_multi_hit),
@@ -3751,17 +2873,6 @@ module mips_cpu #(
 
     assign ctx_save_done = ctx_save_req;
     assign ctx_restore_ack = ctx_restore_req;
-
-    genvar fpu_ctx_i;
-    generate
-        for (fpu_ctx_i = 0; fpu_ctx_i < 32; fpu_ctx_i = fpu_ctx_i + 1) begin : gen_fpu_context
-            assign ctx_save_fpr[fpu_ctx_i*32 +: 32] = fpr[fpu_ctx_i];
-            assign ctx_save_fpr_hi[fpu_ctx_i*32 +: 32] = cpu_fpu_fr ?
-                                                         fpr_hi[fpu_ctx_i] :
-                                                         32'd0;
-        end
-    endgenerate
-    assign ctx_save_fcsr = fcsr & FCSR_RW_MASK;
 
     // -------------------------------------------------------------------------
     // Phase B.3.c: address translation for I-fetch and D-load/store.
@@ -3797,7 +2908,7 @@ module mips_cpu #(
     mips_mmu u_mmu_d (
         .req_valid       (dmem_translate_req),
         .req_va          (mem_access_addr),
-        .req_is_store    (data_we),
+        .req_is_store    (mem_mem_write),
         .req_is_fetch    (1'b0),
         .asid            (cp0_asid),
         .config_k0       (cp0_config_k0),
@@ -3860,9 +2971,7 @@ module mips_cpu #(
     // the two translated word beats by toggling physical address bit 2;
     // applying the toggle after translation keeps TLB ownership and BadVAddr
     // tied to the architectural virtual address.
-    wire [31:0] data_phys_word_addr = {mmu_d_pa[31:2], 2'b00} ^
-                                      ((cpu_reverse_endian && mem_double_mem) ?
-                                       32'd4 : 32'd0);
+    wire [31:0] data_phys_word_addr = {mmu_d_pa[31:2], 2'b00};
     assign data_addr = canonical_linux_phys_addr(data_phys_word_addr);
 
     // A fixed integration root remains the compatibility override.  A zero

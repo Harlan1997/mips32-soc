@@ -2257,14 +2257,14 @@ module tb_mips_soc;
                     linux_trace_cycle, linux_target_phys_line,
                     u_soc.u_impl.u_memory_subsystem.u_l2_cache.u_impl.valid_ram[linux_target_trace_line[9:0]],
                     u_soc.u_impl.u_memory_subsystem.u_l2_cache.u_impl.u_tag_ram.mem[linux_target_trace_line[9:0]],
-                    u_soc.u_impl.u_memory_subsystem.u_l2_cache.u_impl.u_data_ram.mem[linux_target_trace_line[9:0]][31:0],
-                    u_soc.u_impl.u_memory_subsystem.u_l2_cache.u_impl.u_data_ram.mem[linux_target_trace_line[9:0]][63:32],
-                    u_soc.u_impl.u_memory_subsystem.u_l2_cache.u_impl.u_data_ram.mem[linux_target_trace_line[9:0]][95:64],
-                    u_soc.u_impl.u_memory_subsystem.u_l2_cache.u_impl.u_data_ram.mem[linux_target_trace_line[9:0]][127:96],
-                    u_soc.u_impl.u_memory_subsystem.u_l2_cache.u_impl.u_data_ram.mem[linux_target_trace_line[9:0]][159:128],
-                    u_soc.u_impl.u_memory_subsystem.u_l2_cache.u_impl.u_data_ram.mem[linux_target_trace_line[9:0]][191:160],
-                    u_soc.u_impl.u_memory_subsystem.u_l2_cache.u_impl.u_data_ram.mem[linux_target_trace_line[9:0]][223:192],
-                    u_soc.u_impl.u_memory_subsystem.u_l2_cache.u_impl.u_data_ram.mem[linux_target_trace_line[9:0]][255:224]);
+                    u_soc.u_impl.u_memory_subsystem.u_l2_cache.u_impl.u_data_ram.ram[linux_target_trace_line[9:0]][31:0],
+                    u_soc.u_impl.u_memory_subsystem.u_l2_cache.u_impl.u_data_ram.ram[linux_target_trace_line[9:0]][63:32],
+                    u_soc.u_impl.u_memory_subsystem.u_l2_cache.u_impl.u_data_ram.ram[linux_target_trace_line[9:0]][95:64],
+                    u_soc.u_impl.u_memory_subsystem.u_l2_cache.u_impl.u_data_ram.ram[linux_target_trace_line[9:0]][127:96],
+                    u_soc.u_impl.u_memory_subsystem.u_l2_cache.u_impl.u_data_ram.ram[linux_target_trace_line[9:0]][159:128],
+                    u_soc.u_impl.u_memory_subsystem.u_l2_cache.u_impl.u_data_ram.ram[linux_target_trace_line[9:0]][191:160],
+                    u_soc.u_impl.u_memory_subsystem.u_l2_cache.u_impl.u_data_ram.ram[linux_target_trace_line[9:0]][223:192],
+                    u_soc.u_impl.u_memory_subsystem.u_l2_cache.u_impl.u_data_ram.ram[linux_target_trace_line[9:0]][255:224]);
                 $display("LINUX_MEMORY_OWNER_DDR cycle=%0d line=%08h backend=ddr_controller word_index=%0d cpu_ar=%b/%b/%08h cpu_r=%b/%b/%08h/%h/%b inst_ar=%b/%b/%08h s_ar=%b/%b/%08h read=%0d/%08h/%0d s_r=%b/%b/%08h/%h/%b s_aw=%b/%b/%08h s_w=%b/%b/%08h/%h/%b words=%08h/%08h/%08h/%08h/%08h/%08h/%08h/%08h",
                     linux_trace_cycle, linux_target_phys_line,
                     linux_target_ddr_word_index,
@@ -4520,78 +4520,6 @@ module tb_mips_soc;
             l1_maintenance_waiting_refill = 1'b0;
         end
 `endif
-`ifdef TB_FPU_ROUND_DEBUG
-        if (rst_n && (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.id_inst == 32'h46000124 ||
-                      u_soc.u_impl.u_core_subsystem.u_core.u_cpu.effective_except_req))
-            $display("FPU_ROUND_DEBUG t=%0t pc=%08h id=%08h fcsr=%08h rm=%b result_word=%08h fpr4=%08h",
-                     $time,
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.u_mips_if_stage.pc,
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.id_inst,
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.fcsr,
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.fcsr[1:0],
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.fpu_result_word,
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.fpr[4]);
-`endif
-`ifdef TB_FPU_FPE_DEBUG
-        if (rst_n && (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.id_inst == 32'h46020103 ||
-                      u_soc.u_impl.u_core_subsystem.u_core.u_cpu.id_inst == 32'h46220103 ||
-                      u_soc.u_impl.u_core_subsystem.u_core.u_cpu.id_inst == 32'h46263203 ||
-                      u_soc.u_impl.u_core_subsystem.u_core.u_cpu.id_inst == 32'h462c5382 ||
-                      u_soc.u_impl.u_core_subsystem.u_core.u_cpu.effective_except_req))
-            $display("FPU_FPE_DEBUG t=%0t pc=%08h id=%08h cu1=%b fcsr=%08h flags=%b en=%b idfpe=%b fpr4=%08h exc=%b code=%0d epc=%08h",
-                     $time,
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.u_mips_if_stage.pc,
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.id_inst,
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.cpu_cu1,
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.fcsr,
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.fpu_exception_flags,
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.fpu_enabled_flags,
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.id_fpu_exception,
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.fpr[4],
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.effective_except_req,
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.effective_except_code,
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.u_mips_cp0.cp0_epc);
-`endif
-`ifdef TB_LINUX_FPU_TRACE
-        // Keep the Linux ABI probe diagnostic bounded to the guest's first
-        // user-mode COP1 sequence.  The opt-in trace records the ID-side FPR
-        // operands and commit controls alongside the direct MFC1 GPR port so
-        // a failed probe can distinguish bad arithmetic from a transfer
-        // hazard without producing a full Linux trace.
-        if (rst_n &&
-            (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.id_pc >= 32'h00400030) &&
-            (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.id_pc <  32'h00400084))
-            $display("LINUX_FPU_TRACE cycle=%0d pc=%08h inst=%08h cu1=%b fr=%b fcsr=%08h fpr0=%08h fpr2=%08h fpr4=%08h idrs=%08h idrt=%08h result=%08h op=%0d commit=%b unusable=%b exc=%b stall=%b/%b gprxfer=%b/%b gpraddr=%0d gprdata=%08h rfwe=%b rfaddr=%0d rfdata=%08h expc=%08h exinst=%08h mempc=%08h meminst=%08h",
-                     linux_trace_cycle,
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.id_pc,
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.id_inst,
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.cpu_cu1,
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.cpu_fpu_fr,
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.fcsr,
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.fpr[0],
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.fpr[2],
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.fpr[4],
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.id_val_rs,
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.id_val_rt,
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.fpu_result,
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.fpu_op,
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.fpu_id_commit,
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.id_fpu_unusable,
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.id_fpu_exception,
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.stall_req_id,
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.global_stall,
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.fpu_id_gpr_write_port,
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.fpu_id_gpr_write,
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.rf_waddr_selected,
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.rf_wdata_selected,
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.rf_we_selected,
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.rf_waddr_selected,
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.rf_wdata_selected,
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.ex_pc,
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.ex_inst,
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.mem_pc,
-                     u_soc.u_impl.u_core_subsystem.u_core.u_cpu.mem_inst);
-`endif
 `ifdef TB_L1_AXI_ERROR
         if (rst_n && u_soc.u_impl.u_core_subsystem.u_core.u_cpu.effective_except_req)
             $display("L1ERR_EXC t=%0t code=%0d pc=%08h dataok=%b tagged=%b respid=%h dberr=%b cacheerr=%b model_injected=%b",
@@ -5018,6 +4946,7 @@ module tb_mips_soc;
 `ifndef SOC_L2_E2E
 `ifndef SOC_L2_CPU_GATE
 `ifndef TB_LINUX_BOOT
+`ifndef TB_SKIP_JTAG_STIMULUS
     initial begin
         // Let system reset finish
         #1500;
@@ -5280,6 +5209,7 @@ module tb_mips_soc;
 `endif
 `endif
 `endif
+`endif
 
 `ifdef SOC_L2_E2E
     initial begin
@@ -5468,8 +5398,7 @@ bind tb_mips_soc soc_observation_bind u_soc_retire_observation_bind (
     .retire_rob_commit    (!u_soc.u_impl.u_core_subsystem.u_core.u_cpu.rob_stall &&
                            u_soc.u_impl.u_core_subsystem.u_core.u_cpu.rob_head_ready),
     .retire_rob_flush     (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.flush_mem_wb),
-    .retire_fpu_mem_load  (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.fpu_mem_lwc1_commit ||
-                           u_soc.u_impl.u_core_subsystem.u_core.u_cpu.fpu_mem_ldc1_commit),
+    .retire_fpu_mem_load  (1'b0),
     .retire_pc            (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.wb_pc),
     .retire_instr         (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.wb_inst),
     .retire_next_pc       (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.wb_next_pc),
@@ -5492,10 +5421,10 @@ bind tb_mips_soc soc_observation_bind u_soc_retire_observation_bind (
     .retire_cp0_addr      (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.wb_rd_addr),
     .retire_cp0_sel       (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.wb_cp0_sel),
     .retire_cp0_data      (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.wb_ex_out),
-    .retire_fpr_state     (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.ctx_save_fpr),
-    .retire_fpr_hi_state  (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.ctx_save_fpr_hi),
-    .retire_fpr_fr        (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.cpu_fpu_fr),
-    .retire_fcsr_state    (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.ctx_save_fcsr),
+    .retire_fpr_state     (1024'd0),
+    .retire_fpr_hi_state  (1024'd0),
+    .retire_fpr_fr        (1'b0),
+    .retire_fcsr_state    (32'd0),
     .retire_mem_valid     (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.wb_mem_read_trace ||
                            u_soc.u_impl.u_core_subsystem.u_core.u_cpu.wb_mem_write_trace),
     .retire_mem_read      (u_soc.u_impl.u_core_subsystem.u_core.u_cpu.wb_mem_read_trace),

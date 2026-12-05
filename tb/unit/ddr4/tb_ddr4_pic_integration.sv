@@ -81,7 +81,8 @@ module tb_ddr4_pic_integration;
     wire        m_awvalid, m_wlast, m_wvalid, m_bready, m_arvalid, m_rready;
 
     soc_peripheral_subsystem dut (
-        .clk(clk), .rst_n(rst_n), .gpio_pins(gpio_pins),
+        .clk(clk), .rst_n(rst_n), .scan_mode(1'b0), .gpio_pins(gpio_pins),
+        .gpio_in(32'd0), .gpio_out(), .gpio_oe(),
         .uart_rx(uart_rx), .uart_tx(uart_tx), .uart_cts_n(uart_cts_n),
         .uart_rts_n(uart_rts_n), .uart_dsr_n(uart_dsr_n), .uart_dtr_n(uart_dtr_n),
         .uart_dcd_n(uart_dcd_n), .uart_ri_n(uart_ri_n), .cpu_int(cpu_int),

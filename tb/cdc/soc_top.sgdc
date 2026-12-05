@@ -6,3 +6,9 @@ clock -name soc_top.tck -domain clk_jtag -period 100 -edge {0 50}
 
 # Active-low external reset
 reset -name soc_top.rst_n -value 0
+
+# Steady-state functional case analysis for software-controlled warm-reset CSRs
+set_case_analysis -name soc_top.u_soc.u_impl.wdt_reset -value 0
+set_case_analysis -name soc_top.u_soc.u_impl.core1_reset_req -value 0
+set_case_analysis -name soc_top.u_soc.u_impl.smp_core1_soft_reset -value 0
+set_case_analysis -name soc_top.u_soc.u_impl.core1_soft_rst_active -value 0

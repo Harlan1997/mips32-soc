@@ -1,58 +1,56 @@
 // =============================================================================
 // File Name: sram_sp_wrapper.v
-// Design:    Synthesizable / Foundry-Replaceable Single-Port SRAM Wrapper
+// Design:    Foundry-Replaceable Synchronous Single-Port (1RW) SRAM Wrapper
 // Description:
-//   Isolates large cache data arrays from control FSMs so static lint/CDC
-//   tools can black-box only the SRAM macro while checking 100% of the
-//   surrounding cache controller logic, and backend flows can swap in a
-//   Foundry Memory Compiler macro.
+//   True single-port (1RW) synchronous SRAM macro wrapper for L1 cache data
+//   arrays and L2 tag arrays. Exposes standard ASIC Memory Compiler pins:
+//     - Single shared address (`addr`), active-low chip enable (`cen`),
+//       active-low write enable (`wen`), synchronous read data (`rdata`).
+//     - Integrated MBIST collar mux (`mbist_*`), Extra Margin Adjustment
+//       (`ema`, `emaw`), and Retention sleep control (`ret1n`).
+//   Contains zero asynchronous read ports and zero array-wide reset loops.
 // =============================================================================
 
 module sram_sp_wrapper #(
-    parameter DEPTH      = 64,
-    parameter WIDTH      = 256,
-    parameter ADDR_W     = 6,
-    parameter RESET_ZERO = 1
+    parameter integer DEPTH  = 64,
+    parameter integer WIDTH  = 256,
+    parameter integer ADDR_W = 6
 ) (
     input  wire              clk,
-    input  wire              rst_n,
-    input  wire              re,
-    input  wire [ADDR_W-1:0] raddr,
-    output reg  [WIDTH-1:0]  rdata,
-    input  wire              we,
-    input  wire [ADDR_W-1:0] waddr,
+    input  wire              cen,
+    input  wire              wen,
+    input  wire [ADDR_W-1:0] addr,
     input  wire [WIDTH-1:0]  wdata,
-    input  wire [ADDR_W-1:0] c_raddr,
-    output wire [WIDTH-1:0]  c_rdata
+    output reg  [WIDTH-1:0]  rdata,
+
+    // DFT / MBIST & Foundry Memory Compiler Assist / Retention Pins
+    input  wire              mbist_en,
+    input  wire              mbist_cen,
+    input  wire              mbist_wen,
+    input  wire [ADDR_W-1:0] mbist_addr,
+    input  wire [WIDTH-1:0]  mbist_wdata,
+    output wire [WIDTH-1:0]  mbist_rdata,
+    input  wire [2:0]        ema,
+    input  wire [1:0]        emaw,
+    input  wire              ret1n
 );
     reg [WIDTH-1:0] mem [0:DEPTH-1];
-    integer i;
 
-    assign c_rdata = mem[c_raddr];
+    wire              eff_cen   = mbist_en ? mbist_cen   : cen;
+    wire              eff_wen   = mbist_en ? mbist_wen   : wen;
+    wire [ADDR_W-1:0] eff_addr  = mbist_en ? mbist_addr  : addr;
+    wire [WIDTH-1:0]  eff_wdata = mbist_en ? mbist_wdata : wdata;
+    wire              _unused_assist = ^{ema, emaw};
+
+    assign mbist_rdata = rdata;
 
     always @(posedge clk) begin
-        if (re) begin
-            rdata <= mem[raddr];
+        if (ret1n && !eff_cen) begin
+            if (!eff_wen) begin
+                mem[eff_addr] <= eff_wdata;
+            end else begin
+                rdata <= mem[eff_addr];
+            end
         end
     end
-
-    generate
-        if (RESET_ZERO != 0) begin : g_rst_zero
-            always @(posedge clk or negedge rst_n) begin
-                if (!rst_n) begin
-                    for (i = 0; i < DEPTH; i = i + 1) begin
-                        mem[i] <= {WIDTH{1'b0}};
-                    end
-                end else if (we) begin
-                    mem[waddr] <= wdata;
-                end
-            end
-        end else begin : g_no_rst
-            always @(posedge clk) begin
-                if (we) begin
-                    mem[waddr] <= wdata;
-                end
-            end
-        end
-    endgenerate
 endmodule

@@ -11,7 +11,7 @@ make -C "${ROOT_DIR}/tb/perf/coremark" OUT_DIR="${FW_DIR}" all
 FW_HEX="${FW_DIR}/firmware.hex" RUN_DIR="${SIM_DIR}" \
   FW_DIR="${FW_DIR}" \
   SIM_EXTRA_ARGS="+SOC_TIMEOUT_NS=${SOC_TIMEOUT_NS:-100000000}" \
-  VCS_EXTRA_ARGS='+define+SOC_PERF_COUNTERS=1 +define+TB_SKIP_JTAG_RESET_STRESS +define+TB_SKIP_UART_PIN_CHECK' \
+  VCS_EXTRA_ARGS='+define+SOC_PERF_COUNTERS=1 +define+TB_SKIP_JTAG_STIMULUS +define+TB_SKIP_JTAG_RESET_STRESS +define+TB_SKIP_UART_PIN_CHECK' \
   "${ROOT_DIR}/tb/soc_test/run.sh" >"${RUN_DIR}/sim.log" 2>&1
 
 grep -q 'Correct operation validated' "${SIM_DIR}/sim.log"

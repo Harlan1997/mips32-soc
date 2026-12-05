@@ -216,6 +216,16 @@ module tb_mips_core_icache_exec;
         .data_arvalid(data_arvalid), .data_arready(data_arready), .data_rid(data_rid),
         .data_rdata(data_rdata), .data_rresp(data_rresp), .data_rlast(data_rlast),
         .data_rvalid(data_rvalid), .data_rready(data_rready),
+        .tlb_inv_en(1'b0), .tlb_inv_vpn2(19'd0), .tlb_inv_asid(8'd0),
+        .tlb_inv_scope(2'd0), .tlb_inv_wired_floor(6'd0),
+        .sim_exception_req(1'b0), .sim_exception_code(5'd0),
+        .external_vec_id(8'd0), .coh_snoop_valid(1'b0), .coh_snoop_addr(32'd0),
+        .scu_req_ready(1'b0), .scu_resp_valid(1'b0), .scu_resp_state(2'b00),
+        .scu_resp_from_peer(1'b0), .scu_resp_data(256'd0),
+        .scu_snp_valid(1'b0), .scu_snp_cmd(2'b00), .scu_snp_addr(27'd0),
+        .hardware_walker_enable(1'b0), .hardware_walker_ptbr(32'd0),
+        .ptw_mem_ready(1'b0), .ptw_mem_rdata(32'd0), .ptw_mem_error(1'b0),
+        .ptw_mem_write_ready(1'b0), .ptw_mem_write_error(1'b0),
         .debug_stall(debug_stall), .debug_flush(debug_flush)
     );
 

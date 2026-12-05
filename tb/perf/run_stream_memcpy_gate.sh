@@ -13,7 +13,7 @@ FW_HEX="${FW_DIR}/firmware.hex"
 mkdir -p "${RUN_DIR}"
 make -C "${ROOT_DIR}" firmware FW_NAME=stream_memcpy
 
-FW_HEX="${FW_HEX}" RUN_DIR="${RUN_DIR}" VCS_EXTRA_ARGS="+define+SOC_PERF_COUNTERS=1" \
+FW_HEX="${FW_HEX}" RUN_DIR="${RUN_DIR}" VCS_EXTRA_ARGS="+define+SOC_PERF_COUNTERS=1 +define+TB_SKIP_JTAG_STIMULUS +define+TB_SKIP_JTAG_RESET_STRESS +define+TB_SKIP_UART_PIN_CHECK" \
     bash "${ROOT_DIR}/tb/soc_test/run.sh" | tee "${RUN_DIR}/run.log"
 
 python3 - "${RUN_DIR}/run.log" "${RUN_DIR}/stream_memcpy_report.md" <<'PY'

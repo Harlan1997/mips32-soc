@@ -42,7 +42,7 @@ module tb_periph_dc_c5_cov;
         .ENABLE_QSPI_QUAD(1'b0),
         .ENABLE_DUAL_CORE_IPI(1'b1)
     ) d_dc_fi0 (
-        .clk(clk), .rst_n(rst_n), .gpio_pins(d0_gpio),
+        .clk(clk), .rst_n(rst_n), .sys_rst_n(rst_n), .scan_mode(1'b0), .gpio_pins(d0_gpio),
         .uart_rx(uart_rx), .uart_tx(), .uart_cts_n(uart_cts_n), .uart_rts_n(),
         .uart_dsr_n(uart_dsr_n), .uart_dtr_n(), .uart_dcd_n(uart_dcd_n), .uart_ri_n(uart_ri_n),
         .cpu_int(), .vic_vec_id(), .wdt_reset(),
@@ -79,7 +79,7 @@ module tb_periph_dc_c5_cov;
         .ENABLE_QSPI_QUAD(1'b0),
         .ENABLE_DUAL_CORE_IPI(1'b1)
     ) d_dc_fi1 (
-        .clk(clk), .rst_n(rst_n), .gpio_pins(d1_gpio),
+        .clk(clk), .rst_n(rst_n), .sys_rst_n(rst_n), .scan_mode(1'b0), .gpio_pins(d1_gpio),
         .uart_rx(uart_rx), .uart_tx(), .uart_cts_n(uart_cts_n), .uart_rts_n(),
         .uart_dsr_n(uart_dsr_n), .uart_dtr_n(), .uart_dcd_n(uart_dcd_n), .uart_ri_n(uart_ri_n),
         .cpu_int(), .vic_vec_id(), .wdt_reset(),
