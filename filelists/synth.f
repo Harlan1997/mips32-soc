@@ -100,6 +100,7 @@ rtl/ddr/ddr_subsys_wrapper.v
 // Synthesizable peripherals & on-chip memory controllers (WP1/WP2/WP4)
 rtl/perips/apb_axi_dma.v
 rtl/perips/apb_boot_status.v
+rtl/perips/apb_crypto_engine.v
 rtl/perips/apb_ddr4_status.v
 rtl/perips/apb_gpio.v
 rtl/perips/apb_i2c_master.v
@@ -127,6 +128,7 @@ rtl/perips/qspi_shared_pin_arbiter.v
 rtl/perips/qspi_soc_pad_mux.v
 rtl/perips/uart_pad_wrapper.v
 rtl/perips/eth_mac/eth_mac_top.v
+rtl/perips/eth_mac/gmac_rgmii_csum.v
 
 // SoC subsystems & product chip top
 rtl/soc_fabric.v
