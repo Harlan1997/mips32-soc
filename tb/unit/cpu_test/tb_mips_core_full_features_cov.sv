@@ -27,12 +27,9 @@ module tb_mips_core_full_features_cov;
         .clk(clk), .rst_n(rst_n),
         .raddr1(rf_ra1), .rdata1(rf_rd1), .raddr2(rf_ra2), .rdata2(rf_rd2),
         .waddr(rf_wa), .wdata(rf_wd), .we(rf_we),
-        .current_set(rf_cset), .previous_set(rf_pset),
-        .shadow_raddr(rf_sra), .shadow_rdata(rf_srd),
-        .shadow_we(rf_swe), .shadow_wset(rf_sws), .shadow_waddr(rf_swa), .shadow_wdata(rf_swd),
-        .ctx_save_req(rf_csave), .ctx_save_done(rf_csd), .ctx_save_data(rf_csd_out), .ctx_save_srs_data(rf_cssd_out),
-        .ctx_restore_req(rf_crest), .ctx_restore_data(rf_crd), .ctx_restore_srs_data(rf_crsd),
-        .ctx_restore_set(rf_crset), .ctx_restore_done(rf_crdone)
+        .ctx_save_req(rf_csave), .ctx_save_done(rf_csd), .ctx_save_data(rf_csd_out),
+        .ctx_restore_req(rf_crest), .ctx_restore_data(rf_crd),
+        .ctx_restore_done(rf_crdone)
     );
 
     // =========================================================================
@@ -168,6 +165,10 @@ module tb_mips_core_full_features_cov;
         .external_vec_id(c_vec_id),
         .coh_store_valid(c_coh_v), .coh_store_addr(c_coh_a),
         .coh_snoop_valid(c_coh_sv), .coh_snoop_addr(c_coh_sa),
+        .scu_req_valid(), .scu_req_ready(1'b0), .scu_req_cmd(), .scu_req_addr(), .scu_req_wdata(),
+        .scu_resp_valid(1'b0), .scu_resp_state(2'd0), .scu_resp_from_peer(1'b0), .scu_resp_data(256'd0),
+        .scu_snp_valid(1'b0), .scu_snp_cmd(2'd0), .scu_snp_addr(27'd0),
+        .scu_snp_resp_valid(), .scu_snp_resp_hit(), .scu_snp_resp_dirty(), .scu_snp_resp_data(),
         .scheduler_enable(c_sch_en), .scheduler_timer_tick(c_sch_tmr),
         .scheduler_ipi_resched(c_sch_ipi), .scheduler_yield_req(c_sch_yld),
         .scheduler_active_mask(c_sch_mask),
@@ -384,12 +385,11 @@ module tb_mips_core_full_features_cov;
         .ext_int(6'd0), .tlb_inv_en(1'b0), .tlb_inv_vpn2(19'd0), .tlb_inv_asid(8'd0), .tlb_inv_scope(2'd0), .tlb_inv_wired_floor(6'd0),
         .sim_exception_req(1'b0), .sim_exception_code(5'd0), .external_vec_id(8'd0), .coh_snoop_valid(1'b0), .coh_snoop_addr(32'd0),
         .ctx_save_req(uc_creq), .ctx_save_done(uc_csdone), .ctx_save_pc(uc_sp), .ctx_save_status(uc_ss), .ctx_save_asid(uc_sa),
-        .ctx_save_ptebase(uc_spt), .ctx_save_srsctl(uc_ssr), .ctx_save_userlocal(uc_sul),
-        .ctx_save_gpr(uc_sgpr), .ctx_save_srs_gpr(uc_ssrs), .ctx_save_fpr(uc_sfpr), .ctx_save_fpr_hi(uc_sfprhi), .ctx_save_fcsr(uc_sf),
+        .ctx_save_ptebase(uc_spt), .ctx_save_userlocal(uc_sul),
+        .ctx_save_gpr(uc_sgpr),
         .ctx_restore_req(uc_cres), .ctx_restore_pc(uc_cpc), .ctx_restore_status(uc_cst), .ctx_restore_asid(uc_cas),
-        .ctx_restore_ptebase(uc_cpt), .ctx_restore_ptebase_valid(uc_ptv), .ctx_restore_srsctl(uc_csr), .ctx_restore_userlocal(uc_cul),
-        .ctx_restore_gpr(uc_cgpr), .ctx_restore_srs_gpr(uc_csrs), .ctx_restore_set(uc_cset),
-        .ctx_restore_fpr(uc_cfpr), .ctx_restore_fpr_hi(uc_cfprhi), .ctx_restore_fcsr(uc_cfcsr), .ctx_restore_ack(uc_crdone),
+        .ctx_restore_ptebase(uc_cpt), .ctx_restore_ptebase_valid(uc_ptv), .ctx_restore_userlocal(uc_cul),
+        .ctx_restore_gpr(uc_cgpr), .ctx_restore_ack(uc_crdone),
         .hardware_walker_enable(1'b0), .hardware_walker_ptbr(32'd0), .ptw_mem_valid(uc_pmv), .ptw_mem_addr(uc_pma),
         .ptw_mem_write_valid(uc_pwv), .ptw_mem_write_addr(uc_pwa), .ptw_mem_write_data(uc_pwd),
         .ptw_mem_ready(1'b0), .ptw_mem_rdata(32'd0), .ptw_mem_error(1'b0), .ptw_mem_write_ready(1'b0), .ptw_mem_write_error(1'b0),
@@ -412,12 +412,12 @@ module tb_mips_core_full_features_cov;
         sub_prog[3] = 32'h1000_FFFF; // b   -4
         for (i = 4; i < 8; i = i + 1) sub_prog[i] = 32'h0;
 
-        // Build full 16-bank SRS + 31 GPR + 32 64-bit FPR + FR=1 MOVF.D + 0x8402_0000 canonical map kernel on u_core
+        // Build pure-integer 31 GPR + TLB multi-hit + 0x8402_0000 canonical map kernel on u_core
         pc_idx = 0;
-        prog[pc_idx] = 32'h3C08_3400; pc_idx = pc_idx + 1; // lui t0, 0x3400 (CU1=1, CU0=1, FR=1)
+        prog[pc_idx] = 32'h3C08_1000; pc_idx = pc_idx + 1; // lui t0, 0x1000 (CU0=1, BEV=0)
         prog[pc_idx] = 32'h4088_6000; pc_idx = pc_idx + 1; // mtc0 t0, Status
         repeat(4) begin prog[pc_idx] = 32'h0000_0000; pc_idx = pc_idx + 1; end
-        // Trampoline jump through 0x8402_0FF0 -> exercises canonical_linux_phys_addr (mips_cpu:3684)
+        // Trampoline jump through 0x8402_0FF0 -> exercises canonical_linux_phys_addr
         prog[pc_idx] = 32'h3C0B_8402; pc_idx = pc_idx + 1; // lui t3, 0x8402
         prog[pc_idx] = 32'h356B_0FF0; pc_idx = pc_idx + 1; // ori t3, t3, 0x0FF0 (word idx 1020 -> JR $ra)
         prog[pc_idx] = 32'h0160_F809; pc_idx = pc_idx + 1; // jalr t3
@@ -430,22 +430,7 @@ module tb_mips_core_full_features_cov;
         prog[pc_idx] = 32'h8D48_0000; pc_idx = pc_idx + 1; // lw  t0, 0(t2)
         prog[pc_idx] = 32'h8D49_0004; pc_idx = pc_idx + 1; // lw  t1, 4(t2)
         repeat(4) begin prog[pc_idx] = 32'h0000_0000; pc_idx = pc_idx + 1; end
-        // Write all 32 64-bit FPRs (MTC1 + MTHC1 with FR=1) + MOVF.D with FR=1 (mips_cpu:1407)
-        for (r = 0; r < 32; r = r + 1) begin
-            prog[pc_idx] = {6'h11, 5'b00100, 5'd8, r[4:0], 11'd0}; pc_idx = pc_idx + 1; // mtc1 t0, f[r]
-            prog[pc_idx] = {6'h11, 5'b00111, 5'd9, r[4:0], 11'd0}; pc_idx = pc_idx + 1; // mthc1 t1, f[r]
-        end
-        prog[pc_idx] = 32'h4620_0091; pc_idx = pc_idx + 1; // movf.d f2, f0, fcc0 (FR=1 -> fpr_hi write)
-        // Remaining 64-bit integer FPU conversions (ROUND/TRUNC/CEIL/FLOOR.L.S and .L.D) -> mips_cpu:1224
-        prog[pc_idx] = 32'h4600_0108; pc_idx = pc_idx + 1; // round.l.s f4, f0
-        prog[pc_idx] = 32'h4600_0109; pc_idx = pc_idx + 1; // trunc.l.s f4, f0
-        prog[pc_idx] = 32'h4600_010a; pc_idx = pc_idx + 1; // ceil.l.s  f4, f0
-        prog[pc_idx] = 32'h4600_010b; pc_idx = pc_idx + 1; // floor.l.s f4, f0
-        prog[pc_idx] = 32'h4620_1188; pc_idx = pc_idx + 1; // round.l.d f6, f2
-        prog[pc_idx] = 32'h4620_1189; pc_idx = pc_idx + 1; // trunc.l.d f6, f2
-        prog[pc_idx] = 32'h4620_118a; pc_idx = pc_idx + 1; // ceil.l.d  f6, f2
-        prog[pc_idx] = 32'h4620_118b; pc_idx = pc_idx + 1; // floor.l.d f6, f2
-        // Duplicate TLBWI + TLBP -> triggers tlb_probe_multi_hit & cp0_status[21] (TS) at mips_cp0:769
+        // Duplicate TLBWI + TLBP -> triggers tlb_probe_multi_hit & cp0_status[21] (TS)
         prog[pc_idx] = 32'h3c0b_0020; pc_idx = pc_idx + 1; // lui t3, 0x0020
         prog[pc_idx] = 32'h408b_5000; pc_idx = pc_idx + 1; // mtc0 t3, EntryHi
         prog[pc_idx] = 32'h240b_0007; pc_idx = pc_idx + 1; // addiu t3, zero, 7
@@ -465,17 +450,7 @@ module tb_mips_core_full_features_cov;
         prog[pc_idx] = 32'h408b_5000; pc_idx = pc_idx + 1; // mtc0 t3, EntryHi
         repeat(4) begin prog[pc_idx] = 32'h0000_0000; pc_idx = pc_idx + 1; end
         prog[pc_idx] = 32'h4200_0002; pc_idx = pc_idx + 1; // tlbwi slot 1
-        // Write all 16 SRS banks x r1..r31 via SRSCtl.PSS + WRPGPR (banks 15 down to 0 so active bank 0 stays intact)
-        for (bank = 15; bank >= 0; bank = bank - 1) begin
-            prog[pc_idx] = {6'h09, 5'd0, 5'd11, 6'd0, bank[3:0], 6'd0}; pc_idx = pc_idx + 1; // addiu t3, zero, bank<<6
-            prog[pc_idx] = 32'h408B_6002; pc_idx = pc_idx + 1; // mtc0 t3, SRSCtl (12,2)
-            repeat(4) begin prog[pc_idx] = 32'h0000_0000; pc_idx = pc_idx + 1; end
-            for (r = 1; r < 32; r = r + 1) begin
-                prog[pc_idx] = {6'b010000, 5'b01110, ((r == 8) ? 5'd8 : ((r == 9) ? 5'd9 : (r[0] ? 5'd8 : 5'd9))), r[4:0], 11'd0};
-                pc_idx = pc_idx + 1;
-            end
-        end
-        // Also populate current-bank GPRs r1..r31 (excluding t0/t1/t2=$8/$9/$10)
+        // Populate GPRs r1..r31 (excluding t0/t1/t2=$8/$9/$10)
         for (r = 1; r < 32; r = r + 1) begin
             if (r != 8 && r != 9 && r != 10) begin
                 prog[pc_idx] = {6'h00, 5'd0, (r[0] ? 5'd8 : 5'd9), r[4:0], 5'd0, 6'h21}; // addu r, zero, t0/t1
@@ -495,26 +470,21 @@ module tb_mips_core_full_features_cov;
 
         repeat(4) @(posedge clk); rst_n = 1'b1; c_rst_n = 1'b1;
 
-        // 1. mips_regfile: toggle ALL 16 SRS banks x r1..r31 + bypass + shadow_we + ctx_save/restore
+        // 1. mips_regfile: toggle r1..r31 + bypass + ctx_save/restore
         for (p = 0; p < 4; p = p + 1) begin
-            for (bank = 0; bank < 16; bank = bank + 1) begin
-                rf_cset = bank[3:0]; rf_pset = bank[3:0]; rf_sws = bank[3:0];
-                for (r = 1; r < 32; r = r + 1) begin
-                    @(negedge clk);
-                    rf_we = 1; rf_wa = r[4:0]; rf_wd = pats[p];
-                    rf_swe = 1; rf_swa = r[4:0]; rf_swd = pats[(p + 2) & 3];
-                    rf_ra1 = r[4:0]; rf_ra2 = r[4:0]; rf_sra = r[4:0];
-                    @(posedge clk);
-                end
+            for (r = 1; r < 32; r = r + 1) begin
+                @(negedge clk);
+                rf_we = 1; rf_wa = r[4:0]; rf_wd = pats[p];
+                rf_ra1 = r[4:0]; rf_ra2 = r[4:0];
+                @(posedge clk);
             end
-            @(negedge clk); rf_we = 0; rf_swe = 0;
-            // Also ctx_restore across all 16 banks simultaneously via ctx_restore_srs_data!
-            rf_crest = 1'b1; rf_crd = {32{pats[p]}}; rf_crsd = {512{pats[p]}}; rf_crset = 4'd3;
+            @(negedge clk); rf_we = 0;
+            rf_crest = 1'b1; rf_crd = {32{pats[p]}};
             rf_csave = 1'b1;
             @(posedge clk); @(negedge clk); rf_crest = 1'b0; rf_csave = 1'b0;
         end
         // Read r0 and bypass when we!=0
-        @(negedge clk); rf_ra1 = 0; rf_ra2 = 0; rf_sra = 0; rf_wa = 5'd0; rf_we = 1; @(posedge clk); @(negedge clk); rf_we = 0;
+        @(negedge clk); rf_ra1 = 0; rf_ra2 = 0; rf_wa = 5'd0; rf_we = 1; @(posedge clk); @(negedge clk); rf_we = 0;
 
         // 2. mips_perf_counters
         pf_en = 1; pf_ret = 1; pf_icm = 1; pf_dcm = 1; pf_bm = 1; pf_ms = 1;

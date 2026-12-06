@@ -9,7 +9,7 @@
 #
 # Suites:
 #   1. reset_combinations  (L2 WB/NB hardware init FSM, cold/warm/in-flight/mid-init, AXI SRAM)
-#   2. l2_wt_xprop         (L2 write-through + sram_async_rd_wrapper)
+#   2. l2_wt_xprop         (L2 write-through + sram_sp_wrapper + sram_sp_be_wrapper)
 #   3. icache_xprop        (L1 I-cache + sram_sp_wrapper)
 #   4. dcache_xprop        (L1 D-cache + sram_sp_wrapper)
 #   5. boot_rom_xprop      (axi_boot_rom + boot_rom_mem_behavioral)

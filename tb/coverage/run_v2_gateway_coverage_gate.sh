@@ -54,9 +54,9 @@ urg -full64 -lca -dir "${RUN_DIR}/merged.vdb" \
     -log "${RUN_DIR}/urg_signoff.log" >/dev/null
 
 # 3b. Signoff exclusion hygiene checks: zero checksum mismatches, zero invalid IDs, zero covered-object attempts
-if grep -E "UCAPI-EL-MCM|UCAPI-EL-EIBI|UCAPI-EL-EIVI" "${RUN_DIR}/urg_signoff.log" >/dev/null; then
-    echo "ERROR: exclusion checksum mismatch or invalid ID in ${RUN_DIR}/urg_signoff.log" >&2
-    grep -E "UCAPI-EL-MCM|UCAPI-EL-EIBI|UCAPI-EL-EIVI" "${RUN_DIR}/urg_signoff.log" >&2
+if grep -E "UCAPI-EL-MCM|UCAPI-EL-EIBI|UCAPI-EL-EIVI|UCAPI-ILOAD" "${RUN_DIR}/urg_signoff.log" >/dev/null; then
+    echo "ERROR: exclusion checksum mismatch, invalid ID, or covered-object attempt in ${RUN_DIR}/urg_signoff.log" >&2
+    grep -E "UCAPI-EL-MCM|UCAPI-EL-EIBI|UCAPI-EL-EIVI|UCAPI-ILOAD" "${RUN_DIR}/urg_signoff.log" >&2
     exit 1
 fi
 if [ -f "${RUN_DIR}/report_signoff/attempts.log" ]; then

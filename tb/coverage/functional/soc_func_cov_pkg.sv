@@ -17,8 +17,7 @@ package soc_func_cov_pkg;
     localparam int CLS_LL_SC    = 11;
     localparam int CLS_CACHE    = 12;
     localparam int CLS_SPEC2_3  = 13;
-    localparam int CLS_FPU      = 14;
-    localparam int CLS_SYNC_SYS = 15;
+    localparam int CLS_SYNC_SYS = 14;
 
     function automatic int classify_insn(input logic [31:0] insn);
         logic [5:0] op, fn;
@@ -48,7 +47,7 @@ package soc_func_cov_pkg;
             6'b001000, 6'b001001, 6'b001010, 6'b001011,
             6'b001100, 6'b001101, 6'b001110, 6'b001111: return CLS_ALU_I;
             6'b010000: return CLS_CP0;
-            6'b010001, 6'b010011, 6'b110001, 6'b110101, 6'b111001, 6'b111101: return CLS_FPU;
+            6'b010011: return CLS_CACHE; // PREFX integer cache hint
             6'b010100, 6'b010101, 6'b010110, 6'b010111: return CLS_BR_LKLY;
             6'b011100: begin
                 if (fn == 6'h00 || fn == 6'h01 || fn == 6'h04 || fn == 6'h05) return CLS_MDU;
@@ -58,47 +57,9 @@ package soc_func_cov_pkg;
             6'b100000, 6'b100001, 6'b100011, 6'b100100, 6'b100101: return CLS_LOAD;
             6'b100010, 6'b100110, 6'b101010, 6'b101110: return CLS_UNALIGN;
             6'b101000, 6'b101001, 6'b101011: return CLS_STORE;
-            6'b101111: return CLS_CACHE;
+            6'b101111, 6'b110011: return CLS_CACHE;
             6'b110000, 6'b111000: return CLS_LL_SC;
             default: return CLS_ALU_I;
-        endcase
-    endfunction
-
-    function automatic int fpu_val_cls(input logic is_d, input logic [31:0] w, input logic [63:0] dw);
-        logic [10:0] exp_d;
-        logic [51:0] frac_d;
-        logic [7:0]  exp_s;
-        logic [22:0] frac_s;
-        if (is_d) begin
-            exp_d  = dw[62:52];
-            frac_d = dw[51:0];
-            if (exp_d == 11'h7ff) return (frac_d == 52'd0) ? 3 : 4;
-            if (exp_d == 11'd0)   return (frac_d == 52'd0) ? 0 : 1;
-            return 2;
-        end else begin
-            exp_s  = w[30:23];
-            frac_s = w[22:0];
-            if (exp_s == 8'hff) return (frac_s == 23'd0) ? 3 : 4;
-            if (exp_s == 8'd0)  return (frac_s == 23'd0) ? 0 : 1;
-            return 2;
-        end
-    endfunction
-
-    function automatic int fpu_op_cls(input logic [5:0] opc);
-        case (opc)
-            6'd0, 6'd1: return 0;
-            6'd2:       return 1;
-            6'd3:       return 2;
-            6'd4:       return 3;
-            6'd5, 6'd6, 6'd7: return 4;
-            6'd8:       return 5;
-            6'd9, 6'd10, 6'd11, 6'd12, 6'd13, 6'd14,
-            6'd15, 6'd16, 6'd17, 6'd18, 6'd19, 6'd20, 6'd21, 6'd22,
-            6'd29, 6'd30, 6'd31, 6'd32, 6'd33, 6'd34, 6'd35, 6'd36,
-            6'd37, 6'd38, 6'd39, 6'd40: return 6;
-            6'd23, 6'd24: return 7;
-            6'd25, 6'd26, 6'd27, 6'd28: return 8;
-            default:    return 0;
         endcase
     endfunction
 
@@ -133,7 +94,6 @@ package soc_func_cov_pkg;
                 bins ll_sc    = {CLS_LL_SC};
                 bins cache_op = {CLS_CACHE};
                 bins spec2_3  = {CLS_SPEC2_3};
-                bins fpu_cp1  = {CLS_FPU};
                 bins sync_sys = {CLS_SYNC_SYS};
             }
         endgroup
@@ -168,14 +128,13 @@ package soc_func_cov_pkg;
                 bins cpu     = {5'h0b};
                 bins ov      = {5'h0c};
                 bins tr      = {5'h0d};
-                bins fpe     = {5'h0f};
             }
             bd_cp:  coverpoint c_bd  { bins non_bd = {0}; bins in_bd = {1}; }
             exl_cp: coverpoint c_exl { bins exl0 = {0}; bins exl1 = {1}; }
             exc_bd_cross: cross sync_exc_cp, bd_cp {
                 ignore_bins rare_bd = binsof(bd_cp.in_bd) &&
                     (binsof(sync_exc_cp.tlb_mod) || binsof(sync_exc_cp.tlbs) || binsof(sync_exc_cp.ades) ||
-                     binsof(sync_exc_cp.cpu) || binsof(sync_exc_cp.tr) || binsof(sync_exc_cp.fpe));
+                     binsof(sync_exc_cp.cpu) || binsof(sync_exc_cp.tr));
             }
         endgroup
 
@@ -489,58 +448,7 @@ package soc_func_cov_pkg;
     endclass
 
     // =========================================================================
-    // 4. FPU IEEE Covergroups
-    // =========================================================================
-    class cov_fpu_holders;
-        int f_op, f_a, f_b;
-        bit f_dbl, f_fs;
-        logic [1:0] f_rm;
-        logic [4:0] f_flags;
-        logic [4:0] f_cmp;
-
-        covergroup fpu_op_prec_rm_cg;
-            option.per_instance = 1;
-            op_cp: coverpoint f_op {
-                bins add_sub = {0};
-                bins mul     = {1};
-                bins div     = {2};
-                bins sqrt    = {3};
-                bins abs_mov = {4};
-                bins cmp     = {5};
-                bins cvt     = {6};
-                bins recip   = {7};
-                bins fma     = {8};
-            }
-            prec_cp: coverpoint f_dbl { bins single = {0}; bins dbl = {1}; }
-            rm_cp:   coverpoint f_rm  { bins rn = {2'b00}; bins rz = {2'b01}; bins rp = {2'b10}; bins rm = {2'b11}; }
-            fs_cp:   coverpoint f_fs  { bins ieee_denorm = {0}; bins flush_zero = {1}; }
-            op_prec_cross: cross op_cp, prec_cp;
-            prec_rm_cross: cross prec_cp, rm_cp;
-        endgroup
-
-        covergroup fpu_special_flags_cg;
-            option.per_instance = 1;
-            a_val_cp: coverpoint f_a {
-                bins zero = {0}; bins subnormal = {1}; bins normal = {2}; bins inf = {3}; bins nan = {4};
-            }
-            b_val_cp: coverpoint f_b {
-                bins zero = {0}; bins subnormal = {1}; bins normal = {2}; bins inf = {3}; bins nan = {4};
-            }
-            flag_inexact_cp: coverpoint f_flags[0] { bins set = {1}; bins clr = {0}; }
-            flag_under_cp:   coverpoint f_flags[1] { bins set = {1}; bins clr = {0}; }
-            flag_over_cp:    coverpoint f_flags[2] { bins set = {1}; bins clr = {0}; }
-            flag_div0_cp:    coverpoint f_flags[3] { bins set = {1}; bins clr = {0}; }
-            flag_inv_cp:     coverpoint f_flags[4] { bins set = {1}; bins clr = {0}; }
-        endgroup
-
-        function new();
-            fpu_op_prec_rm_cg    = new();
-            fpu_special_flags_cg = new();
-        endfunction
-    endclass
-
-    // =========================================================================
-    // 5. Fabric & Peripherals Covergroups
+    // 4. Fabric & Peripherals Covergroups
     // =========================================================================
     class cov_periph_holders;
         int xb_mar, xb_maw;
@@ -609,7 +517,6 @@ package soc_func_cov_pkg;
         static cov_cpu_holders    cpu_inst;
         static cov_mmu_holders    mmu_inst;
         static cov_cache_holders  cache_inst;
-        static cov_fpu_holders    fpu_inst;
         static cov_periph_holders periph_inst;
 
         static function cov_cpu_holders get_cpu();
@@ -623,10 +530,6 @@ package soc_func_cov_pkg;
         static function cov_cache_holders get_cache();
             if (cache_inst == null) cache_inst = new();
             return cache_inst;
-        endfunction
-        static function cov_fpu_holders get_fpu();
-            if (fpu_inst == null) fpu_inst = new();
-            return fpu_inst;
         endfunction
         static function cov_periph_holders get_periph();
             if (periph_inst == null) periph_inst = new();

@@ -4,9 +4,6 @@ module tb_mips_mem_stage_cov;
     reg [31:0] mem_ex_out = 32'd0, mem_val_rt = 32'd0;
     reg        mem_read = 1'b0, mem_write = 1'b0, mem_done = 1'b0;
     reg [2:0]  mem_op = 3'b100;
-    reg        mem_unaligned_double = 1'b0;
-    reg [1:0]  mem_double_phase = 2'd0;
-    reg [31:0] mem_double_store_low = 32'd0, mem_double_store_high = 32'd0;
     reg        enable_nonblocking_load = 1'b0, reverse_endian = 1'b0, mem_cache_op_valid = 1'b0;
     reg [4:0]  mem_cache_op = 5'd0;
     reg [31:0] dmem_rdata = 32'd0;
@@ -21,9 +18,7 @@ module tb_mips_mem_stage_cov;
     mips_mem_stage dut (
         .mem_ex_out(mem_ex_out), .mem_val_rt(mem_val_rt),
         .mem_read(mem_read), .mem_write(mem_write), .mem_op(mem_op),
-        .mem_done(mem_done), .mem_unaligned_double(mem_unaligned_double),
-        .mem_double_phase(mem_double_phase),
-        .mem_double_store_low(mem_double_store_low), .mem_double_store_high(mem_double_store_high),
+        .mem_done(mem_done),
         .enable_nonblocking_load(enable_nonblocking_load), .reverse_endian(reverse_endian),
         .mem_cache_op_valid(mem_cache_op_valid), .mem_cache_op(mem_cache_op),
         .dmem_rdata(dmem_rdata), .dmem_addr(dmem_addr), .dmem_wdata(dmem_wdata),
@@ -62,20 +57,7 @@ module tb_mips_mem_stage_cov;
             end
         end
 
-        // 2. mem_unaligned_double across phase=0..3 + patterns + mem_write=0
-        mem_read = 1'b0; mem_write = 1'b1; mem_unaligned_double = 1'b1;
-        for (p = 0; p < 4; p = p + 1) begin
-            mem_double_store_low  = pats[p];
-            mem_double_store_high = pats[(p + 1) & 3];
-            for (ph = 0; ph < 4; ph = ph + 1) begin
-                mem_double_phase = ph[1:0];
-                #1;
-            end
-        end
-        mem_write = 1'b0; #1;
-        mem_unaligned_double = 1'b0;
-
-        // 3. Control / stall / exception / cache_op / nonblocking load combinations
+        // 2. Control / stall / exception / cache_op / nonblocking load combinations
         for (p = 0; p < 128; p = p + 1) begin
             enable_nonblocking_load = p[0];
             mem_read                = p[1];

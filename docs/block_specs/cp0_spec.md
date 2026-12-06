@@ -45,8 +45,8 @@ MIPS32 CP0 通过 `(regnum[4:0], sel[2:0])` 8 位地址访问，共 256 槽。�
 | 11 | 0 | Compare       | COMPARE  | 32'h0000_0000 | 定时器比较器（与 Count 相等触发 IP[7]） |
 | 12 | 0 | Status        | STATUS   | 见 §3 | 全局中断使能、异常级、KSU 模式、CU 位等 |
 | 12 | 1 | IntCtl        | INTCTL   | 见 §3.4 | 向量间距 / VS |
-| 12 | 2 | SRSCtl        | SRSCTL   | 32'h0000_0000 | 默认 SS=0；`SOC_SRS_ENABLE=1` 时支持软件选择的 CSS/PSS/ESS 字段子集 |
-| 12 | 3 | SRSMap        | SRSMAP   | 32'h0000_0000 | `SOC_SRS_ENABLE=1` 时 8 个 Cause.IP[7:0] 到 shadow-set 的 4-bit 映射 |
+| 12 | 2 | SRSCtl        | SRSCTL   | 32'h0000_0000 | 纯整型 `24Kc` SKU 固定只读 `32'h0000_0000`（`HSS=0`，无影子寄存器组） |
+| 12 | 3 | SRSMap        | SRSMAP   | 32'h0000_0000 | 纯整型 `24Kc` SKU 固定只读 `32'h0000_0000` |
 | 13 | 0 | Cause         | CAUSE    | 32'h0000_0000 | 异常/中断原因 |
 | 14 | 0 | EPC           | EPC      | 32'hxxxx_xxxx | 异常返回地址 |
 | 15 | 0 | PRId          | PRID     | 见 §11 | 制造商/型号/版本，硬编码 |
@@ -70,16 +70,10 @@ MIPS32 CP0 通过 `(regnum[4:0], sel[2:0])` 8 位地址访问，共 256 槽。�
 
 ### Shadow register set instructions
 
-`RDPGPR` (`COP0 rs=0x0a`) and `WRPGPR` (`COP0 rs=0x0e`) are Reserved
-Instruction when `SOC_SRS_ENABLE=0`. With `SOC_SRS_ENABLE=1`, the RTL has
-sixteen 32-register banks, software-selected `SRSCtl.PSS/CSS` access, and
-the `RDPGPR`/`WRPGPR` data path. Exception entry saves `CSS` in `PSS` and
-loads the software-selected `ESS` set; `ERET` restores `CSS` from `PSS`.
-The verified contract is deliberately bounded: SRSMap IP-to-shadow-set
-selection is covered for the opt-in IP-based interrupt path, and an EXL-held
-nested synchronous exception preserves CSS/PSS/EPC state. External VEIC/EICSS
-selection and scheduler/Linux SRS context ABI ownership remain outside this
-slice.
+On the `v2.1.x` Pure-Integer MIPS32 `24Kc` Dual-Core Gateway SKU, shadow
+register sets are physically absent (`SRSCtl.HSS=0`, `SRSCtl` and `SRSMap`
+read as `0`). `RDPGPR` (`COP0 rs=0x0a`) and `WRPGPR` (`COP0 rs=0x0e`) always
+raise a precise Reserved Instruction (`RI`) exception.
 
 ---
 
@@ -327,7 +321,7 @@ Phase B: `M=1, AR=001, MT=010, K0=011` → `32'h8004_4283` 之类。K0 软件可
 Cache 编码：IS/DS = log2(sets/64)、IL/DL = log2(line/2)+1、IA/DA = ways-1。
 - I-cache 8KB 4-way 32B: IS = log2(64/64)=0, IL=log2(32/2)+1=5, IA=3 → `000_101_011`
 - D-cache 8KB 4-way 32B: DS=0, DL=5, DA=3
-- WR=0 (Watch)、CA=0 (Code compression)、MD=0、PC=0、FP=`SOC_FPU_ENABLE`。FP 清零表示 FPU 未集成；opt-in COP1 配置会报告 FP=1。
+- WR=0 (Watch)、CA=0 (Code compression)、MD=0、PC=0、EP=1（EJTAG 4.10 已集成）、FP=0（纯整型 `24Kc` SKU，无硬件 FPU）。
 
 **Config2 (16,2)**：L2/L3 cache 报告；Phase B L2 未做，`M=1` (指向 Config3) 其余 0。
 

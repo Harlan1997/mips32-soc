@@ -111,8 +111,7 @@ module tb_cpu_scheduler_integration;
     if (u_cpu.u_mips_cp0.cp0_entryhi_asid !== 8'h2a) errors = errors + 1;
     if (u_cpu.u_mips_cp0.cp0_context_ptebase !== 9'h080) errors = errors + 1;
     if (u_cpu.u_mips_cp0.cp0_status[0] !== 1'b1) errors = errors + 1;
-    if (u_cpu.u_mips_cp0.cp0_status[29] !== 1'b0 ||
-        u_cpu.u_mips_cp0.cu1_enable !== 1'b0) errors = errors + 1;
+    if (u_cpu.u_mips_cp0.cp0_status[29] !== 1'b0) errors = errors + 1;
     if (u_cpu.u_mips_cp0.cp0_userlocal !== 32'hCAFE_0002) errors = errors + 1;
     if (u_sched.gpr_bank[0][32 +: 32] !== 32'h1111_0001) errors = errors + 1;
     if (u_cpu.ll_reservation_valid !== 1'b0) errors = errors + 1;

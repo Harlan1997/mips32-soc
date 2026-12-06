@@ -6,7 +6,13 @@ RUN_DIR=${RUN_DIR:-"${ROOT_DIR}/build/coverage/strict_clean"}
 # UVM exclusions are refined from the merged current-contract database.  Using
 # the phase2-only VDB here makes every merged-module checksum look stale.
 UVM_VDB=${UVM_VDB:-"${ROOT_DIR}/build/signoff/current_contract/coverage/merged.vdb"}
+if [ ! -d "$UVM_VDB" ] && [ -d "${ROOT_DIR}/build/verify_commercial_cov/uvm_blk_commercial.vdb" ]; then
+  UVM_VDB="${ROOT_DIR}/build/verify_commercial_cov/uvm_blk_commercial.vdb"
+fi
 PRODUCT_VDB=${PRODUCT_VDB:-"${ROOT_DIR}/build/signoff/current_contract/phase3_complete/cpu_cp0_gate/simv.vdb"}
+if [ ! -d "$PRODUCT_VDB" ] && [ -d "${ROOT_DIR}/build/soc_test/cpu_cp0_gate/simv.vdb" ]; then
+  PRODUCT_VDB="${ROOT_DIR}/build/soc_test/cpu_cp0_gate/simv.vdb"
+fi
 mkdir -p "${RUN_DIR}"
 
 source /etc/profile.d/modules.sh

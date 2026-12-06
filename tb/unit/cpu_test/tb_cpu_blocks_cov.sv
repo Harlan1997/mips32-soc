@@ -28,35 +28,34 @@ module tb_cpu_blocks_cov;
     reg [31:0] c_inst = 0; reg c_fr = 0;
     wire [4:0] c_alu_op, c_mem_op_unused_c_cop;
     wire [3:0] c_mdu_op, c_trap_op;
-    wire [2:0] c_mem_op, c_br_op, c_tlb_op, c_fpu_cc;
+    wire [2:0] c_mem_op, c_br_op, c_tlb_op;
     wire [1:0] c_reg_dst, c_m2r, c_jmp_op;
-    wire c_ms, c_smo, c_asrc, c_rw, c_isgn, c_usa, c_mr, c_mw, c_cov, c_bl, c_fbi, c_ill;
-    wire c_cp0w, c_mfc0, c_eret, c_sys, c_brk, c_di, c_ei, c_wt, c_trp, c_mn, c_mz, c_mf, c_mt, c_rdp, c_wrp;
+    wire c_ms, c_smo, c_asrc, c_rw, c_isgn, c_usa, c_mr, c_mw, c_cov, c_bl, c_ill;
+    wire c_cp0w, c_mfc0, c_eret, c_sys, c_brk, c_di, c_ei, c_wt, c_trp, c_mn, c_mz;
     mips_control u_ctrl (
         .inst(c_inst), .alu_op(c_alu_op), .mdu_op(c_mdu_op), .mdu_start(c_ms), .sel_mdu_out(c_smo),
         .alu_src(c_asrc), .reg_write(c_rw), .reg_dst(c_reg_dst), .imm_signed(c_isgn), .use_sa(c_usa),
         .mem_read(c_mr), .mem_write(c_mw), .mem_op(c_mem_op), .cache_op_valid(c_cov), .cache_op(c_mem_op_unused_c_cop),
-        .mem_to_reg(c_m2r), .branch_op(c_br_op), .branch_likely(c_bl), .fpu_branch_invert(c_fbi), .jump_op(c_jmp_op),
+        .mem_to_reg(c_m2r), .branch_op(c_br_op), .branch_likely(c_bl), .jump_op(c_jmp_op),
         .illegal_inst(c_ill), .cp0_we(c_cp0w), .is_mfc0(c_mfc0), .is_eret(c_eret), .is_syscall(c_sys),
         .is_break(c_brk), .is_di(c_di), .is_ei(c_ei), .is_wait(c_wt), .is_trap(c_trp), .trap_op(c_trap_op),
-        .tlb_op(c_tlb_op), .is_movn(c_mn), .is_movz(c_mz), .is_movf(c_mf), .is_movt(c_mt),
-        .is_rdpgpr(c_rdp), .is_wrpgpr(c_wrp), .fpu_condition_code(c_fpu_cc), .fpu_fr_enable(c_fr)
+        .tlb_op(c_tlb_op), .is_movn(c_mn), .is_movz(c_mz)
     );
 
     // -------------------------------------------------------------------------
     // 3. mips_id_stage
     // -------------------------------------------------------------------------
-    reg  [7:0] id_fcc = 0; reg id_fr = 0; wire id_fbi;
+    reg  [7:0] id_fcc = 0; reg id_fr = 0;
     reg [31:0] id_inst = 0, id_pc4 = 0, id_rfwd = 0, id_sh_wd = 0, id_fw_ex_v = 0, id_fw_m_v = 0, id_fw_w_v = 0;
     reg  [4:0] id_rfwa = 0, id_sh_wa = 0, id_fw_ex_a = 0, id_fw_m_a = 0, id_fw_w_a = 0, id_ex_wa = 0;
     reg        id_rfwe = 0, id_sh_we = 0, id_csave = 0, id_crest = 0, id_fw_ex_we = 0, id_fw_m_we = 0, id_fw_w_we = 0;
     reg        id_ex_mr = 0, id_m_mr = 0;
-    reg  [3:0] id_srs_c = 0, id_srs_p = 0, id_sh_ws = 0, id_cr_set = 0;
+    reg  [3:0] id_sh_ws = 0;
     reg  [1:0] id_ex_m2r = 0, id_m_m2r = 0;
     reg [31:0] id_nb_pend = 0, id_fpu_pend = 0;
     reg [1023:0] id_crest_d = 0; reg [16383:0] id_crest_sd = 0;
     wire       id_csave_d, id_crest_done, id_stall, id_br_t, id_bl_ann, id_bl_t, id_jmp_t, id_ctrl_v, id_ctrl_t;
-    wire [1023:0] id_csave_data; wire [16383:0] id_csave_sdata;
+    wire [1023:0] id_csave_data;
     wire [31:0] id_br_tgt, id_jmp_tgt, id_ctrl_tgt, id_vrs, id_vrt, id_imm;
     wire [1:0]  id_ctrl_ty, id_m2r_o;
     wire [4:0]  id_cp0_ra, id_waddr_o, id_sa_o, id_rs_a, id_rt_a, id_rd_a, id_alu_o, id_cop_o, id_mdu_unused_5;
@@ -64,18 +63,16 @@ module tb_cpu_blocks_cov;
     wire        id_ms, id_smo, id_asrc, id_rw, id_mr, id_mw, id_cov, id_cp0w, id_mfc0, id_eret, id_ill, id_sys, id_brk, id_di, id_ei, id_wt, id_trp;
 
     mips_id_stage u_id (
-        .clk(clk), .rst_n(rst_n), .fpu_condition(id_fcc), .fpu_branch_invert(id_fbi), .fpu_fr_enable(id_fr),
+        .clk(clk), .rst_n(rst_n),
         .inst(id_inst), .pc_plus_4(id_pc4),
         .rf_waddr(id_rfwa), .rf_wdata(id_rfwd), .rf_we(id_rfwe),
-        .srs_current_set(id_srs_c), .srs_previous_set(id_srs_p),
-        .srs_shadow_we(id_sh_we), .srs_shadow_wset(id_sh_ws), .srs_shadow_waddr(id_sh_wa), .srs_shadow_wdata(id_sh_wd),
-        .ctx_save_req(id_csave), .ctx_save_done(id_csave_d), .ctx_save_data(id_csave_data), .ctx_save_srs_data(id_csave_sdata),
-        .ctx_restore_req(id_crest), .ctx_restore_data(id_crest_d), .ctx_restore_srs_data(id_crest_sd), .ctx_restore_set(id_cr_set), .ctx_restore_done(id_crest_done),
+        .ctx_save_req(id_csave), .ctx_save_done(id_csave_d), .ctx_save_data(id_csave_data),
+        .ctx_restore_req(id_crest), .ctx_restore_data(id_crest_d), .ctx_restore_done(id_crest_done),
         .fw_ex_we(id_fw_ex_we), .fw_ex_waddr(id_fw_ex_a), .fw_ex_val(id_fw_ex_v),
         .fw_mem_we(id_fw_m_we), .fw_mem_waddr(id_fw_m_a), .fw_mem_val(id_fw_m_v),
         .fw_wb_we(id_fw_w_we), .fw_wb_waddr(id_fw_w_a), .fw_wb_val(id_fw_w_v),
         .ex_mem_read(id_ex_mr), .ex_waddr(id_ex_wa), .mem_mem_read(id_m_mr), .ex_mem_to_reg(id_ex_m2r), .mem_mem_to_reg(id_m_m2r),
-        .nb_pending_reg(id_nb_pend), .fpu_gpr_pending_reg(id_fpu_pend),
+        .nb_pending_reg(id_nb_pend),
         .stall_req(id_stall), .branch_taken(id_br_t), .branch_likely_annul(id_bl_ann), .branch_likely_taken(id_bl_t),
         .branch_target(id_br_tgt), .jump_taken(id_jmp_t), .jump_target(id_jmp_tgt),
         .control_valid(id_ctrl_v), .control_taken(id_ctrl_t), .control_target(id_ctrl_tgt), .control_type(id_ctrl_ty),
@@ -220,22 +217,20 @@ module tb_cpu_blocks_cov;
         .eret(c0_eret), .di(c0_di), .ei(c0_ei), .retire_event(c0_ret), .bad_vaddr(c0_bva), .lladdr_in(c0_lla),
         .epc_out(c0_epc), .ebase_out(c0_ebase), .bev_out(c0_bev), .intr_req(c0_ireq),
         .vint_enabled_out(c0_ven), .vint_offset_out(c0_voff),
-        .kernel_mode(c0_km), .supervisor_mode(c0_sm), .cu0_enable(c0_cu0), .cu1_enable(c0_cu1), .fpu_fr_enable(c0_fr),
+        .kernel_mode(c0_km), .supervisor_mode(c0_sm), .cu0_enable(c0_cu0),
         .reverse_endian_out(c0_re), .exl_out(c0_exl),
         .cp0_asid_out(c0_asid), .cp0_ptebase_out(c0_pteb), .cp0_config_k0_out(c0_k0),
         .hwrena_out(c0_hwr), .taglo_out(c0_tlo), .taghi_out(c0_thi),
-        .srs_current_set_out(c0_css), .srs_previous_set_out(c0_pss), .vint_srs_set_out(c0_vss),
         .mmu_ilookup_va(c0_il_va), .mmu_ilookup_hit(il_hit), .mmu_ilookup_multi_hit(il_mhit),
         .mmu_ilookup_v(il_v), .mmu_ilookup_d(il_d), .mmu_ilookup_c(il_c), .mmu_ilookup_pfn(il_pfn),
         .mmu_dlookup_va(c0_dl_va), .mmu_dlookup_hit(dl_hit), .mmu_dlookup_multi_hit(dl_mhit),
         .mmu_dlookup_v(dl_v), .mmu_dlookup_d(dl_d), .mmu_dlookup_c(dl_c), .mmu_dlookup_pfn(dl_pfn),
         .tlb_inv_en(c0_tlb_ie), .tlb_inv_vpn2(c0_inv_v2), .tlb_inv_asid(c0_inv_as), .tlb_inv_scope(c0_inv_sc), .tlb_inv_wired_floor(c0_inv_fl),
         .ctx_save_req(c0_csave), .ctx_save_done(c0_csd), .ctx_save_status(c0_cs_st), .ctx_save_asid(c0_cs_as),
-        .ctx_save_ptebase(c0_cs_pt), .ctx_save_srsctl(c0_cs_sr), .ctx_save_userlocal(c0_cs_ul),
+        .ctx_save_ptebase(c0_cs_pt), .ctx_save_userlocal(c0_cs_ul),
         .ctx_restore_req(c0_crest), .ctx_restore_status(c0_cr_st), .ctx_restore_asid(c0_cr_as),
-        .ctx_restore_ptebase(c0_cr_pt), .ctx_restore_ptebase_valid(c0_cr_ptv), .ctx_restore_srsctl(c0_cr_sr),
+        .ctx_restore_ptebase(c0_cr_pt), .ctx_restore_ptebase_valid(c0_cr_ptv),
         .ctx_restore_userlocal(c0_cr_ul), .ctx_restore_done(c0_crd),
-        .interrupt_srs_set(c0_isrs), .interrupt_accept_in(c0_iacc),
         .hw_tlb_wr_en(c0_hw_we), .hw_tlb_wr_index(c0_hw_idx), .hw_tlb_wr_vpn2(c0_hw_v2), .hw_tlb_wr_asid(c0_hw_as),
         .hw_tlb_wr_mask(c0_hw_mk), .hw_tlb_wr_entrylo0(c0_hw_lo0), .hw_tlb_wr_entrylo1(c0_hw_lo1),
         .hw_tlb_wr_ready(c0_hw_rdy), .tlb_inv_applied(c0_inv_app)

@@ -116,8 +116,8 @@ flowchart LR
 
 1. 新增纯可综合芯片顶层 [soc_chip_top.v](../rtl/soc_chip_top.v)：在 GPIO/UART/SPI/QSPI/JTAG 之外完整导出片外 DDR4 x16 管脚组（`ddr_ck_t/c`、`ddr_cke`、`ddr_cs_n`、`ddr_act_n`、`ddr_addr[16:0]`、`ddr_ba[1:0]`、`ddr_bg`、`ddr_odt`、`ddr_reset_n`、`ddr_dq[15:0]`、`ddr_dqs_t/c[1:0]`、`ddr_dm_n[1:0]`），在 `SOC_USE_DFI_DDR_SUBSYS` 下经 `mips_soc_impl` / `soc_memory_subsystem` 直连纯可综合 `ddr_subsys_wrapper`。
 2. `soc_top` 保留为过渡期仿真兼容顶层（现有门禁、UVM、覆盖率、Linux 差分不受影响）。
-3. 新增 [filelists/synth.f](../filelists/synth.f)（96 个纯可综合 RTL 文件）与 [filelists/sim.f](../filelists/sim.f)（引用 `synth.f` + `tb/models/{dfi_phy_stub,ddr4_dram_behavioral}.sv`）；[run_rtl_synth_hygiene_audit.sh](../tb/unit/run_rtl_synth_hygiene_audit.sh) 已强门禁校验 `synth.f` 严禁包含 `tb/models/`、行为模型或未保护 `$readmemh`，并验证 `soc_chip_top` 在 `+define+SYNTHESIS +define+SOC_USE_DFI_DDR_SUBSYS` 下 `TFIPC=0`。
-4. [spyglass_lint.tcl](../tb/lint/spyglass_lint.tcl)、[spyglass_cdc.tcl](../tb/cdc/spyglass_cdc.tcl) 与 [soc_chip_top.sgdc](../tb/cdc/soc_chip_top.sgdc) 已支持 `SPYGLASS_TOP=soc_chip_top`，`stop` 列表收缩为仅含 5 个工艺宏/PHY 黑盒（`rom_sp_wrapper`、`ddr4_phy_wrapper`、`sram_sp_wrapper`、`sram_sp_be_wrapper`、`sram_async_rd_wrapper`，**0 个行为模型**）。实测 `SPYGLASS_TOP=soc_chip_top` 下 `spyglass-lint-gate`、`spyglass-rdc-gate`、`spyglass-cdc-gate` 全部 **0 FATAL / 0 ERROR**。
+3. 新增 [filelists/synth.f](../filelists/synth.f)（129 个纯可综合 RTL 文件，`v2.1.x` 已消除全部异步读 SRAM，统一收敛至同步 `1RW` 单端口 SRAM/ROM 宏封装）与 [filelists/sim.f](../filelists/sim.f)（引用 `synth.f` + `tb/models/{dfi_phy_stub,ddr4_dram_behavioral}.sv`）；[run_rtl_synth_hygiene_audit.sh](../tb/unit/run_rtl_synth_hygiene_audit.sh) 已强门禁校验 `synth.f` 严禁包含 `tb/models/`、行为模型或未保护 `$readmemh`，并验证 `soc_chip_top` 在 `+define+SYNTHESIS +define+SOC_USE_DFI_DDR_SUBSYS` 下 `TFIPC=0`。
+4. [spyglass_lint.tcl](../tb/lint/spyglass_lint.tcl)、[spyglass_cdc.tcl](../tb/cdc/spyglass_cdc.tcl) 与 [soc_chip_top.sgdc](../tb/cdc/soc_chip_top.sgdc) 已支持 `SPYGLASS_TOP=soc_chip_top`，`stop` 列表收缩为仅含 5 个工艺宏/PHY/ICG 黑盒（`rom_sp_wrapper`、`ddr4_phy_wrapper`、`sram_sp_wrapper`、`sram_1rw_be_macro`、`clkgate_icg`，**0 个行为模型、0 个异步读 SRAM wrapper**）。实测 `SPYGLASS_TOP=soc_chip_top` 下 `spyglass-lint-gate`、`spyglass-rdc-gate`、`spyglass-cdc-gate` 全部 **0 FATAL / 0 ERROR**。
 
 ### WP6 存储通路验证补强【已完成（前端可控部分）】
 
@@ -173,7 +173,7 @@ flowchart LR
 前端可独立关闭的部分（WP1–WP6）完成时，应同时满足：
 
 1. `soc_chip_top` + `synth.f` 中**零行为级存储模型**，`rtl-lint-hygiene-gate` 强制检查通过。
-2. SpyGlass `stop` 列表仅含 `sram_sp_wrapper`、`sram_async_rd_wrapper`、`rom_sp_wrapper`、`ddr4_phy_wrapper`；Lint/CDC/RDC 均 0 ERROR / 0 FATAL。
+2. SpyGlass `stop` 列表仅含 `sram_sp_wrapper`、`sram_1rw_be_macro`、`rom_sp_wrapper`、`ddr4_phy_wrapper`、`clkgate_icg`；Lint/CDC/RDC 均 0 ERROR / 0 FATAL。
 3. 芯片顶层具备 DDR4 管脚；Controller↔PHY 为 DFI；DFI 协议 checker 与 JEDEC 时序 SVA 门禁通过。
 4. 现有回归（覆盖率、UVM、Linux Blocking/Nonblocking 全量差分）全部通过，结果绑定提交 SHA。
 

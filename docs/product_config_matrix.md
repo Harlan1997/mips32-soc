@@ -16,27 +16,30 @@
 
 | 宏开关 | 默认值 | 说明 | 覆盖门禁 |
 |---|---|---|---|
-| `SOC_USE_L2_CACHE` / `SOC_L2_CACHING` | `1` / `1` | 启用 L2 Cache | `rtl-frontend-compile` |
+| `SOC_USE_L2_CACHE` / `SOC_L2_CACHING` | `1` / `1` | 启用同步 `1RW` SRAM 封装 L2 Cache | `rtl-frontend-compile` |
 | `SOC_USE_UART_16550` | `1` | 启用 16550 UART | `rtl-frontend-compile` |
 | `SOC_PRODUCT_BOOT_ENABLE` | `0` | 启用 Boot ROM / QSPI 产品启动流 | `product_mmu`、`verilator-lint-gate` |
-| `SOC_MMU_ENABLE` / `SOC_MICRO_TLB_ENABLE` | `0` / `0` | 启用完整 TLB MMU 与 I/D micro-TLB | `product_mmu`、`nb_fpu_mmu` |
-| `SOC_FPU_ENABLE` | `0` | 启用 IEEE-754 单/双精度 COP1 FPU | `fpu_opt_in`、`nb_fpu_mmu` |
-| `SOC_MDU_DIV_RADIX` / `SOC_SRS_ENABLE` | `2` / `0` | Radix-4 除法器 / MIPS32r2 影子寄存器组 | `dut-block-unit-gate` |
-| `SOC_BPU_ENABLE` | `0` | 启用分支预测器（BTB/BHT/RAS） | `commercial-coverage-closure` |
-| `SOC_L1_NONBLOCKING_ENABLE` / `SOC_CPU_NONBLOCKING_ENABLE` / `SOC_ROB_FIFO_ENABLE` / `SOC_L2_NONBLOCKING` | `0` | 非阻塞 L1/L2 + ROB | `l1_nonblocking`、`cpu_nonblocking`、`nb_fpu_mmu` |
-| `SOC_PERF_COUNTERS` | `0` | APB 性能计数器（Dhrystone/CoreMark） | `perf-dhrystone-gate`、`perf-coremark-gate` |
+| `SOC_MMU_ENABLE` / `SOC_MICRO_TLB_ENABLE` | `0` / `0` | 启用完整 TLB MMU 与 I/D micro-TLB | `product_mmu`、`commercial-coverage-closure` |
+| `SOC_MDU_DIV_RADIX` | `2` | Radix-2 / Radix-4 整型除法器配置 | `mdu-radix4-gate`、`dut-block-unit-gate` |
+| `SOC_BPU_ENABLE` | `0` | 启用分支预测器（BTB/BHT/RAS） | `bpu-redirect-gate`、`commercial-coverage-closure` |
+| `SOC_L1_NONBLOCKING_ENABLE` / `SOC_CPU_NONBLOCKING_ENABLE` / `SOC_ROB_FIFO_ENABLE` / `SOC_L2_NONBLOCKING` | `0` | 非阻塞 L1/L2 + ROB | `l1_nonblocking`、`cpu_nonblocking` |
+| `SOC_ENABLE_DUAL_CORE` / `SOC_SCU_MESI_ENABLE` | `0` / `0` | 启用双核 SMP 与硬件 SCU MESI 一致性控制器 | `dual-core-smp-diff-gate`、`gateway-smp-perf-gate` |
+| `SOC_PERF_COUNTERS` | `0` | APB 性能计数器（Dhrystone/CoreMark） | `perf-benchmark-baseline-gate` |
+
+> 注：`v2.1.x` 纯整型 `24Kc` 双核网关版已从 RTL 中物理移除 COP1 FPU 与影子寄存器组（SRS），原 `SOC_FPU_ENABLE` 与 `SOC_SRS_ENABLE` 宏已废止。
 
 ---
 
 ## 3. 冻结产品配置档位（Frozen Product Profiles）
 
-通过 `make product-config-matrix-gate`（[run_product_config_matrix_gate.sh](../scripts/run_product_config_matrix_gate.sh)）对以下 3 档冻结产品配置强制执行 **Verilator `-DSYNTHESIS` Lint + VCS `soc_chip_top` 纯综合编译（`TFIPC=0`）+ 全片功能启动冒烟**：
+通过 `make product-config-matrix-gate`（[run_product_config_matrix_gate.sh](../scripts/run_product_config_matrix_gate.sh)）及网关版门禁对冻结产品配置强制执行 **Verilator `-DSYNTHESIS` Lint + VCS `soc_chip_top` 纯综合编译（`TFIPC=0`）+ 全片功能启动冒烟**：
 
 | 档位 | 定位 | 冻结宏集合（均含 `SYNTHESIS` + `SOC_USE_DFI_DDR_SUBSYS`） | 冒烟测试 |
 |---|---|---|---|
-| `P0_BASE` | 最小整型嵌入式默认产品基线 | 默认值（单核、128 KB 统一 S0 SRAM、S4 Boot ROM、L1+L2 WT、QSPI x1、DDR4 DFI 4.0、FPU=0、MMU=0、0 非产品开关） | `soc_smoke` |
+| `P0_BASE` | 最小纯整型嵌入式默认产品基线 | 默认值（纯整型 `24Kc` 单核、128 KB 统一 S0 `1RW` SRAM、S4 Boot ROM、L1+L2 WT、QSPI x1、DDR4 DFI 4.0、MMU=0、0 非产品开关） | `soc_smoke` |
 | `P1_MMU_BOOT` | 标准带 MMU/Boot ROM 产品档位 | `P0_BASE` + `SOC_PRODUCT_BOOT_ENABLE=1` + `SOC_MMU_ENABLE=1` + `SOC_MICRO_TLB_ENABLE=1` + `SOC_PERF_COUNTERS=1` | `boot_manifest_handoff`（`0xBFC0_0000` → `0x8000_0000`） |
 | `P2_HIGH_PERF_NB` | 高性能非阻塞产品档位 | `P1_MMU_BOOT` + `SOC_L1_NONBLOCKING_ENABLE=1` + `SOC_CPU_NONBLOCKING_ENABLE=1` + `SOC_ROB_FIFO_ENABLE=1` + `SOC_L2_NONBLOCKING=1` + `SOC_BPU_ENABLE=1` + `SOC_MDU_DIV_RADIX=4` | `boot_manifest_handoff`（`0xBFC0_0000` → `0x8000_0000`） |
+| `P3_GATEWAY_SMP` | 双核商业网关主推档位 | `P2_HIGH_PERF_NB` + `SOC_ENABLE_DUAL_CORE=1` + `SOC_SCU_MESI_ENABLE=1`（含 RMII 10/100M MAC、I2C Master、SMP Control） | `gateway-smp-soc-e2e-gate`、`gateway-smp-perf-gate` |
 
 > 注：以上 3 档均禁止开启任何 §4 非产品开关（如 `SOC_LINUX_BOOT_ENABLE`、`SOC_DELAY_SLOT_ROLLBACK_ENABLE`、`SOC_DISABLE_LINUX_IRQ_RESTART_HAZARD`、`SOC_AXI_RESP_ERROR_INJECT_*`）。
 

@@ -135,15 +135,6 @@ UVM_PHASE3C_TESTLIST ?= tb/uvm_tb/phase3c_directed_tests.txt
 UVM_PHASE3C_COMPLETE_DIR ?= $(BUILD_DIR)/uvm/phase3c_complete
 SOC_TEST_RUN_DIR ?= $(BUILD_DIR)/soc_test/smoke
 SOC_TEST_CPU_CP0_DIR ?= $(BUILD_DIR)/soc_test/cpu_cp0_gate
-SOC_TEST_SRS_DIR ?= $(BUILD_DIR)/soc_test/srs
-SRS_FW_DIR ?= $(BUILD_DIR)/firmware/srs
-SRS_FW_HEX ?= $(SRS_FW_DIR)/firmware.hex
-SOC_TEST_SRS_EXCEPTION_DIR ?= $(BUILD_DIR)/soc_test/srs_exception
-SRS_EXCEPTION_FW_DIR ?= $(BUILD_DIR)/firmware/srs_exception
-SRS_EXCEPTION_FW_HEX ?= $(SRS_EXCEPTION_FW_DIR)/firmware.hex
-SOC_TEST_SRS_NESTED_DIR ?= $(BUILD_DIR)/soc_test/srs_nested
-SRS_NESTED_FW_DIR ?= $(BUILD_DIR)/firmware/srs_nested
-SRS_NESTED_FW_HEX ?= $(SRS_NESTED_FW_DIR)/firmware.hex
 SOC_TEST_RANDOM_DIR ?= $(BUILD_DIR)/soc_test/random_regression
 SIGNOFF_DIR ?= $(BUILD_DIR)/signoff/current_contract
 STAGE ?= ex
@@ -286,13 +277,12 @@ dcache-parity-gate:
 	chmod +x tb/unit/dcache/run_parity.sh
 	RUN_DIR=$(BUILD_DIR)/unit_tb/dcache_parity tb/unit/dcache/run_parity.sh
 
-.PHONY: bpu-redirect-gate sva-gate verification-foundation-gate micro-tlb-gate interrupt-priority-gate mdu-flush-gate mips-control-fpu-cond-gate mips-fpu-compare-gate firmware firmwares uvm uvm-regression uvm-directed-regression regression phase2-regression phase2-complete phase3-regression phase3-complete phase3b-regression phase3b-complete phase3c-regression current-contract-signoff soc-smoke cpu-cp0-gate cpu-mmu-complete p1-current-complete dual-core-frontend-compile dual-core-soc-gate dcache-coherency-gate coherency-stress-gate mdu-cpu-gate dma-cpu-gate dma-axi-error-gate vic-cpu-gate vic-full-sources-gate uart-cpu-gate uart-external-rx-gate uart-external-rx-soc-gate uart-cts-soc-gate l2-cpu-gate l2-end-to-end-gate llsc-gate llsc-coherency-gate product-mmu-boot-gate product-mmu-micro-tlb-gate product-mmu-ebase-modified-gate product-mmu-asid-context-gate product-mmu-process-pressure-gate product-mmu-pagemask-gate product-vectored-interrupt-gate spi-flash-unit-gate xip-read-timeout-unit-gate qspi-status-integration-gate qspi-cmd-behavioral-gate qspi-flash-behavioral-gate qspi-pad-wrapper-gate qspi-axi-xip-gate qspi-axi-xip-quad-gate qspi-soc-memory-quad-xip-gate qspi-shared-pin-arbiter-gate qspi-soc-pad-mux-gate qspi-soc-quad-gate qspi-vendor-neutral-boot-gate product-manifest-handoff-gate product-manifest-handoff-quad-gate product-kseg0-runtime-gate product-kseg0-runtime-depth-gate product-kseg0-runtime-layout-gate product-kseg0-runtime-abi-gate product-kseg0-runtime-multi-gate product-kernel-boot-gate tlb-asid-policy-gate tlb-os-context-gate tlb-invalidate-gate mmu-active-gate mmu-hardware-walker-soc-gate wdt-unit-gate wdt-peripheral-gate boot-status-unit-gate wdt-boot-failure-gate product-wdt-boot-failure-gate cpu-cache-error-gate cpu-cache-op-gate cpu-cache-tag-gate cpu-icache-exec-gate cpu-icache-error-gate cpu-icache-product-error-gate cpu-icache-stress-gate cpu-icache-tag-gate product-cacheerr-gate ddr-contract-entry-audit ddr4-phy-behavioral-gate ddr4-status-gate ddr4-pic-integration-gate ddr4-controller-gate ddr4-controller-stress-gate ddr4-complete-gate ecc-secded-gate rtl-frontend-compile rob-fifo-gate soc-random-regression stage-sim dut-block-unit-gate cpu-dside-hardware-walker-gate page-table-walker-page-sizes-gate cpu-hardware-walker-page-size-gate cpu-hardware-walker-page-sizes-gate coverage-strict-clean-gate commercial-coverage-closure linux-boot-fetch-sources linux-boot-dependency-gate qemu-linux-user project-tree clean-firmware clean-build clean-legacy-artifacts clean
+.PHONY: bpu-redirect-gate sva-gate verification-foundation-gate micro-tlb-gate interrupt-priority-gate mdu-flush-gate firmware firmwares uvm uvm-regression uvm-directed-regression regression phase2-regression phase2-complete phase3-regression phase3-complete phase3b-regression phase3b-complete phase3c-regression current-contract-signoff soc-smoke cpu-cp0-gate cpu-mmu-complete p1-current-complete dual-core-frontend-compile dual-core-soc-gate dcache-coherency-gate coherency-stress-gate mdu-cpu-gate dma-cpu-gate dma-axi-error-gate vic-cpu-gate vic-full-sources-gate uart-cpu-gate uart-external-rx-gate uart-external-rx-soc-gate uart-cts-soc-gate l2-cpu-gate l2-end-to-end-gate llsc-gate llsc-coherency-gate product-mmu-boot-gate product-mmu-micro-tlb-gate product-mmu-ebase-modified-gate product-mmu-asid-context-gate product-mmu-process-pressure-gate product-mmu-pagemask-gate product-vectored-interrupt-gate spi-flash-unit-gate xip-read-timeout-unit-gate qspi-status-integration-gate qspi-cmd-behavioral-gate qspi-flash-behavioral-gate qspi-pad-wrapper-gate qspi-axi-xip-gate qspi-axi-xip-quad-gate qspi-soc-memory-quad-xip-gate qspi-shared-pin-arbiter-gate qspi-soc-pad-mux-gate qspi-soc-quad-gate qspi-vendor-neutral-boot-gate product-manifest-handoff-gate product-manifest-handoff-quad-gate product-kseg0-runtime-gate product-kseg0-runtime-depth-gate product-kseg0-runtime-layout-gate product-kseg0-runtime-abi-gate product-kseg0-runtime-multi-gate product-kernel-boot-gate tlb-asid-policy-gate tlb-os-context-gate tlb-invalidate-gate mmu-active-gate mmu-hardware-walker-soc-gate wdt-unit-gate wdt-peripheral-gate boot-status-unit-gate wdt-boot-failure-gate product-wdt-boot-failure-gate cpu-cache-error-gate cpu-cache-op-gate cpu-cache-tag-gate cpu-icache-exec-gate cpu-icache-error-gate cpu-icache-product-error-gate cpu-icache-stress-gate cpu-icache-tag-gate product-cacheerr-gate ddr-contract-entry-audit ddr4-phy-behavioral-gate ddr4-status-gate ddr4-pic-integration-gate ddr4-controller-gate ddr4-controller-stress-gate ddr4-complete-gate ecc-secded-gate rtl-frontend-compile rob-fifo-gate soc-random-regression stage-sim dut-block-unit-gate cpu-dside-hardware-walker-gate page-table-walker-page-sizes-gate cpu-hardware-walker-page-size-gate cpu-hardware-walker-page-sizes-gate coverage-strict-clean-gate commercial-coverage-closure linux-boot-fetch-sources linux-boot-dependency-gate qemu-linux-user project-tree clean-firmware clean-build clean-legacy-artifacts clean
 
-.PHONY: cache-concurrency-gate l1-nonblocking-gate l1-nonblocking-errors-gate l1-nonblocking-axi-bridge-gate l1-nonblocking-cpu-compat-gate l1-nonblocking-cpu-multi-gate l1-nonblocking-cpu-stress-gate l1-nonblocking-cpu-error-gate l1-nonblocking-cpu-two-error-gate l1-nonblocking-cpu-error-reset-gate mmu-ipi-shootdown-pressure-gate fpu-single-gate fpu-double-gate fpu-cop1x-unaligned-gate fpu-cop1x-unaligned-fr0-gate fpu-cu1-exception-gate fpu-fpe-exception-gate fpu-fpe-double-gate fpu-fpe-inexact-gate fpu-fpe-double-inexact-gate fpu-fpe-double-underflow-gate fpu-fpe-invalid-gate fpu-fpe-overflow-gate fpu-fpe-underflow-gate fpu-rounding-gate qemu-system-fpu-single-differential-gate qemu-system-fpu-double-differential-gate qemu-system-fpu-cop1x-unaligned-differential-gate qemu-system-fpu-cu1-exception-differential-gate qemu-system-fpu-fpe-inexact-differential-gate qemu-system-fpu-fpe-double-inexact-differential-gate qemu-system-fpu-fpe-double-underflow-differential-gate qemu-system-fpu-fpe-double-differential-gate qemu-system-fpu-fpe-invalid-differential-gate qemu-system-fpu-fpe-overflow-differential-gate qemu-system-fpu-fpe-underflow-differential-gate qemu-system-fpu-fpe-boundary-differential-gate qemu-system-branch-likely-differential-gate cpu-reference-gate cpu-lockstep-gate perf-counters-gate qemu-system-mips32-soc-ref qemu-system-sram-uart-mailbox-gate qemu-system-peripheral-contract-gate qemu-system-qspi-gate qemu-system-ddr-gate qemu-system-current-contract-gate qemu-system-selected-differential-gate qemu-system-retire-capture-gate qemu-system-retire-differential-gate qemu-system-linux-differential-gate qemu-system-isa-r2-differential-gate qemu-system-exception-differential-gate qemu-system-break-differential-gate qemu-system-trap-differential-gate qemu-system-trap-imm-differential-gate qemu-system-di-ei-differential-gate qemu-system-wait-differential-gate qemu-system-bd-exception-differential-gate qemu-system-peripheral-differential-gate qemu-system-vic-differential-gate qemu-system-vic-cpu-differential-gate qemu-system-vic-full-sources-differential-gate qemu-system-mmu-contract-gate qemu-system-mmu-process-pressure-gate qemu-system-mmu-refill-differential-gate qemu-system-dma-v2-model-gate qemu-system-dma-v2-event-contract-gate qemu-system-dma-fault-gate qemu-system-unaligned-gate qemu-system-unaligned-differential-gate qemu-system-uhi-dtb-gate
-.PHONY: isa-implementation-audit branch-likely-gate direct-jal-gate bitswap-gate fpu-branch-gate qemu-system-fpu-branch-differential-gate mips-fpu-recip-gate mips-fpu-flags-gate mips-fpu-rounding-gate mips-regfile-srs-gate mips-control-srs-gate mips-control-special2-gate srs-map-gate srs-firmware srs-gate srs-exception-firmware srs-exception-gate srs-nested-firmware srs-nested-gate srs-scheduler-context-gate srs-privilege-gate qemu-system-srs-exception-differential-gate qemu-system-srs-nested-differential-gate qemu-system-srs-map-differential-gate llsc-interrupt-boundary-gate cpu-irq-delay-slot-gate cpu-lui-lw-forward-gate rtl-linux-forwarding-gate rtl-linux-focus-differential-gate rtl-linux-fpu-abi-gate
-.PHONY: l1-nonblocking-cpu-complete-gate l1-nonblocking-maintenance-compat-gate l1-nonblocking-maintenance-cpu-gate l1-nonblocking-ddr-gate l1-nonblocking-linux-differential-gate l1-nonblocking-sync-gate l1-l2-nonblocking-complete-gate qemu-system-l1-ddr-differential-gate qemu-system-l1-l2-nonblocking-differential-gate qemu-system-fpu-rounding-differential-gate
+.PHONY: cache-concurrency-gate l1-nonblocking-gate l1-nonblocking-errors-gate l1-nonblocking-axi-bridge-gate l1-nonblocking-cpu-compat-gate l1-nonblocking-cpu-multi-gate l1-nonblocking-cpu-stress-gate l1-nonblocking-cpu-error-gate l1-nonblocking-cpu-two-error-gate l1-nonblocking-cpu-error-reset-gate mmu-ipi-shootdown-pressure-gate qemu-system-branch-likely-differential-gate cpu-reference-gate cpu-lockstep-gate perf-counters-gate qemu-system-mips32-soc-ref qemu-system-sram-uart-mailbox-gate qemu-system-peripheral-contract-gate qemu-system-qspi-gate qemu-system-ddr-gate qemu-system-current-contract-gate qemu-system-selected-differential-gate qemu-system-retire-capture-gate qemu-system-retire-differential-gate qemu-system-linux-differential-gate qemu-system-isa-r2-differential-gate qemu-system-exception-differential-gate qemu-system-break-differential-gate qemu-system-trap-differential-gate qemu-system-trap-imm-differential-gate qemu-system-di-ei-differential-gate qemu-system-wait-differential-gate qemu-system-bd-exception-differential-gate qemu-system-peripheral-differential-gate qemu-system-vic-differential-gate qemu-system-vic-cpu-differential-gate qemu-system-vic-full-sources-differential-gate qemu-system-mmu-contract-gate qemu-system-mmu-process-pressure-gate qemu-system-mmu-refill-differential-gate qemu-system-dma-v2-model-gate qemu-system-dma-v2-event-contract-gate qemu-system-dma-fault-gate qemu-system-unaligned-gate qemu-system-unaligned-differential-gate qemu-system-uhi-dtb-gate
+.PHONY: isa-implementation-audit branch-likely-gate direct-jal-gate bitswap-gate mips-control-special2-gate llsc-interrupt-boundary-gate cpu-irq-delay-slot-gate cpu-lui-lw-forward-gate rtl-linux-forwarding-gate rtl-linux-focus-differential-gate
+.PHONY: l1-nonblocking-cpu-complete-gate l1-nonblocking-maintenance-compat-gate l1-nonblocking-maintenance-cpu-gate l1-nonblocking-ddr-gate l1-nonblocking-linux-differential-gate l1-nonblocking-sync-gate l1-l2-nonblocking-complete-gate qemu-system-l1-ddr-differential-gate qemu-system-l1-l2-nonblocking-differential-gate
 .PHONY: l2-nonblocking-end-to-end-gate
-.PHONY: fpu-cop1x-reverse-endian-gate qemu-system-fpu-cop1x-reverse-endian-differential-gate
 .PHONY: mdu-radix4-gate mdu-cpu-radix4-gate
 .PHONY: qemu-system-mdu-radix4-differential-gate linux-delay-trace-audit linux-wait-trace-audit qemu-system-cp0-timer-wait-differential-gate linux-timer-clock-comparison-test retire-trace-fifo-gate
 .PHONY: qemu-system-dma-sg-data-gate qemu-system-dma-sg-differential-gate
@@ -304,7 +294,6 @@ linux-memory-owner-trace-checker-test:
 
 linux-image-identity-test:
 	python3 scripts/test_validate_linux_image_identity.py
-.PHONY: qemu-system-fpu-fpe-exception-differential-gate qemu-system-fpu-fpe-underflow-differential-gate
 .PHONY: l1-nonblocking-cpu-two-error-reset-gate
 .PHONY: mmu-os-pressure-complete-gate qemu-system-mmu-os-pressure-gate qemu-system-mmu-ipi-contract-gate qemu-system-gpio-input-gate qemu-system-ddr-fault-gate product-mmu-machine-check-gate dual-core-mmu-shootdown-gate
 .PHONY: linux-boot-build-gate linux-gpio-userspace-gate linux-soc-vic-gate linux-soc-contract-audit rtl-linux-progress-gate rtl-linux-userspace-gate rtl-linux-minimal-userspace-gate linux-exception-frame-check
@@ -314,9 +303,8 @@ linux-image-identity-test:
 .PHONY: soc-filelist-audit
 .PHONY: qspi-vendor-neutral-complete-gate
 .PHONY: perf-cpu-gate perf-workloads-gate perf-coremark-gate perf-dhrystone-gate perf-benchmark-baseline-gate vic-nested-gate
-.PHONY: fpu-context-gate
 .PHONY: dcache-parity-gate
-.PHONY: cpu-irq-delay-slot-gate cpu-irq-mem-pending-gate cpu-wait-irq-wakeup-gate cpu-badvaddr-owner-gate cpu-badvaddr-owner-context-gate cpu-cop1x-fault-boundary-gate mmu-page-frame-allocator-gate mips-id-stage-llsc-hazard-gate mips-mem-stage-llsc-alignment-gate
+.PHONY: cpu-irq-delay-slot-gate cpu-irq-mem-pending-gate cpu-wait-irq-wakeup-gate cpu-badvaddr-owner-gate cpu-badvaddr-owner-context-gate mmu-page-frame-allocator-gate mips-id-stage-llsc-hazard-gate mips-mem-stage-llsc-alignment-gate
 .PHONY: mem-stage-gate
 .PHONY: formal-static-audit
 .PHONY: formal-bind-compile-gate
@@ -343,22 +331,6 @@ bitswap-gate:
 	FW_HEX=$(BUILD_DIR)/firmware/bitswap/firmware.hex \
 	VCS_EXTRA_ARGS='+define+TB_SKIP_JTAG_RESET_STRESS +define+TB_SKIP_UART_PIN_CHECK' \
 	tb/soc_test/run.sh
-
-fpu-branch-gate:
-	$(MAKE) -C tb/soc_test/fw/tests/fpu_branch OUT_DIR=$(BUILD_DIR)/firmware/fpu_branch FW_BASE=firmware all
-	RUN_DIR=$(BUILD_DIR)/soc_test/fpu_branch FW_DIR=$(BUILD_DIR)/firmware/fpu_branch \
-	FW_HEX=$(BUILD_DIR)/firmware/fpu_branch/firmware.hex \
-	VCS_EXTRA_ARGS='+define+SOC_FPU_ENABLE=1 +define+TB_SKIP_JTAG_RESET_STRESS +define+TB_SKIP_UART_PIN_CHECK +define+TB_FPU_ROUND_DEBUG' \
-	tb/soc_test/run.sh
-
-qemu-system-fpu-branch-differential-gate: qemu-system-mips32-soc-ref
-	chmod +x tb/isa_ref/run_qemu_system_differential_gate.sh
-	FW_TEST=fpu_branch QEMU_CPU=24Kf RUN_DIR=$(BUILD_DIR)/isa_ref/qemu_system_fpu_branch_differential \
-	RTL_VCS_EXTRA_ARGS='+define+SOC_FPU_ENABLE=1 +define+TB_SKIP_JTAG_RESET_STRESS' \
-	tb/isa_ref/run_qemu_system_differential_gate.sh
-
-mips-fpu-recip-gate:
-	RUN_DIR=$(BUILD_DIR)/unit_tb/mips_fpu_recip tb/unit/cpu_test/run_mips_fpu_recip.sh
 
 mips-control-special2-gate:
 	RUN_DIR=$(BUILD_DIR)/unit_tb/mips_control_special2 tb/unit/cpu_test/run_mips_control_special2.sh
@@ -502,22 +474,6 @@ mmu-active-gate:
 
 micro-tlb-gate:
 	RUN_DIR=$(BUILD_DIR)/unit_tb/micro_tlb tb/unit/tlb/run_micro_tlb.sh
-
-mips-control-fpu-cond-gate:
-	chmod +x tb/unit/cpu_test/run_mips_control_fpu_cond.sh
-	RUN_DIR=$(BUILD_DIR)/unit_tb/mips_control_fpu_cond tb/unit/cpu_test/run_mips_control_fpu_cond.sh
-
-mips-fpu-compare-gate:
-	chmod +x tb/unit/cpu_test/run_mips_fpu_compare.sh
-	RUN_DIR=$(BUILD_DIR)/unit_tb/mips_fpu_compare tb/unit/cpu_test/run_mips_fpu_compare.sh
-
-mips-fpu-flags-gate:
-	chmod +x tb/unit/cpu_test/run_mips_fpu_flags.sh
-	RUN_DIR=$(BUILD_DIR)/unit_tb/mips_fpu_flags tb/unit/cpu_test/run_mips_fpu_flags.sh
-
-mips-fpu-rounding-gate:
-	chmod +x tb/unit/cpu_test/run_mips_fpu_rounding.sh
-	RUN_DIR=$(BUILD_DIR)/unit_tb/mips_fpu_rounding tb/unit/cpu_test/run_mips_fpu_rounding.sh
 
 interrupt-priority-gate:
 	RUN_DIR=$(BUILD_DIR)/unit_tb/vic_priority_checker tb/unit/vic/run_priority_checker.sh
@@ -688,15 +644,6 @@ isa-r2-gate:
 mips-control-special3-gate:
 	RUN_DIR=$(BUILD_DIR)/unit_tb/mips_control_special3 tb/unit/cpu_test/run_mips_control_special3.sh
 
-mips-regfile-srs-gate:
-	RUN_DIR=$(BUILD_DIR)/unit_tb/mips_regfile_srs tb/unit/cpu_test/run_mips_regfile_srs.sh
-
-mips-control-srs-gate:
-	RUN_DIR=$(BUILD_DIR)/unit_tb/mips_control_srs tb/unit/cpu_test/run_mips_control_srs.sh
-
-srs-map-gate:
-	SRS_MAP_TEST=1 RUN_DIR=$(BUILD_DIR)/unit_tb/cp0_srs_map tb/unit/cp0/run.sh
-
 mips-control-cache-gate:
 	RUN_DIR=$(BUILD_DIR)/unit_tb/mips_control_cache tb/unit/cpu_test/run_mips_control_cache.sh
 
@@ -841,21 +788,6 @@ rtl-linux-progress-gate:
 	LINUX_FAULT_TRACE_CYCLE_END=$(LINUX_FAULT_TRACE_CYCLE_END) \
 	LINUX_RETIRE_TRACE=$(LINUX_RETIRE_TRACE) \
 	LINUX_RETIRE_TRACE_MAX_RECORDS=$(LINUX_RETIRE_TRACE_MAX_RECORDS) \
-		tb/linux_boot/run_rtl_linux_progress_gate.sh
-
-# Full RTL Linux FPU ABI gate.  The guest probe is built into initramfs and
-# crosses a syscall/scheduler boundary while a live FPR value is retained.
-# RTL Linux images must use the relocated DDR layout; the generic QEMU boot
-# gate intentionally has a separate image contract.
-rtl-linux-fpu-abi-gate:
-	chmod +x tb/linux_boot/build_linux_boot.sh tb/linux_boot/build_rtl_linux_image.sh tb/linux_boot/run_rtl_linux_progress_gate.sh
-	RUN_DIR=$(if $(RUN_DIR),$(RUN_DIR),$(BUILD_DIR)/linux_boot/rtl_fpu_abi_gate) \
-	HOST_TIMEOUT=7200s RTL_CYCLE_LIMIT=300000000 LINUX_TIMEOUT_CYCLES=300000000 \
-	JOBS=$(JOBS) KERNEL_PHYSICAL_START=0x88800000 \
-	LINUX_PROFILE=generic LINUX_GUEST_CPPFLAGS='-DSOC_LINUX_FPU_ABI' \
-	LINUX_VCS_EXTRA_ARGS='+define+SOC_FPU_ENABLE=1' \
-	LINUX_REQUIRE_PROGRESS=1 LINUX_REQUIRE_USERSPACE=1 LINUX_TERMINAL_STOP=1 \
-	SKIP_COVERAGE=1 \
 		tb/linux_boot/run_rtl_linux_progress_gate.sh
 
 rtl-linux-root-cause-checkpoint-gate:
@@ -1094,78 +1026,9 @@ qemu-system-random-isa-differential-gate:
 	chmod +x tb/isa_ref/run_qemu_system_random_isa_differential_gate.sh
 	BUILD_DIR=$(BUILD_DIR) RUN_DIR=$(BUILD_DIR)/isa_ref/qemu_system_random_isa_differential tb/isa_ref/run_qemu_system_random_isa_differential_gate.sh
 
-qemu-system-random-isa-fpu-differential-gate:
-	chmod +x tb/isa_ref/run_qemu_system_random_isa_differential_gate.sh
-	BUILD_DIR=$(BUILD_DIR) ENABLE_FPU=1 RUN_DIR=$(BUILD_DIR)/isa_ref/qemu_system_random_isa_fpu_differential tb/isa_ref/run_qemu_system_random_isa_differential_gate.sh
-
 qemu-system-random-isa-nonblocking-differential-gate:
 	chmod +x tb/isa_ref/run_qemu_system_random_isa_differential_gate.sh
 	BUILD_DIR=$(BUILD_DIR) VCS_EXTRA_ARGS='+define+SOC_L1_NONBLOCKING_ENABLE=1 +define+SOC_CPU_NONBLOCKING_ENABLE=1 +define+SOC_ROB_FIFO_ENABLE=1 +define+SOC_L1_NONBLOCKING_DDR_ENABLE=1' RUN_DIR=$(BUILD_DIR)/isa_ref/qemu_system_random_isa_nb_differential tb/isa_ref/run_qemu_system_random_isa_differential_gate.sh
-
-qemu-system-fpu-single-differential-gate: qemu-system-mips32-soc-ref
-	chmod +x tb/isa_ref/run_qemu_system_differential_gate.sh
-	FW_TEST=fpu_single FW_DIR=$(BUILD_DIR)/firmware/fpu_single QEMU_CPU=24Kf RTL_TIMEOUT=120 RUN_DIR=$(BUILD_DIR)/isa_ref/qemu_system_fpu_single_differential RTL_VCS_EXTRA_ARGS='+define+SOC_FPU_ENABLE=1 +define+TB_SKIP_JTAG_RESET_STRESS' tb/isa_ref/run_qemu_system_differential_gate.sh
-
-qemu-system-fpu-double-differential-gate: qemu-system-mips32-soc-ref
-	chmod +x tb/isa_ref/run_qemu_system_differential_gate.sh
-	FW_TEST=fpu_double FW_DIR=$(BUILD_DIR)/firmware/fpu_double QEMU_CPU=24Kf RTL_TIMEOUT=120 RUN_DIR=$(BUILD_DIR)/isa_ref/qemu_system_fpu_double_differential RTL_VCS_EXTRA_ARGS='+define+SOC_FPU_ENABLE=1 +define+TB_SKIP_JTAG_RESET_STRESS' tb/isa_ref/run_qemu_system_differential_gate.sh
-
-qemu-system-fpu-cop1x-unaligned-differential-gate: qemu-system-mips32-soc-ref
-	chmod +x tb/isa_ref/run_qemu_system_differential_gate.sh
-	FW_TEST=fpu_cop1x_unaligned FW_DIR=$(BUILD_DIR)/firmware/fpu_cop1x_unaligned QEMU_CPU=24Kf RTL_TIMEOUT=120 RUN_DIR=$(BUILD_DIR)/isa_ref/qemu_system_fpu_cop1x_unaligned_differential RTL_VCS_EXTRA_ARGS='+define+SOC_FPU_ENABLE=1 +define+TB_SKIP_JTAG_RESET_STRESS' tb/isa_ref/run_qemu_system_differential_gate.sh
-
-qemu-system-fpu-cop1x-reverse-endian-differential-gate: qemu-system-mips32-soc-ref
-	chmod +x tb/isa_ref/run_qemu_system_differential_gate.sh
-	FW_TEST=fpu_cop1x_reverse_endian FW_DIR=$(BUILD_DIR)/firmware/fpu_cop1x_reverse_endian QEMU_CPU=24Kf RTL_TIMEOUT=120 RUN_DIR=$(BUILD_DIR)/isa_ref/qemu_system_fpu_cop1x_reverse_endian_differential RTL_VCS_EXTRA_ARGS='+define+SOC_FPU_ENABLE=1 +define+TB_SKIP_JTAG_RESET_STRESS' tb/isa_ref/run_qemu_system_differential_gate.sh
-
-qemu-system-fpu-rounding-differential-gate: qemu-system-mips32-soc-ref
-	chmod +x tb/isa_ref/run_qemu_system_differential_gate.sh
-	FW_TEST=fpu_rounding FW_DIR=$(BUILD_DIR)/firmware/fpu_rounding QEMU_CPU=24Kf RTL_TIMEOUT=120 RUN_DIR=$(BUILD_DIR)/isa_ref/qemu_system_fpu_rounding_differential RTL_VCS_EXTRA_ARGS='+define+SOC_FPU_ENABLE=1 +define+TB_SKIP_JTAG_RESET_STRESS' tb/isa_ref/run_qemu_system_differential_gate.sh
-
-qemu-system-fpu-cu1-exception-differential-gate: qemu-system-mips32-soc-ref
-	chmod +x tb/isa_ref/run_qemu_system_differential_gate.sh
-	FW_TEST=fpu_cu1_exception FW_DIR=$(BUILD_DIR)/firmware/fpu_cu1_exception QEMU_CPU=24Kf RUN_DIR=$(BUILD_DIR)/isa_ref/qemu_system_fpu_cu1_exception_differential RTL_VCS_EXTRA_ARGS='+define+SOC_FPU_ENABLE=1 +define+TB_SKIP_JTAG_RESET_STRESS' tb/isa_ref/run_qemu_system_differential_gate.sh
-
-qemu-system-fpu-fpe-inexact-differential-gate: qemu-system-mips32-soc-ref
-	chmod +x tb/isa_ref/run_qemu_system_differential_gate.sh
-	FW_TEST=fpu_fpe_inexact FW_DIR=$(BUILD_DIR)/firmware/fpu_fpe_inexact QEMU_CPU=24Kf QEMU_CAPTURE_TMPDIR=1 RTL_TIMEOUT=120 RUN_DIR=$(BUILD_DIR)/isa_ref/qemu_system_fpu_fpe_inexact_differential_v2 RTL_VCS_EXTRA_ARGS='+define+SOC_FPU_ENABLE=1 +define+TB_SKIP_JTAG_RESET_STRESS +define+TB_SKIP_UART_PIN_CHECK' tb/isa_ref/run_qemu_system_differential_gate.sh
-
-qemu-system-fpu-fpe-exception-differential-gate: qemu-system-mips32-soc-ref
-	chmod +x tb/isa_ref/run_qemu_system_differential_gate.sh
-	FW_TEST=fpu_fpe_exception FW_DIR=$(BUILD_DIR)/firmware/fpu_fpe_exception QEMU_CPU=24Kf QEMU_CAPTURE_TMPDIR=1 RTL_TIMEOUT=120 RUN_DIR=$(BUILD_DIR)/isa_ref/qemu_system_fpu_fpe_exception_differential RTL_VCS_EXTRA_ARGS='+define+SOC_FPU_ENABLE=1 +define+TB_SKIP_JTAG_RESET_STRESS +define+TB_SKIP_UART_PIN_CHECK +define+TB_FPU_FPE_DEBUG' tb/isa_ref/run_qemu_system_differential_gate.sh
-
-qemu-system-fpu-fpe-double-inexact-differential-gate: qemu-system-mips32-soc-ref
-	chmod +x tb/isa_ref/run_qemu_system_differential_gate.sh
-	FW_TEST=fpu_fpe_double_inexact FW_DIR=$(BUILD_DIR)/firmware/fpu_fpe_double_inexact QEMU_CPU=24Kf QEMU_CAPTURE_TMPDIR=1 RTL_TIMEOUT=120 RUN_DIR=$(BUILD_DIR)/isa_ref/qemu_system_fpu_fpe_double_inexact_differential RTL_VCS_EXTRA_ARGS='+define+SOC_FPU_ENABLE=1 +define+TB_SKIP_JTAG_RESET_STRESS +define+TB_SKIP_UART_PIN_CHECK' tb/isa_ref/run_qemu_system_differential_gate.sh
-
-qemu-system-fpu-fpe-double-underflow-differential-gate: qemu-system-mips32-soc-ref
-	chmod +x tb/isa_ref/run_qemu_system_differential_gate.sh
-	FW_TEST=fpu_fpe_double_underflow FW_DIR=$(BUILD_DIR)/firmware/fpu_fpe_double_underflow QEMU_CPU=24Kf QEMU_CAPTURE_TMPDIR=1 RTL_TIMEOUT=120 RUN_DIR=$(BUILD_DIR)/isa_ref/qemu_system_fpu_fpe_double_underflow_differential RTL_VCS_EXTRA_ARGS='+define+SOC_FPU_ENABLE=1 +define+TB_SKIP_JTAG_RESET_STRESS +define+TB_SKIP_UART_PIN_CHECK' tb/isa_ref/run_qemu_system_differential_gate.sh
-
-qemu-system-fpu-fpe-double-differential-gate: qemu-system-mips32-soc-ref
-	chmod +x tb/isa_ref/run_qemu_system_differential_gate.sh
-	FW_TEST=fpu_fpe_double FW_DIR=$(BUILD_DIR)/firmware/fpu_fpe_double QEMU_CPU=24Kf QEMU_CAPTURE_TMPDIR=1 RTL_TIMEOUT=120 RUN_DIR=$(BUILD_DIR)/isa_ref/qemu_system_fpu_fpe_double_differential RTL_VCS_EXTRA_ARGS='+define+SOC_FPU_ENABLE=1 +define+TB_SKIP_JTAG_RESET_STRESS +define+TB_SKIP_UART_PIN_CHECK' tb/isa_ref/run_qemu_system_differential_gate.sh
-
-qemu-system-fpu-fpe-invalid-differential-gate: qemu-system-mips32-soc-ref
-	chmod +x tb/isa_ref/run_qemu_system_differential_gate.sh
-	FW_TEST=fpu_fpe_invalid FW_DIR=$(BUILD_DIR)/firmware/fpu_fpe_invalid QEMU_CPU=24Kf QEMU_CAPTURE_TMPDIR=1 RTL_TIMEOUT=120 RUN_DIR=$(BUILD_DIR)/isa_ref/qemu_system_fpu_fpe_invalid_differential RTL_VCS_EXTRA_ARGS='+define+SOC_FPU_ENABLE=1 +define+TB_SKIP_JTAG_RESET_STRESS +define+TB_SKIP_UART_PIN_CHECK' tb/isa_ref/run_qemu_system_differential_gate.sh
-
-qemu-system-fpu-fpe-overflow-differential-gate: qemu-system-mips32-soc-ref
-	chmod +x tb/isa_ref/run_qemu_system_differential_gate.sh
-	FW_TEST=fpu_fpe_overflow FW_DIR=$(BUILD_DIR)/firmware/fpu_fpe_overflow QEMU_CPU=24Kf QEMU_CAPTURE_TMPDIR=1 RTL_TIMEOUT=120 RUN_DIR=$(BUILD_DIR)/isa_ref/qemu_system_fpu_fpe_overflow_differential RTL_VCS_EXTRA_ARGS='+define+SOC_FPU_ENABLE=1 +define+TB_SKIP_JTAG_RESET_STRESS +define+TB_SKIP_UART_PIN_CHECK' tb/isa_ref/run_qemu_system_differential_gate.sh
-
-qemu-system-fpu-fpe-underflow-differential-gate: qemu-system-mips32-soc-ref
-	chmod +x tb/isa_ref/run_qemu_system_differential_gate.sh
-	FW_TEST=fpu_fpe_underflow FW_DIR=$(BUILD_DIR)/firmware/fpu_fpe_underflow QEMU_CPU=24Kf QEMU_CAPTURE_TMPDIR=1 RTL_TIMEOUT=120 RUN_DIR=$(BUILD_DIR)/isa_ref/qemu_system_fpu_fpe_underflow_differential RTL_VCS_EXTRA_ARGS='+define+SOC_FPU_ENABLE=1 +define+TB_SKIP_JTAG_RESET_STRESS +define+TB_SKIP_UART_PIN_CHECK' tb/isa_ref/run_qemu_system_differential_gate.sh
-
-qemu-system-fpu-fpe-boundary-differential-gate: qemu-system-mips32-soc-ref
-	$(MAKE) qemu-system-fpu-fpe-inexact-differential-gate
-	$(MAKE) qemu-system-fpu-fpe-invalid-differential-gate
-	$(MAKE) qemu-system-fpu-fpe-overflow-differential-gate
-	$(MAKE) qemu-system-fpu-fpe-underflow-differential-gate
-	$(MAKE) qemu-system-fpu-fpe-double-differential-gate
-	$(MAKE) qemu-system-fpu-fpe-double-inexact-differential-gate
-	$(MAKE) qemu-system-fpu-fpe-double-underflow-differential-gate
 
 qemu-system-branch-likely-differential-gate: qemu-system-mips32-soc-ref
 	chmod +x tb/isa_ref/run_qemu_system_differential_gate.sh
@@ -1475,40 +1338,6 @@ fabric-unit-gate:
 firmware:
 	$(MAKE) -C tb/soc_test/fw OUT_DIR=$(FW_BUILD_DIR) FW_BASE=firmware all
 
-srs-firmware:
-	$(MAKE) -C tb/soc_test/fw/tests/srs OUT_DIR=$(SRS_FW_DIR) FW_BASE=firmware all
-
-srs-gate: srs-firmware mips-control-srs-gate mips-regfile-srs-gate
-	FW_HEX=$(SRS_FW_HEX) RUN_DIR=$(SOC_TEST_SRS_DIR) tb/soc_test/run_srs_gate.sh
-
-srs-exception-firmware:
-	$(MAKE) -C tb/soc_test/fw/tests/srs_exception OUT_DIR=$(SRS_EXCEPTION_FW_DIR) FW_BASE=firmware all
-
-srs-exception-gate: srs-exception-firmware srs-gate
-	FW_HEX=$(SRS_EXCEPTION_FW_HEX) RUN_DIR=$(SOC_TEST_SRS_EXCEPTION_DIR) tb/soc_test/run_srs_exception_gate.sh
-
-srs-nested-firmware:
-	$(MAKE) -C tb/soc_test/fw/tests/srs_nested OUT_DIR=$(SRS_NESTED_FW_DIR) FW_BASE=firmware all
-
-srs-nested-gate: srs-nested-firmware srs-gate
-	FW_DIR=$(SRS_NESTED_FW_DIR) RUN_DIR=$(SOC_TEST_SRS_NESTED_DIR) tb/soc_test/run_srs_nested_gate.sh
-
-qemu-system-srs-exception-differential-gate: qemu-system-mips32-soc-ref
-	chmod +x tb/isa_ref/run_qemu_system_differential_gate.sh
-	FW_TEST=srs_exception FW_DIR=$(SRS_EXCEPTION_FW_DIR) QEMU_CPU=24Kc RTL_TIMEOUT=180 RUN_DIR=$(BUILD_DIR)/isa_ref/qemu_system_srs_exception_differential RTL_VCS_EXTRA_ARGS='+define+SOC_SRS_ENABLE=1 +define+TB_SKIP_JTAG_RESET_STRESS' tb/isa_ref/run_qemu_system_differential_gate.sh
-
-qemu-system-srs-nested-differential-gate: qemu-system-mips32-soc-ref
-	FW_TEST=srs_nested FW_DIR=$(SRS_NESTED_FW_DIR) QEMU_CPU=24Kc RTL_TIMEOUT=180 RUN_DIR=$(BUILD_DIR)/isa_ref/qemu_system_srs_nested_differential RTL_VCS_EXTRA_ARGS='+define+SOC_SRS_ENABLE=1 +define+TB_SKIP_JTAG_RESET_STRESS +define+TB_SKIP_UART_PIN_CHECK' tb/isa_ref/run_qemu_system_differential_gate.sh
-
-qemu-system-srs-map-differential-gate: qemu-system-mips32-soc-ref
-	FW_TEST=qemu_system_srs_irq FW_DIR=$(BUILD_DIR)/firmware/qemu_system_srs_irq QEMU_CPU=24Kc RTL_TIMEOUT=180 RUN_DIR=$(BUILD_DIR)/isa_ref/qemu_system_srs_map_differential RTL_VCS_EXTRA_ARGS='+define+SOC_SRS_ENABLE=1 +define+TB_SKIP_JTAG_RESET_STRESS +define+TB_SKIP_UART_PIN_CHECK' tb/isa_ref/run_qemu_system_differential_gate.sh
-
-srs-scheduler-context-gate:
-	VCS_EXTRA_ARGS='+define+SOC_SRS_ENABLE=1 +define+SRS_CONTEXT_TEST' RUN_DIR=$(BUILD_DIR)/unit_tb/cpu_scheduler_srs tb/unit/cpu_test/run_cpu_scheduler_integration.sh
-
-srs-privilege-gate:
-	RUN_DIR=$(BUILD_DIR)/unit_tb/cpu_srs_privilege tb/unit/cpu_test/run_mips_cpu_srs_privilege.sh
-
 firmwares:
 	$(MAKE) -C tb/soc_test/fw all-firmwares OUT_DIR=$(BUILD_DIR)/firmware
 
@@ -1566,11 +1395,6 @@ cpu-badvaddr-owner-context-gate:
 	chmod +x tb/unit/cpu_test/run_mips_cpu_badvaddr_owner_context.sh
 	RUN_DIR=$(BUILD_DIR)/unit_tb/cpu_badvaddr_owner_context \
 		tb/unit/cpu_test/run_mips_cpu_badvaddr_owner_context.sh
-
-cpu-cop1x-fault-boundary-gate:
-	chmod +x tb/unit/cpu_test/run_mips_cpu_cop1x_fault_boundary.sh
-	RUN_DIR=$(BUILD_DIR)/unit_tb/cpu_cop1x_fault_boundary \
-		tb/unit/cpu_test/run_mips_cpu_cop1x_fault_boundary.sh
 
 cpu-load-return-gate:
 	tb/soc_test/run_cpu_load_return_gate.sh
@@ -1873,112 +1697,6 @@ qemu-system-l1-l2-nonblocking-differential-gate: qemu-system-mips32-soc-ref
 	RTL_VCS_EXTRA_ARGS='+define+SOC_L1_NONBLOCKING_ENABLE=1 +define+SOC_CPU_NONBLOCKING_ENABLE=1 +define+SOC_ROB_FIFO_ENABLE=1 +define+SOC_L1_NONBLOCKING_DDR_ENABLE=1 +define+SOC_L2_CACHING +define+SOC_L2_NONBLOCKING +define+SOC_L2_DOWNSTREAM_CONCURRENT +define+TB_SKIP_UART_PIN_CHECK' \
 	tb/isa_ref/run_qemu_system_differential_gate.sh
 
-
-fpu-double-gate:
-	$(MAKE) -C tb/soc_test/fw/tests/fpu_double OUT_DIR=$(BUILD_DIR)/firmware/fpu_double FW_BASE=firmware all
-	RUN_DIR=$(BUILD_DIR)/soc_test/fpu_double FW_DIR=$(BUILD_DIR)/firmware/fpu_double \
-	FW_HEX=$(BUILD_DIR)/firmware/fpu_double/firmware.hex \
-	VCS_EXTRA_ARGS='+define+SOC_FPU_ENABLE=1 +define+TB_SKIP_JTAG_RESET_STRESS' \
-	tb/soc_test/run.sh
-
-fpu-cop1x-unaligned-gate:
-	$(MAKE) -C tb/soc_test/fw/tests/fpu_cop1x_unaligned OUT_DIR=$(BUILD_DIR)/firmware/fpu_cop1x_unaligned FW_BASE=firmware all
-	RUN_DIR=$(BUILD_DIR)/soc_test/fpu_cop1x_unaligned FW_DIR=$(BUILD_DIR)/firmware/fpu_cop1x_unaligned \
-	FW_HEX=$(BUILD_DIR)/firmware/fpu_cop1x_unaligned/firmware.hex \
-	VCS_EXTRA_ARGS='+define+SOC_FPU_ENABLE=1 +define+TB_SKIP_JTAG_RESET_STRESS' \
-	tb/soc_test/run.sh
-
-fpu-cop1x-unaligned-fr0-gate:
-	$(MAKE) -C tb/soc_test/fw/tests/fpu_cop1x_unaligned_fr0 OUT_DIR=$(BUILD_DIR)/firmware/fpu_cop1x_unaligned_fr0 FW_BASE=firmware all
-	RUN_DIR=$(BUILD_DIR)/soc_test/fpu_cop1x_unaligned_fr0 FW_DIR=$(BUILD_DIR)/firmware/fpu_cop1x_unaligned_fr0 \
-	FW_HEX=$(BUILD_DIR)/firmware/fpu_cop1x_unaligned_fr0/firmware.hex \
-	VCS_EXTRA_ARGS='+define+SOC_FPU_ENABLE=1 +define+TB_SKIP_JTAG_RESET_STRESS' \
-	tb/soc_test/run.sh
-
-fpu-cop1x-reverse-endian-gate:
-	$(MAKE) -C tb/soc_test/fw/tests/fpu_cop1x_reverse_endian OUT_DIR=$(BUILD_DIR)/firmware/fpu_cop1x_reverse_endian FW_BASE=firmware all
-	RUN_DIR=$(BUILD_DIR)/soc_test/fpu_cop1x_reverse_endian FW_DIR=$(BUILD_DIR)/firmware/fpu_cop1x_reverse_endian \
-	FW_HEX=$(BUILD_DIR)/firmware/fpu_cop1x_reverse_endian/firmware.hex \
-	VCS_EXTRA_ARGS='+define+SOC_FPU_ENABLE=1 +define+TB_SKIP_JTAG_RESET_STRESS' \
-	tb/soc_test/run.sh
-
-fpu-single-gate:
-	$(MAKE) -C tb/soc_test/fw/tests/fpu_single OUT_DIR=$(BUILD_DIR)/firmware/fpu_single FW_BASE=firmware all
-	RUN_DIR=$(BUILD_DIR)/soc_test/fpu_single FW_DIR=$(BUILD_DIR)/firmware/fpu_single \
-	FW_HEX=$(BUILD_DIR)/firmware/fpu_single/firmware.hex \
-	VCS_EXTRA_ARGS='+define+SOC_FPU_ENABLE=1 +define+TB_SKIP_JTAG_RESET_STRESS' \
-	tb/soc_test/run.sh
-
-fpu-cu1-exception-gate:
-	$(MAKE) -C tb/soc_test/fw/tests/fpu_cu1_exception OUT_DIR=$(BUILD_DIR)/firmware/fpu_cu1_exception FW_BASE=firmware all
-	RUN_DIR=$(BUILD_DIR)/soc_test/fpu_cu1_exception FW_DIR=$(BUILD_DIR)/firmware/fpu_cu1_exception \
-	FW_HEX=$(BUILD_DIR)/firmware/fpu_cu1_exception/firmware.hex \
-	VCS_EXTRA_ARGS='+define+SOC_FPU_ENABLE=1 +define+TB_SKIP_JTAG_RESET_STRESS' \
-	tb/soc_test/run.sh
-
-fpu-fpe-exception-gate:
-	$(MAKE) -C tb/soc_test/fw/tests/fpu_fpe_exception OUT_DIR=$(BUILD_DIR)/firmware/fpu_fpe_exception FW_BASE=firmware all
-	RUN_DIR=$(BUILD_DIR)/soc_test/fpu_fpe_exception FW_DIR=$(BUILD_DIR)/firmware/fpu_fpe_exception \
-	FW_HEX=$(BUILD_DIR)/firmware/fpu_fpe_exception/firmware.hex \
-	VCS_EXTRA_ARGS='+define+SOC_FPU_ENABLE=1 +define+TB_SKIP_JTAG_RESET_STRESS +define+TB_SKIP_UART_PIN_CHECK +define+TB_FPU_FPE_DEBUG' \
-	tb/soc_test/run.sh
-
-fpu-fpe-double-gate:
-	$(MAKE) -C tb/soc_test/fw/tests/fpu_fpe_double OUT_DIR=$(BUILD_DIR)/firmware/fpu_fpe_double FW_BASE=firmware all
-	RUN_DIR=$(BUILD_DIR)/soc_test/fpu_fpe_double FW_DIR=$(BUILD_DIR)/firmware/fpu_fpe_double \
-	FW_HEX=$(BUILD_DIR)/firmware/fpu_fpe_double/firmware.hex \
-	VCS_EXTRA_ARGS='+define+SOC_FPU_ENABLE=1 +define+TB_SKIP_JTAG_RESET_STRESS +define+TB_SKIP_UART_PIN_CHECK +define+TB_FPU_FPE_DEBUG' \
-	tb/soc_test/run.sh
-
-fpu-fpe-inexact-gate:
-	$(MAKE) -C tb/soc_test/fw/tests/fpu_fpe_inexact OUT_DIR=$(BUILD_DIR)/firmware/fpu_fpe_inexact FW_BASE=firmware all
-	RUN_DIR=$(BUILD_DIR)/soc_test/fpu_fpe_inexact FW_DIR=$(BUILD_DIR)/firmware/fpu_fpe_inexact \
-	FW_HEX=$(BUILD_DIR)/firmware/fpu_fpe_inexact/firmware.hex \
-	VCS_EXTRA_ARGS='+define+SOC_FPU_ENABLE=1 +define+TB_SKIP_JTAG_RESET_STRESS +define+TB_SKIP_UART_PIN_CHECK' \
-	tb/soc_test/run.sh
-
-fpu-fpe-double-inexact-gate:
-	$(MAKE) -C tb/soc_test/fw/tests/fpu_fpe_double_inexact OUT_DIR=$(BUILD_DIR)/firmware/fpu_fpe_double_inexact FW_BASE=firmware all
-	RUN_DIR=$(BUILD_DIR)/soc_test/fpu_fpe_double_inexact FW_DIR=$(BUILD_DIR)/firmware/fpu_fpe_double_inexact \
-	FW_HEX=$(BUILD_DIR)/firmware/fpu_fpe_double_inexact/firmware.hex \
-	VCS_EXTRA_ARGS='+define+SOC_FPU_ENABLE=1 +define+TB_SKIP_JTAG_RESET_STRESS +define+TB_SKIP_UART_PIN_CHECK' \
-	tb/soc_test/run.sh
-
-fpu-fpe-double-underflow-gate:
-	$(MAKE) -C tb/soc_test/fw/tests/fpu_fpe_double_underflow OUT_DIR=$(BUILD_DIR)/firmware/fpu_fpe_double_underflow FW_BASE=firmware all
-	RUN_DIR=$(BUILD_DIR)/soc_test/fpu_fpe_double_underflow FW_DIR=$(BUILD_DIR)/firmware/fpu_fpe_double_underflow \
-	FW_HEX=$(BUILD_DIR)/firmware/fpu_fpe_double_underflow/firmware.hex \
-	VCS_EXTRA_ARGS='+define+SOC_FPU_ENABLE=1 +define+TB_SKIP_JTAG_RESET_STRESS +define+TB_SKIP_UART_PIN_CHECK' \
-	tb/soc_test/run.sh
-
-fpu-rounding-gate:
-	$(MAKE) -C tb/soc_test/fw/tests/fpu_rounding OUT_DIR=$(BUILD_DIR)/firmware/fpu_rounding FW_BASE=firmware all
-	RUN_DIR=$(BUILD_DIR)/soc_test/fpu_rounding FW_DIR=$(BUILD_DIR)/firmware/fpu_rounding \
-	FW_HEX=$(BUILD_DIR)/firmware/fpu_rounding/firmware.hex \
-	VCS_EXTRA_ARGS='+define+SOC_FPU_ENABLE=1 +define+TB_SKIP_JTAG_RESET_STRESS +define+TB_SKIP_UART_PIN_CHECK +define+TB_FPU_ROUND_DEBUG' \
-	tb/soc_test/run.sh
-
-fpu-fpe-invalid-gate:
-	$(MAKE) -C tb/soc_test/fw/tests/fpu_fpe_invalid OUT_DIR=$(BUILD_DIR)/firmware/fpu_fpe_invalid FW_BASE=firmware all
-	RUN_DIR=$(BUILD_DIR)/soc_test/fpu_fpe_invalid FW_DIR=$(BUILD_DIR)/firmware/fpu_fpe_invalid \
-	FW_HEX=$(BUILD_DIR)/firmware/fpu_fpe_invalid/firmware.hex \
-	VCS_EXTRA_ARGS='+define+SOC_FPU_ENABLE=1 +define+TB_SKIP_JTAG_RESET_STRESS +define+TB_SKIP_UART_PIN_CHECK' \
-	tb/soc_test/run.sh
-
-fpu-fpe-overflow-gate:
-	$(MAKE) -C tb/soc_test/fw/tests/fpu_fpe_overflow OUT_DIR=$(BUILD_DIR)/firmware/fpu_fpe_overflow FW_BASE=firmware all
-	RUN_DIR=$(BUILD_DIR)/soc_test/fpu_fpe_overflow FW_DIR=$(BUILD_DIR)/firmware/fpu_fpe_overflow \
-	FW_HEX=$(BUILD_DIR)/firmware/fpu_fpe_overflow/firmware.hex \
-	VCS_EXTRA_ARGS='+define+SOC_FPU_ENABLE=1 +define+TB_SKIP_JTAG_RESET_STRESS +define+TB_SKIP_UART_PIN_CHECK' \
-	tb/soc_test/run.sh
-
-fpu-fpe-underflow-gate:
-	$(MAKE) -C tb/soc_test/fw/tests/fpu_fpe_underflow OUT_DIR=$(BUILD_DIR)/firmware/fpu_fpe_underflow FW_BASE=firmware all
-	RUN_DIR=$(BUILD_DIR)/soc_test/fpu_fpe_underflow FW_DIR=$(BUILD_DIR)/firmware/fpu_fpe_underflow \
-	FW_HEX=$(BUILD_DIR)/firmware/fpu_fpe_underflow/firmware.hex \
-	VCS_EXTRA_ARGS='+define+SOC_FPU_ENABLE=1 +define+TB_SKIP_JTAG_RESET_STRESS +define+TB_SKIP_UART_PIN_CHECK' \
-	tb/soc_test/run.sh
-
 rob-fifo-gate:
 	RUN_DIR=$(BUILD_DIR)/unit_tb/cpu_test/rob_fifo tb/unit/cpu_test/run_rob_fifo.sh
 
@@ -2042,9 +1760,6 @@ llsc-interrupt-boundary-gate:
 	RUN_DIR=$(BUILD_DIR)/unit_tb/llsc_interrupt_boundary \
 	VCS_EXTRA_ARGS='+define+LL_INTERRUPT_BOUNDARY_TEST' \
 	tb/unit/cpu_test/run_cpu_scheduler_integration.sh
-
-fpu-context-gate:
-	RUN_DIR=$(BUILD_DIR)/unit_tb/fpu_context tb/unit/cpu_test/run_cpu_scheduler_integration.sh
 
 scheduler-timer-ipi-gate:
 	RUN_DIR=$(BUILD_DIR)/unit_tb/scheduler_timer_ipi tb/unit/cpu_test/run_scheduler_timer_ipi.sh

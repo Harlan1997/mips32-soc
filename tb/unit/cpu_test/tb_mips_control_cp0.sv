@@ -189,32 +189,34 @@ module tb_mips_control_cp0;
         expect_reserved(cop0(5'b00000, 5'd2, 5'd12, 5'd1, 6'b000000));
         expect_reserved(cop0(5'b00100, 5'd2, 5'd12, 5'd1, 6'b000000));
 
-        // COP1 double arithmetic accepts only even-numbered register pairs.
-        expect_cop1_valid(cop1_arith(5'b10001, 5'd0, 5'd2, 5'd4, 6'h00));
+        // On the pure-integer 24Kc SKU, all COP1/FPU arithmetic, FP memory,
+        // and COP1X FP indexed memory ops decode as Reserved Instruction (RI),
+        // while PREFX (COP1X funct=0x0f, rd=0) remains a legal integer hint no-op.
+        expect_reserved(cop1_arith(5'b10001, 5'd0, 5'd2, 5'd4, 6'h00));
         expect_reserved(cop1_arith(5'b10001, 5'd0, 5'd2, 5'd5, 6'h00));
         expect_reserved(cop1_arith(5'b10001, 5'd1, 5'd2, 5'd4, 6'h00));
         expect_reserved(cop1_arith(5'b10001, 5'd0, 5'd3, 5'd4, 6'h00));
         expect_reserved({6'b010001, 5'b00000, 5'd2, 5'd4, 11'b00000000001});
         expect_reserved({6'b010001, 5'b00010, 5'd2, 5'd30, 11'b0});
         expect_reserved({6'b010001, 5'b00110, 5'd2, 5'd30, 11'b0});
-        expect_cop1_mem(6'b110001, 1'b1, 1'b0); // LWC1
-        expect_cop1_mem(6'b111001, 1'b0, 1'b1); // SWC1
-        expect_cop1_mem(6'b110101, 1'b1, 1'b0); // LDC1, even FPR pair
-        expect_cop1_mem(6'b111101, 1'b0, 1'b1); // SDC1, even FPR pair
-        expect_reserved({6'b110101, 5'd1, 5'd3, 16'h0010}); // odd pair
-        expect_reserved({6'b111101, 5'd1, 5'd3, 16'h0010}); // odd pair
+        expect_reserved({6'b110001, 5'd1, 5'd2, 16'h0010}); // LWC1 -> RI
+        expect_reserved({6'b111001, 5'd1, 5'd2, 16'h0010}); // SWC1 -> RI
+        expect_reserved({6'b110101, 5'd1, 5'd2, 16'h0010}); // LDC1 -> RI
+        expect_reserved({6'b111101, 5'd1, 5'd2, 16'h0010}); // SDC1 -> RI
+        expect_reserved({6'b110101, 5'd1, 5'd3, 16'h0010}); // LDC1 odd -> RI
+        expect_reserved({6'b111101, 5'd1, 5'd3, 16'h0010}); // SDC1 odd -> RI
 
-        // COP1X indexed memory uses GPR[rs]+GPR[rt] and FPR[rd].
-        expect_cop1x_mem(cop1x_mem(5'd1, 5'd2, 5'd4, 6'h00), 1'b1, 1'b0); // LWXC1
-        expect_cop1x_mem(cop1x_mem(5'd1, 5'd2, 5'd4, 6'h01), 1'b1, 1'b0); // LDXC1
-        expect_cop1x_mem(cop1x_mem(5'd1, 5'd2, 5'd4, 6'h08), 1'b0, 1'b1); // SWXC1
-        expect_cop1x_mem(cop1x_mem(5'd1, 5'd2, 5'd4, 6'h09), 1'b0, 1'b1); // SDXC1
+        expect_reserved(cop1x_mem(5'd1, 5'd2, 5'd4, 6'h00)); // LWXC1 -> RI
+        expect_reserved(cop1x_mem(5'd1, 5'd2, 5'd4, 6'h01)); // LDXC1 -> RI
+        expect_reserved(cop1x_mem(5'd1, 5'd2, 5'd4, 6'h08)); // SWXC1 -> RI
+        expect_reserved(cop1x_mem(5'd1, 5'd2, 5'd4, 6'h09)); // SDXC1 -> RI
         expect_reserved(cop1x_mem(5'd1, 5'd2, 5'd5, 6'h01));
         expect_reserved(cop1x_mem(5'd1, 5'd2, 5'd5, 6'h09));
         expect_reserved(cop1x_mem(5'd1, 5'd2, 5'd4, 6'h02));
+        expect_valid(cop1x_mem(5'd1, 5'd2, 5'd0, 6'h0f), 3'b000); // PREFX legal no-op
 
         if (failures == 0)
-            $display("REGRESSION_TEST_SUCCESS mips_control_cp0 valid=13 reserved=22");
+            $display("REGRESSION_TEST_SUCCESS mips_control_cp0 valid=14 reserved=35");
         else
             $display("REGRESSION_TEST_FAIL mips_control_cp0 failures=%0d", failures);
         $finish;

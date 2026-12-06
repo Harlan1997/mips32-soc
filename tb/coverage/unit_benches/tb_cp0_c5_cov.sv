@@ -2,7 +2,7 @@
 `include "soc_config.vh"
 
 // Wave C companion testbench closing remaining mips_cp0 Branch & Condition gaps
-// in both blk (SOC_LINUX_BOOT_ENABLE=0) and lin (SOC_LINUX_BOOT_ENABLE=1 + SRS + FPU + RETIRE_COUNT) modes.
+// in both blk (SOC_LINUX_BOOT_ENABLE=0) and lin (SOC_LINUX_BOOT_ENABLE=1 + RETIRE_COUNT) modes.
 module tb_cp0_c5_cov;
     reg clk = 1'b0;
     always #5 clk = ~clk;
@@ -20,20 +20,18 @@ module tb_cp0_c5_cov;
     reg tlb_inv_en = 0; reg [18:0] tlb_inv_vpn2 = 0; reg [7:0] tlb_inv_asid = 0;
     reg [1:0] tlb_inv_scope = 0; reg [5:0] tlb_inv_wf = 0;
     reg ctx_save_req = 0, ctx_restore_req = 0, ctx_restore_ptebase_valid = 0;
-    reg [31:0] ctx_restore_status = 0, ctx_restore_ptebase = 0, ctx_restore_srsctl = 0, ctx_restore_userlocal = 0;
+    reg [31:0] ctx_restore_status = 0, ctx_restore_ptebase = 0, ctx_restore_userlocal = 0;
     reg [7:0] ctx_restore_asid = 0;
-    reg [3:0] interrupt_srs_set = 4'd0; reg interrupt_accept_in = 1'b0;
     reg hw_tlb_wr_en = 1'b0; reg [5:0] hw_tlb_wr_index = 6'd0; reg [18:0] hw_tlb_wr_vpn2 = 0;
     reg [7:0] hw_tlb_wr_asid = 0; reg [15:0] hw_tlb_wr_mask = 0;
     reg [31:0] hw_tlb_wr_entrylo0 = 0, hw_tlb_wr_entrylo1 = 0;
 
     wire [31:0] epc_out, ebase_out, vint_offset_out, cp0_ptebase_out, hwrena_out, taglo_out, taghi_out;
-    wire [31:0] ctx_save_status, ctx_save_ptebase, ctx_save_srsctl, ctx_save_userlocal;
+    wire [31:0] ctx_save_status, ctx_save_ptebase, ctx_save_userlocal;
     wire [7:0] cp0_asid_out, ctx_save_asid;
     wire [2:0] cp0_config_k0_out, mmu_ic, mmu_dc;
-    wire [3:0] srs_cur, srs_prev, vint_srs;
     wire [19:0] mmu_ipfn, mmu_dpfn;
-    wire bev_out, intr_req, vint_en, km, sm, cu0, cu1, fr, re, exl, mmu_ihit, mmu_imh, mmu_iv, mmu_id;
+    wire bev_out, intr_req, vint_en, km, sm, cu0, re, exl, mmu_ihit, mmu_imh, mmu_iv, mmu_id;
     wire mmu_dhit, mmu_dmh, mmu_dv, mmu_dd, ctx_save_done, ctx_restore_done, hw_tlb_wr_ready, tlb_inv_applied;
 
     mips_cp0 #(.ENABLE_VEIC(1'b0), .CPUNUM(10'd1)) dut (
@@ -45,11 +43,10 @@ module tb_cp0_c5_cov;
         .retire_event(retire_event), .bad_vaddr(bad_vaddr), .lladdr_in(lladdr_in),
         .epc_out(epc_out), .ebase_out(ebase_out), .bev_out(bev_out), .intr_req(intr_req),
         .vint_enabled_out(vint_en), .vint_offset_out(vint_offset_out),
-        .kernel_mode(km), .supervisor_mode(sm), .cu0_enable(cu0), .cu1_enable(cu1),
-        .fpu_fr_enable(fr), .reverse_endian_out(re), .exl_out(exl),
+        .kernel_mode(km), .supervisor_mode(sm), .cu0_enable(cu0),
+        .reverse_endian_out(re), .exl_out(exl),
         .cp0_asid_out(cp0_asid_out), .cp0_ptebase_out(cp0_ptebase_out), .cp0_config_k0_out(cp0_config_k0_out),
         .hwrena_out(hwrena_out), .taglo_out(taglo_out), .taghi_out(taghi_out),
-        .srs_current_set_out(srs_cur), .srs_previous_set_out(srs_prev), .vint_srs_set_out(vint_srs),
         .mmu_ilookup_va(mmu_i_va), .mmu_ilookup_hit(mmu_ihit), .mmu_ilookup_multi_hit(mmu_imh),
         .mmu_ilookup_v(mmu_iv), .mmu_ilookup_d(mmu_id), .mmu_ilookup_c(mmu_ic), .mmu_ilookup_pfn(mmu_ipfn),
         .mmu_dlookup_va(mmu_d_va), .mmu_dlookup_hit(mmu_dhit), .mmu_dlookup_multi_hit(mmu_dmh),
@@ -58,14 +55,13 @@ module tb_cp0_c5_cov;
         .tlb_inv_scope(tlb_inv_scope), .tlb_inv_wired_floor(tlb_inv_wf),
         .ctx_save_req(ctx_save_req), .ctx_save_done(ctx_save_done),
         .ctx_save_status(ctx_save_status), .ctx_save_asid(ctx_save_asid),
-        .ctx_save_ptebase(ctx_save_ptebase), .ctx_save_srsctl(ctx_save_srsctl),
+        .ctx_save_ptebase(ctx_save_ptebase),
         .ctx_save_userlocal(ctx_save_userlocal),
         .ctx_restore_req(ctx_restore_req), .ctx_restore_status(ctx_restore_status),
         .ctx_restore_asid(ctx_restore_asid), .ctx_restore_ptebase(ctx_restore_ptebase),
         .ctx_restore_ptebase_valid(ctx_restore_ptebase_valid),
-        .ctx_restore_srsctl(ctx_restore_srsctl), .ctx_restore_userlocal(ctx_restore_userlocal),
+        .ctx_restore_userlocal(ctx_restore_userlocal),
         .ctx_restore_done(ctx_restore_done),
-        .interrupt_srs_set(interrupt_srs_set), .interrupt_accept_in(interrupt_accept_in),
         .hw_tlb_wr_en(hw_tlb_wr_en), .hw_tlb_wr_index(hw_tlb_wr_index),
         .hw_tlb_wr_vpn2(hw_tlb_wr_vpn2), .hw_tlb_wr_asid(hw_tlb_wr_asid),
         .hw_tlb_wr_mask(hw_tlb_wr_mask), .hw_tlb_wr_entrylo0(hw_tlb_wr_entrylo0),
@@ -90,11 +86,11 @@ module tb_cp0_c5_cov;
         @(negedge clk); cache_op = 5'b00000; @(posedge clk);
         @(negedge clk); cache_op_done = 0;
 
-        // 2. L647 ctx_restore_req: ptebase_valid=0 and 1, with SRS enabled/disabled
+        // 2. ctx_restore_req: ptebase_valid=0 and 1
         @(negedge clk);
         ctx_restore_req = 1; ctx_restore_ptebase_valid = 0;
         ctx_restore_status = 32'hFFFFFFFF; ctx_restore_asid = 8'h5A;
-        ctx_restore_srsctl = 32'h0000_3210; ctx_restore_userlocal = 32'h1234_5678;
+        ctx_restore_userlocal = 32'h1234_5678;
         @(posedge clk);
         @(negedge clk);
         ctx_restore_ptebase_valid = 1; ctx_restore_ptebase = 32'hFF80_0000;

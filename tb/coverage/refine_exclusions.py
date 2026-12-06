@@ -135,7 +135,7 @@ def parse_fullexclude_dir(dump_dir):
                 if cur_mod and cur_rules:
                     blocks.append((cur_mod, cur_checksum, cur_rules, metric))
                     cur_rules = []
-                cur_checksum = line_s
+                cur_checksum = line_s[2:].strip() if line_s.startswith('//') else line_s
                 continue
             if line_s.startswith("// MODULE:") or line_s.startswith("MODULE:"):
                 if cur_mod and cur_rules:
@@ -293,6 +293,7 @@ def write_el_and_manifest(blocks, el_file, is_uvm=True):
     el_lines = [
         "// Coverage Exclusion File",
         "// Generated automatically by refine_exclusions.py for 99% coverage sign-off",
+        "// ExclMode: strict",
         "//"
     ]
     manifest_entries = []
@@ -380,7 +381,10 @@ def main(argv=None):
     prod_vdb = args.prod_vdb or os.path.join(ROOT_DIR, "build/signoff/current_contract/phase3_complete/cpu_cp0_gate/simv.vdb")
 
     if not os.path.exists(uvm_vdb):
-        uvm_vdb = os.path.join(ROOT_DIR, "build/uvm/phase2_complete/directed_cov/directed.vdb")
+        if os.path.exists(os.path.join(ROOT_DIR, "build/verify_commercial_cov/uvm_blk_commercial.vdb")):
+            uvm_vdb = os.path.join(ROOT_DIR, "build/verify_commercial_cov/uvm_blk_commercial.vdb")
+        else:
+            uvm_vdb = os.path.join(ROOT_DIR, "build/uvm/phase2_complete/directed_cov/directed.vdb")
     if not os.path.exists(prod_vdb):
         prod_vdb = os.path.join(ROOT_DIR, "build/soc_test/cpu_cp0_gate/simv.vdb")
 

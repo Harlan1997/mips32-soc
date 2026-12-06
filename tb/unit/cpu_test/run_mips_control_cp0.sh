@@ -9,7 +9,6 @@ module load vcs
 mkdir -p "${RUN_DIR}"
 cd "${RUN_DIR}"
 vcs -full64 -sverilog -timescale=1ns/1ps \
-    +define+SOC_FPU_ENABLE=1 \
     +incdir+"${ROOT_DIR}/rtl/include" \
     "${ROOT_DIR}/rtl/cpu/mips_control.v" \
     "${SCRIPT_DIR}/tb_mips_control_cp0.sv" \

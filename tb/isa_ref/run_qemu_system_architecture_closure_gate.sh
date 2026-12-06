@@ -73,12 +73,6 @@ run_gate mmu_pagemask_differential \
     make -C "${ROOT_DIR}" qemu-system-mmu-pagemask-gate
 run_gate mmu_os_pressure \
     make -C "${ROOT_DIR}" qemu-system-mmu-os-pressure-gate
-run_gate fpu_fpe_boundary_differential \
-    make -C "${ROOT_DIR}" qemu-system-fpu-fpe-boundary-differential-gate
-run_gate fpu_fpe_double_differential \
-    make -C "${ROOT_DIR}" qemu-system-fpu-fpe-double-differential-gate
-run_gate fpu_rounding_differential \
-    make -C "${ROOT_DIR}" qemu-system-fpu-rounding-differential-gate
 run_gate llsc_differential \
     make -C "${ROOT_DIR}" qemu-system-llsc-differential-gate
 run_gate linux_userspace_marker \
@@ -104,9 +98,9 @@ cat >"${RUN_DIR}/completion_report.md" <<EOF
 # QEMU System Architecture Closure Gate
 
 - Result: PASS
-- Machine: mips32-soc-ref
-- Sub-gates: current peripheral contract, selected ISA/MDU/FPU/rounding/privileged and
-  peripheral retire differential, FPU precise exception boundary differential,
+- Machine: mips32-soc-ref (24Kc pure-integer SKU)
+- Sub-gates: current peripheral contract, selected pure-integer ISA/MDU/privileged and
+  peripheral retire differential,
   MMU refill/PageMask/OS-pressure differential, LL/SC reservation differential,
   and generic Linux kernel-to-userspace marker boot.
 - Evidence: child logs in this directory, QEMU build identity, and child

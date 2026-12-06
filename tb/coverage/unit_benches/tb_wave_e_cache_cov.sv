@@ -181,7 +181,7 @@ module tb_wave_e_cache_cov;
     wire [31:0] l2_rd, l2_mawa, l2_mwd, l2_mara;
     wire [7:0]  l2_mawl, l2_marl; wire [2:0] l2_maws, l2_mars; wire [1:0] l2_brsp, l2_rrsp, l2_mawb, l2_marb;
 
-    l2_cache_wt u_l2 (
+    l2_cache_wt #(.SIZE_BYTES(131072)) u_l2 (
         .clk(clk), .rst_n(l2_rst_n),
         .s_awid(l2_awid), .s_awaddr(l2_awa), .s_awlen(l2_awl), .s_awsize(3'd2), .s_awburst(2'd1), .s_awcache(l2_awc), .s_awvalid(l2_awv), .s_awready(l2_awr),
         .s_wdata(l2_wd), .s_wstrb(l2_wstrb), .s_wlast(l2_wl), .s_wvalid(l2_wv), .s_wready(l2_wr),
@@ -346,6 +346,20 @@ module tb_wave_e_cache_cov;
             end
             repeat(12) @(posedge clk);
         end
+        // Sweep all 4,096 L2 sets (0..4095) with alternating tags so valid_ram[4095:0] & tag bits toggle 0->1->0
+        for (i = 0; i < 4096; i = i + 1) begin
+            @(negedge clk); l2_arv = 1; l2_ara = ({15{i[0]}} << 17) | (i << 5); l2_arc = 4'h2; l2_arl = 8'd7;
+            @(posedge clk); @(negedge clk); l2_arv = 0;
+            tmo = 0; while (!l2_marv && tmo < 30) begin @(posedge clk); tmo = tmo + 1; end
+            for (k = 0; k < 8; k = k + 1) begin
+                @(negedge clk); l2_mrv = 1; l2_mrl = (k == 7); l2_mrr = 2'b00; l2_mrd = (i[0] ? 32'hFFFF_FFFF : 32'h0000_0000);
+                @(posedge clk);
+            end
+            @(negedge clk); l2_mrv = 0; l2_mrl = 0;
+            tmo = 0; while (!(l2_rv && l2_rl) && tmo < 30) begin @(posedge clk); tmo = tmo + 1; end
+            @(posedge clk);
+        end
+        @(negedge clk); l2_rst_n = 0; repeat(2) @(posedge clk); l2_rst_n = 1; repeat(2) @(posedge clk);
 
         $display("REGRESSION_TEST_SUCCESS tb_wave_e_cache_cov");
         $finish;

@@ -90,19 +90,8 @@ module `TB_TOP_NAME;
     );
 
     // =========================================================================
-    // 2. Standalone mips_fpu (targeted remaining Conds) & mips_mdu (early-exit div)
+    // 2. Standalone mips_mdu (early-exit div)
     // =========================================================================
-    reg [5:0] f_op = 0; reg [31:0] f_a = 0, f_b = 0, f_c = 0;
-    reg [3:0] f_cc = 0; reg f_fmtd = 0; reg [1:0] f_rm = 0; reg f_fs = 0;
-    reg [63:0] f_ad = 0, f_bd = 0, f_cd = 0;
-    wire [31:0] f_res, f_rw; wire [63:0] f_rdbl; wire f_ctrue; wire [4:0] f_flg;
-    mips_fpu u_fpu (
-        .op(f_op), .a(f_a), .b(f_b), .result(f_res), .compare_true(f_ctrue),
-        .compare_condition(f_cc), .fmt_double(f_fmtd), .rounding_mode(f_rm), .flush_subnormals(f_fs),
-        .a_double(f_ad), .b_double(f_bd), .c(f_c), .c_double(f_cd),
-        .result_double(f_rdbl), .result_word(f_rw), .exception_flags(f_flg)
-    );
-
     reg        mdu_rst_n = 0, mdu_fl = 0, mdu_iv = 0; reg [3:0] mdu_op = 0;
     reg [31:0] mdu_rs = 0, mdu_rt = 0;
     wire [31:0] mdu_hi, mdu_lo, mdu_mo; wire mdu_bsy, mdu_dp;
@@ -198,11 +187,10 @@ module `TB_TOP_NAME;
         .sim_exception_req(c1_simex), .sim_exception_code(c1_simc), .external_vec_id(c1_vec),
         .coh_snoop_valid(c1_snpv), .coh_snoop_addr(c1_snpa),
         .ctx_save_req(1'b0), .ctx_save_done(), .ctx_save_pc(), .ctx_save_status(), .ctx_save_asid(), .ctx_save_ptebase(),
-        .ctx_save_srsctl(), .ctx_save_userlocal(), .ctx_save_gpr(), .ctx_save_srs_gpr(), .ctx_save_fpr(), .ctx_save_fpr_hi(), .ctx_save_fcsr(),
+        .ctx_save_userlocal(), .ctx_save_gpr(),
         .ctx_restore_req(1'b0), .ctx_restore_pc(32'd0), .ctx_restore_status(32'd0), .ctx_restore_asid(8'd0),
-        .ctx_restore_ptebase(32'd0), .ctx_restore_ptebase_valid(1'b0), .ctx_restore_srsctl(32'd0), .ctx_restore_userlocal(32'd0),
-        .ctx_restore_gpr(1024'd0), .ctx_restore_srs_gpr(16384'd0), .ctx_restore_set(4'd0),
-        .ctx_restore_fpr(1024'd0), .ctx_restore_fpr_hi(1024'd0), .ctx_restore_fcsr(32'd0), .ctx_restore_ack(),
+        .ctx_restore_ptebase(32'd0), .ctx_restore_ptebase_valid(1'b0), .ctx_restore_userlocal(32'd0),
+        .ctx_restore_gpr(1024'd0), .ctx_restore_ack(),
         .hardware_walker_enable(c1_hw), .hardware_walker_ptbr(c1_ptbr),
         .ptw_mem_valid(), .ptw_mem_addr(c1_pma), .ptw_mem_write_valid(), .ptw_mem_write_addr(c1_pwa), .ptw_mem_write_data(c1_pwd),
         .ptw_mem_ready(c1_ptw_rr), .ptw_mem_rdata(c1_ptw_rd), .ptw_mem_error(c1_ptw_re),
@@ -229,11 +217,10 @@ module `TB_TOP_NAME;
         .ext_int(c0_int), .tlb_inv_en(1'b0), .tlb_inv_vpn2(19'd0), .tlb_inv_asid(8'd0), .tlb_inv_scope(2'd0), .tlb_inv_wired_floor(6'd0),
         .sim_exception_req(1'b0), .sim_exception_code(5'd0), .external_vec_id(8'd0), .coh_snoop_valid(1'b0), .coh_snoop_addr(32'd0),
         .ctx_save_req(1'b0), .ctx_save_done(), .ctx_save_pc(), .ctx_save_status(), .ctx_save_asid(), .ctx_save_ptebase(),
-        .ctx_save_srsctl(), .ctx_save_userlocal(), .ctx_save_gpr(), .ctx_save_srs_gpr(), .ctx_save_fpr(), .ctx_save_fpr_hi(), .ctx_save_fcsr(),
+        .ctx_save_userlocal(), .ctx_save_gpr(),
         .ctx_restore_req(1'b0), .ctx_restore_pc(32'd0), .ctx_restore_status(32'd0), .ctx_restore_asid(8'd0),
-        .ctx_restore_ptebase(32'd0), .ctx_restore_ptebase_valid(1'b0), .ctx_restore_srsctl(32'd0), .ctx_restore_userlocal(32'd0),
-        .ctx_restore_gpr(1024'd0), .ctx_restore_srs_gpr(16384'd0), .ctx_restore_set(4'd0),
-        .ctx_restore_fpr(1024'd0), .ctx_restore_fpr_hi(1024'd0), .ctx_restore_fcsr(32'd0), .ctx_restore_ack(),
+        .ctx_restore_ptebase(32'd0), .ctx_restore_ptebase_valid(1'b0), .ctx_restore_userlocal(32'd0),
+        .ctx_restore_gpr(1024'd0), .ctx_restore_ack(),
         .hardware_walker_enable(1'b0), .hardware_walker_ptbr(32'd0),
         .ptw_mem_valid(), .ptw_mem_addr(), .ptw_mem_write_valid(), .ptw_mem_write_addr(), .ptw_mem_write_data(),
         .ptw_mem_ready(1'b1), .ptw_mem_rdata(32'd0), .ptw_mem_error(1'b0),
@@ -246,7 +233,7 @@ module `TB_TOP_NAME;
 
     // =========================================================================
     // 4. mips_core (#(.ENABLE_COHERENCY(1), .ENABLE_SCHEDULER(1), .ENABLE_VEIC(1)))
-    //    Genuine PRBS program driving UserLocal, all 16 SRS banks, all 32 FPRs across 4 tasks!
+    //    Genuine PRBS program driving UserLocal and all 31 GPRs across 4 tasks!
     // =========================================================================
     reg         cr_rst_n = 0, cr_sch_en = 0, cr_sch_tmr = 0, cr_sch_ipi = 0, cr_sch_yld = 0;
     reg  [3:0]  cr_mask = 4'hF; reg [5:0] cr_int = 0;
@@ -267,6 +254,10 @@ module `TB_TOP_NAME;
         .tlb_inv_en(1'b0), .tlb_inv_vpn2(19'd0), .tlb_inv_asid(8'd0), .tlb_inv_scope(2'd0), .tlb_inv_wired_floor(6'd0),
         .sim_exception_req(1'b0), .sim_exception_code(5'd0), .external_vec_id(8'h12),
         .coh_store_valid(), .coh_store_addr(), .coh_snoop_valid(1'b0), .coh_snoop_addr(32'd0),
+        .scu_req_valid(), .scu_req_ready(1'b0), .scu_req_cmd(), .scu_req_addr(), .scu_req_wdata(),
+        .scu_resp_valid(1'b0), .scu_resp_state(2'd0), .scu_resp_from_peer(1'b0), .scu_resp_data(256'd0),
+        .scu_snp_valid(1'b0), .scu_snp_cmd(2'd0), .scu_snp_addr(27'd0),
+        .scu_snp_resp_valid(), .scu_snp_resp_hit(), .scu_snp_resp_dirty(), .scu_snp_resp_data(),
         .scheduler_enable(cr_sch_en), .scheduler_timer_tick(cr_sch_tmr), .scheduler_ipi_resched(cr_sch_ipi),
         .scheduler_yield_req(cr_sch_yld), .scheduler_active_mask(cr_mask),
         .hardware_walker_enable(1'b0), .hardware_walker_ptbr(32'd0),
@@ -327,16 +318,6 @@ module `TB_TOP_NAME;
     end
 
     // Helper tasks
-    task automatic fpu_call(input [5:0] op, input fd, input [1:0] rm, input fs,
-                            input [31:0] a, input [31:0] b, input [31:0] c,
-                            input [63:0] ad, input [63:0] bd, input [63:0] cd, input [3:0] cc);
-        begin
-            f_op = op; f_fmtd = fd; f_rm = rm; f_fs = fs;
-            f_a = a; f_b = b; f_c = c; f_ad = ad; f_bd = bd; f_cd = cd; f_cc = cc;
-            #1;
-        end
-    endtask
-
     task automatic run_cpu1_prog(input integer cycs, input integer irq_cyc, input [5:0] irq_bits, input [7:0] vec);
         integer cy;
         begin
@@ -383,45 +364,6 @@ module `TB_TOP_NAME;
             @(negedge clk); r_fl = 1; @(posedge clk); @(negedge clk); r_fl = 0;
             @(negedge clk); r_cv = 1; r_ctag = r8_wt; @(posedge clk);
             @(negedge clk); r_cv = 0;
-        end
-
-        // ---- 2. mips_fpu closure ----
-        for (i = 0; i < 4; i = i + 1) begin
-            // OP_MADD(25), OP_MSUB(26), OP_NMADD(27), OP_NMSUB(28) across single & double!
-            fpu_call(6'd25, 0, i[1:0], 0, 32'h3F80_0000, 32'h3F80_0000, 32'h0000_0000, 0,0,0, 0);
-            fpu_call(6'd25, 0, i[1:0], 0, 32'h0000_0000, 32'h3F80_0000, 32'h3F80_0000, 0,0,0, 0);
-            fpu_call(6'd26, 0, i[1:0], 0, 32'h3F80_0000, 32'h3F80_0000, 32'h3F80_0000, 0,0,0, 0);
-            fpu_call(6'd27, 0, i[1:0], 0, 32'h3F80_0000, 32'h3F80_0000, 32'h7F80_0001, 0,0,0, 0);
-            fpu_call(6'd28, 0, i[1:0], 0, 32'h3F80_0000, 32'h3F80_0000, 32'h3F80_0000, 0,0,0, 0);
-            fpu_call(6'd25, 1, i[1:0], 0, 0,0,0, 64'h3FF0_0000_0000_0000, 64'h3FF0_0000_0000_0000, 64'h0, 0);
-            fpu_call(6'd25, 1, i[1:0], 0, 0,0,0, 64'h0, 64'h3FF0_0000_0000_0000, 64'h3FF0_0000_0000_0000, 0);
-            fpu_call(6'd26, 1, i[1:0], 0, 0,0,0, 64'h3FF0_0000_0000_0000, 64'h3FF0_0000_0000_0000, 64'h3FF0_0000_0000_0000, 0);
-            fpu_call(6'd27, 1, i[1:0], 0, 0,0,0, 64'h3FF0_0000_0000_0000, 64'h3FF0_0000_0000_0000, 64'h3FF0_0000_0000_0000, 0);
-            fpu_call(6'd28, 1, i[1:0], 0, 0,0,0, 64'h3FF0_0000_0000_0000, 64'h3FF0_0000_0000_0000, 64'h3FF0_0000_0000_0000, 0);
-            // Non-FMA with c=sNaN (L2312/2337 [0 1]) & FMA with c=sNaN
-            fpu_call(6'd0,  0, i[1:0], 0, 32'h3F80_0000, 32'h3F80_0000, 32'h7F80_0001, 0,0,0, 0);
-            fpu_call(6'd0,  1, i[1:0], 0, 0,0,0, 64'h3FF0_0000_0000_0000, 64'h3FF0_0000_0000_0000, 64'h7FF0_0000_0000_0001, 0);
-            // L1422 / L1692: OP_MOV (op=6) with b = sNaN / qNaN
-            fpu_call(6'd6, 0, i[1:0], 0, 32'h3F80_0000, 32'h7FC0_0001, 0, 0,0,0, 0);
-            fpu_call(6'd6, 1, i[1:0], 0, 0,0,0, 64'h3FF0_0000_0000_0000, 64'h7FF8_0000_0000_0001, 0, 0);
-            // L1389: OP_CMP with a=finite, b=sNaN/qNaN, cc=0 & cc=12
-            fpu_call(6'd8, 0, i[1:0], 0, 32'h3F80_0000, 32'h7F80_0001, 0, 0,0,0, 4'd0);
-            fpu_call(6'd8, 0, i[1:0], 0, 32'h3F80_0000, 32'h7FC0_0001, 0, 0,0,0, 4'd12);
-            fpu_call(6'd8, 1, i[1:0], 0, 0,0,0, 64'h3FF0_0000_0000_0000, 64'h7FF0_0000_0000_0001, 0, 4'd0);
-            // L2018: SQRT.D (+0.0 and -0.0)
-            fpu_call(6'd4, 1, i[1:0], 0, 0,0,0, 64'h0, 0,0, 0);
-            fpu_call(6'd4, 1, i[1:0], 0, 0,0,0, 64'h8000_0000_0000_0000, 0,0, 0);
-            // L2157: OP_RECIP subnormal result (1 / 2^127) & overflow
-            fpu_call(6'd23, 0, i[1:0], 0, 32'h7F00_0000, 0,0, 0,0,0, 0);
-            fpu_call(6'd23, 0, i[1:0], 0, 32'h0000_0001, 0,0, 0,0,0, 0);
-            // L2215 & L2324 & L2461: OP_CVT_S_D subnormal output (2^-127), +Inf overflow, sNaN +-
-            fpu_call(6'd15, 1, i[1:0], 1'b0, 0,0,0, 64'h3800_0000_0000_0000, 0,0, 0);
-            fpu_call(6'd15, 1, i[1:0], 1'b1, 0,0,0, 64'h4800_0000_0000_0000, 0,0, 0);
-            fpu_call(6'd15, 1, i[1:0], 1'b0, 0,0,0, 64'hFFF0_0000_0000_0001, 0,0, 0);
-            fpu_call(6'd15, 1, i[1:0], 1'b0, 0,0,0, 64'h7FF0_0000_0000_0001, 0,0, 0);
-            // L2374: OP_MUL(2) .D & .S producing subnormal from normal operands!
-            fpu_call(6'd2, 0, i[1:0], 0, 32'h0080_0001, 32'h3F00_0000, 0, 0,0,0, 0);
-            fpu_call(6'd2, 1, i[1:0], 0, 0,0,0, 64'h0010_0000_0000_0001, 64'h3FE0_0000_0000_0000, 0, 0);
         end
 
         // ---- 3. mips_mdu early-exit DIV (3 / 7 and -3 / 7) + ST_DONE stall ----
@@ -528,16 +470,7 @@ module `TB_TOP_NAME;
         imem1[pc_i] = 32'h8DAC_0000; pc_i = pc_i + 1; // lw t4, 0(t5)
         imem1[pc_i] = 32'h3C0D_8401; pc_i = pc_i + 1; // lui t5, 0x8401
         imem1[pc_i] = 32'h8DAC_0000; pc_i = pc_i + 1; // lw t4, 0(t5)
-        // FPU instructions: CVT.D.L (21,21), CVT.S.L (21,20), CTC1 enable traps -> FPU exception + MOVF/MOVT + MFC1!
-        imem1[pc_i] = 32'h46A0_0020; pc_i = pc_i + 1; // cvt.s.l f0, f0
-        imem1[pc_i] = 32'h46A0_0021; pc_i = pc_i + 1; // cvt.d.l f0, f0
-        imem1[pc_i] = 32'h3C08_0000; pc_i = pc_i + 1;
-        imem1[pc_i] = 32'h3508_0F80; pc_i = pc_i + 1;
-        imem1[pc_i] = 32'h44C8_F800; pc_i = pc_i + 1; // ctc1 t0, fcsr
-        imem1[pc_i] = 32'h4600_0091; pc_i = pc_i + 1; // movf.s f2, f0, fcc0
-        imem1[pc_i] = 32'h4601_0091; pc_i = pc_i + 1; // movt.s f2, f0, fcc0
-        imem1[pc_i] = 32'h440B_0000; pc_i = pc_i + 1; // mfc1 t3, f0
-        // HWRena/EBase PRBS bits AFTER FPU/LL/SC
+        // HWRena/EBase/UserLocal/Context PRBS bits AFTER LL/SC
         imem1[pc_i] = 32'h3C08_FFFF; pc_i = pc_i + 1;
         imem1[pc_i] = 32'h3508_FFFF; pc_i = pc_i + 1;
         imem1[pc_i] = 32'h4088_3800; pc_i = pc_i + 1; // mtc0 HWRena
@@ -567,10 +500,10 @@ module `TB_TOP_NAME;
         end
         c1_ibe = 0; c1_simex = 0; c1_int = 0; c1_snpv = 0; nb_resp_mode = 1'b0;
 
-        // ---- 5. mips_core PRBS task context save/restore across all 16 SRS banks + UserLocal + FPRs + cached kseg0 write ----
+        // ---- 5. mips_core PRBS task context save/restore across all 31 GPRs + UserLocal + cached kseg0 write ----
         for (i = 0; i < 4096; i = i + 1) cmem[i] = 32'd0;
         pc_i = 0;
-        cmem[pc_i] = 32'h3C08_3400; pc_i = pc_i + 1; // CU1=1, FR=1
+        cmem[pc_i] = 32'h3C08_1000; pc_i = pc_i + 1; // CU0=1, BEV=0
         cmem[pc_i] = 32'h4088_6000; pc_i = pc_i + 1;
         cmem[pc_i] = 32'h0000_00C0; pc_i = pc_i + 1; // ehb
         // Load prbs pattern words from uncached 0xA000_1000 / 0xA000_1004 AND perform cached kseg0 stores/loads (0x8000_1000..0x8000_1080)
@@ -583,33 +516,19 @@ module `TB_TOP_NAME;
         cmem[pc_i] = 32'h8D6B_1020; pc_i = pc_i + 1; // lw t3, 0x1020(t3)
         cmem[pc_i] = 32'h4088_2002; pc_i = pc_i + 1; // mtc0 t0, UserLocal
         cmem[pc_i] = 32'h4088_2000; pc_i = pc_i + 1; // mtc0 t0, Context
-        for (rr = 0; rr < 32; rr = rr + 1) begin
-            cmem[pc_i] = {6'h11, 5'b00100, 5'd8, rr[4:0], 11'd0}; pc_i = pc_i + 1; // mtc1 t0, f[rr]
-            cmem[pc_i] = {6'h11, 5'b00111, 5'd9, rr[4:0], 11'd0}; pc_i = pc_i + 1; // mthc1 t1, f[rr]
-        end
-        for (bnk = 15; bnk >= 0; bnk = bnk - 1) begin
-            cmem[pc_i] = {6'h09, 5'd0, 5'd11, 6'd0, bnk[3:0], 6'd0}; pc_i = pc_i + 1; // SRSCtl.PSS
-            cmem[pc_i] = 32'h408B_6002; pc_i = pc_i + 1; // mtc0 t3, SRSCtl
-            cmem[pc_i] = 32'h0000_00C0; pc_i = pc_i + 1; // ehb
-            for (rr = 1; rr < 32; rr = rr + 1) begin
-                cmem[pc_i] = {6'b010000, 5'b01110, (rr[0] ? 5'd8 : 5'd9), rr[4:0], 11'd0}; pc_i = pc_i + 1; // wrpgpr
-            end
-        end
         for (rr = 1; rr < 32; rr = rr + 1) begin
             if (rr != 8 && rr != 9 && rr != 10) begin
                 cmem[pc_i] = {6'h00, 5'd0, (rr[0] ? 5'd8 : 5'd9), rr[4:0], 5'd0, 6'h21}; pc_i = pc_i + 1; // addu
             end
         end
-        cmem[pc_i] = 32'h1000_FFFE - pc_i + 3; pc_i = pc_i + 1; // branch back to lw t0/t1! (wait exact offset below)
-        // Overwrite with clean absolute jump back to instruction index 3 (PC=0x0000_000C or kseg 0x8000_000C)
-        cmem[pc_i - 1] = 32'h0800_0003; // j 0x0000_000C
-        cmem[pc_i]     = 32'h0000_0000; pc_i = pc_i + 1;
+        cmem[pc_i] = 32'h0800_0003; pc_i = pc_i + 1; // j 0x0000_000C
+        cmem[pc_i] = 32'h0000_0000; pc_i = pc_i + 1;
 
         cr_rst_n = 0; cr_sch_en = 1; cr_mask = 4'hF; cr_sch_tmr = 0; cr_sch_ipi = 0; cr_sch_yld = 0;
         repeat(4) @(posedge clk); cr_rst_n = 1'b1;
         for (i = 0; i < 4; i = i + 1) begin
             cmem[32'h1000>>2] = prbs[i]; cmem[32'h1004>>2] = prbs[(i+1)&3];
-            repeat(1800) @(posedge clk); // run program loop long enough to populate all 16 SRS banks + FPRs
+            repeat(300) @(posedge clk); // run program loop long enough to populate all 31 GPRs
             @(negedge clk); cr_sch_tmr = 1; @(posedge clk); @(negedge clk); cr_sch_tmr = 0;
             repeat(60) @(posedge clk);
         end

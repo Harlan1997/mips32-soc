@@ -172,22 +172,6 @@ bind l1_cache_nb cov_l1_cache_nb u_cov_l1_cache_nb (
 );
 `endif
 
-`ifdef COV_BIND_FPU
-bind mips_fpu cov_fpu_ieee u_cov_fpu_ieee (
-    .op                (op),
-    .a                 (a),
-    .b                 (b),
-    .fmt_double        (fmt_double),
-    .rounding_mode     (rounding_mode),
-    .flush_subnormals  (flush_subnormals),
-    .a_double          (a_double),
-    .b_double          (b_double),
-    .exception_flags   (exception_flags),
-    .compare_condition (compare_condition),
-    .compare_true      (compare_true)
-);
-`endif
-
 `ifdef COV_BIND_FABRIC
 bind axi_crossbar cov_fabric_xbar u_cov_fabric_xbar (
     .clk        (clk),

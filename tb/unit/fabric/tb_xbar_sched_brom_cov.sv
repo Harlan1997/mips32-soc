@@ -569,12 +569,12 @@ module tb_xbar_sched_brom_cov;
         .switch_valid(sc_swv), .switch_from(sc_swf), .switch_to(sc_swt),
         .ctx_save_req(sc_csreq), .ctx_save_task(sc_cst), .ctx_save_done(sc_sdone),
         .ctx_save_pc(sc_spc), .ctx_save_sp(sc_ssp), .ctx_save_status(sc_sst), .ctx_save_asid(sc_sas),
-        .ctx_save_ptebase(sc_spt), .ctx_save_srsctl(sc_ssr), .ctx_save_userlocal(sc_sul),
-        .ctx_save_gpr(sc_sgpr), .ctx_save_srs_gpr(sc_ssrs), .ctx_save_fpr(sc_sfpr), .ctx_save_fpr_hi(sc_sfprhi), .ctx_save_fcsr(sc_sfc),
+        .ctx_save_ptebase(sc_spt), .ctx_save_userlocal(sc_sul),
+        .ctx_save_gpr(sc_sgpr),
         .ctx_restore_req(sc_crreq), .ctx_restore_task(sc_crt), .ctx_restore_ack(sc_rack),
         .ctx_restore_pc(sc_rpc), .ctx_restore_sp(sc_rsp), .ctx_restore_status(sc_rstv), .ctx_restore_asid(sc_ras),
-        .ctx_restore_ptebase(sc_rpt), .ctx_restore_ptebase_valid(sc_rptv), .ctx_restore_srsctl(sc_rsr), .ctx_restore_userlocal(sc_rul),
-        .ctx_restore_gpr(sc_rgpr), .ctx_restore_srs_gpr(sc_rsrs), .ctx_restore_fpr(sc_rfpr), .ctx_restore_fpr_hi(sc_rfprhi), .ctx_restore_fcsr(sc_rfc)
+        .ctx_restore_ptebase(sc_rpt), .ctx_restore_ptebase_valid(sc_rptv), .ctx_restore_userlocal(sc_rul),
+        .ctx_restore_gpr(sc_rgpr)
     );
 
     // =========================================================================

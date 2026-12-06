@@ -4,22 +4,21 @@
 // Wave C companion testbench for mips_control remaining Condition & Branch closure
 module tb_mips_control_c5_cov;
     reg [31:0] inst = 32'd0;
-    reg        fpu_fr_enable = 1'b0;
 
     wire [4:0] alu_op, cache_op;
     wire [3:0] mdu_op, trap_op;
-    wire [2:0] mem_op, branch_op, tlb_op, fpu_condition_code;
+    wire [2:0] mem_op, branch_op, tlb_op;
     wire [1:0] reg_dst, mem_to_reg, jump_op;
     wire mdu_start, sel_mdu_out, alu_src, reg_write, imm_signed, use_sa;
-    wire mem_read, mem_write, cache_op_valid, branch_likely, fpu_branch_invert;
+    wire mem_read, mem_write, cache_op_valid, branch_likely;
     wire illegal_inst, cp0_we, is_mfc0, is_eret, is_syscall, is_break, is_di, is_ei, is_wait, is_trap;
-    wire is_movn, is_movz, is_movf, is_movt, is_rdpgpr, is_wrpgpr;
+    wire is_movn, is_movz;
 
     mips_control dut (.*);
 
-    task automatic step(input [31:0] i, input fr);
+    task automatic step(input [31:0] i, input fr_unused);
         begin
-            inst = i; fpu_fr_enable = fr; #1;
+            inst = i; #1;
         end
     endtask
 

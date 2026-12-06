@@ -126,92 +126,6 @@ module tb_mips_cpu_badvaddr_owner_context;
         end
     endtask
 
-    task automatic capture_unaligned_owner;
-        begin
-            // The MMU sees an aligned word beat, and LUXC1/SUXC1 ignore the
-            // low three effective-address bits before forming that access.
-            force u_cpu.dmem_translation_fault = 1'b1;
-            force u_cpu.exception_flush = 1'b0;
-            force u_cpu.wb_except_req = 1'b0;
-            force u_cpu.wb_arch_valid = 1'b0;
-            force u_cpu.mem_pc = 32'h8000_2000;
-            force u_cpu.mem_inst = 32'h4c83_0005; // COP1X LUXC1-shaped word
-            force u_cpu.mem_unaligned_double_mem = 1'b1;
-            force u_cpu.mem_ex_out = 32'h0040_2041;
-            force u_cpu.mem_access_addr = 32'h0040_2048;
-            force u_cpu.d_fault_capture_code = 5'h02;
-            force u_cpu.mem_mem_write = 1'b0;
-            force u_cpu.cp0_asid = 8'h2b;
-            @(posedge clk);
-            #1;
-            if (!u_cpu.d_fault_vaddr_pending_q)
-                fail("unaligned fault owner was not captured");
-            if (u_cpu.d_fault_vaddr_q !== 32'h0040_2040)
-                fail("COP1X fault owner did not retain the aligned effective address");
-            release u_cpu.dmem_translation_fault;
-            release u_cpu.exception_flush;
-            release u_cpu.wb_except_req;
-            release u_cpu.wb_arch_valid;
-            release u_cpu.mem_pc;
-            release u_cpu.mem_inst;
-            release u_cpu.mem_unaligned_double_mem;
-            release u_cpu.mem_ex_out;
-            release u_cpu.mem_access_addr;
-            release u_cpu.d_fault_capture_code;
-            release u_cpu.mem_mem_write;
-            release u_cpu.cp0_asid;
-
-            // Clear the first token before starting the independent phase-1
-            // fault case.
-            ctx_restore_req = 1'b1;
-            @(posedge clk);
-            #1;
-            ctx_restore_req = 1'b0;
-
-            // A fault on the second aligned COP1X beat belongs to the next
-            // virtual page.  BadVAddr must follow the phase-specific address
-            // used by the MMU rather than the operation's aligned base.
-            force u_cpu.dmem_translation_fault = 1'b1;
-            force u_cpu.exception_flush = 1'b0;
-            force u_cpu.wb_except_req = 1'b0;
-            force u_cpu.wb_arch_valid = 1'b0;
-            force u_cpu.mem_pc = 32'h8000_2000;
-            force u_cpu.mem_inst = 32'h4c83_0005;
-            force u_cpu.mem_unaligned_double_mem = 1'b1;
-            force u_cpu.mem_double_phase = 2'd1;
-            force u_cpu.mem_double_base_addr = 32'h0040_2ffc;
-            force u_cpu.mem_access_addr = 32'h0040_3000;
-            force u_cpu.d_fault_capture_code = 5'h02;
-            force u_cpu.mem_mem_write = 1'b0;
-            force u_cpu.cp0_asid = 8'h2b;
-            @(posedge clk);
-            #1;
-            if (!u_cpu.d_fault_vaddr_pending_q)
-                fail("second-beat COP1X fault owner was not captured");
-            if (u_cpu.d_fault_vaddr_q !== 32'h0040_3000)
-                fail("COP1X second-beat fault owner did not retain phase address");
-            release u_cpu.dmem_translation_fault;
-            release u_cpu.exception_flush;
-            release u_cpu.wb_except_req;
-            release u_cpu.wb_arch_valid;
-            release u_cpu.mem_pc;
-            release u_cpu.mem_inst;
-            release u_cpu.mem_unaligned_double_mem;
-            release u_cpu.mem_double_phase;
-            release u_cpu.mem_double_base_addr;
-            release u_cpu.mem_access_addr;
-            release u_cpu.d_fault_capture_code;
-            release u_cpu.mem_mem_write;
-            release u_cpu.cp0_asid;
-            ctx_restore_req = 1'b1;
-            repeat (2) @(posedge clk);
-            #1;
-            if (u_cpu.d_fault_vaddr_pending_q !== 1'b0)
-                fail("unaligned owner survived cleanup");
-            ctx_restore_req = 1'b0;
-        end
-    endtask
-
     initial begin
         clk = 1'b0;
         rst_n = 1'b0;
@@ -259,8 +173,6 @@ module tb_mips_cpu_badvaddr_owner_context;
         #1;
         require_clear("reset retained a stale owner");
         rst_n = 1'b1;
-
-        capture_unaligned_owner();
 
         // 1. A younger MEM translation fault must not overwrite a live older owner.
         capture_owner();

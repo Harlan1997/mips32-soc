@@ -2,7 +2,7 @@
 `include "soc_config.vh"
 
 // Wave E: CPU / ROB-FIFO / FPU / MDU / TLB / MMU / PTW Closure
-// Closes mips_rob_fifo L332 2'b11, mips_fpu subnormal shift/double Conds, mips_tlb all 7 PageMasks x G,
+// Closes mips_rob_fifo L332 2'b11, mips_tlb all 7 PageMasks x G,
 // mips_mmu all segs/privs/faults, mips_page_table_walker A/D & faults, mips_mdu 13 ops x sign/zero,
 // and mips_cpu BEV/VEIC/VInt/WAIT/DelaySlot/Exception/ISA classes.
 module tb_wave_e_cpu_fpu_mmu_cov;
@@ -47,21 +47,6 @@ module tb_wave_e_cpu_fpu_mmu_cov;
         .wb_valid(rn_wv), .wb_waddr(), .wb_rd_addr(), .wb_cp0_raddr(), .wb_cp0_sel(), .wb_reg_write(), .wb_cp0_we(), .wb_is_eret(), .wb_tlb_op(),
         .wb_except_req(), .wb_except_code(), .wb_except_is_data(), .wb_except_is_tlb_refill(), .wb_bd(), .wb_delay_slot_next_pc(), .wb_delay_slot_branch_inst(), .wb_mem_to_reg(),
         .alloc_tag(rn_at), .alloc_ready(rn_ar), .head_ready(rn_hr), .busy(rn_b), .wb_tag(rn_wt)
-    );
-
-    // -------------------------------------------------------------------------
-    // 2. Standalone mips_fpu (full IEEE corner sweep)
-    // -------------------------------------------------------------------------
-    reg  [5:0]  f_op = 0; reg [31:0] f_a = 0, f_b = 0, f_c = 0;
-    reg  [3:0]  f_cc = 0; reg f_dbl = 0; reg [1:0] f_rm = 0; reg f_fs = 0;
-    reg  [63:0] f_ad = 0, f_bd = 0, f_cd = 0;
-    wire [31:0] f_res, f_rw; wire [63:0] f_rdbl; wire f_ctrue; wire [4:0] f_flg;
-
-    mips_fpu u_fpu (
-        .op(f_op), .a(f_a), .b(f_b), .result(f_res), .compare_true(f_ctrue),
-        .compare_condition(f_cc), .fmt_double(f_dbl), .rounding_mode(f_rm), .flush_subnormals(f_fs),
-        .a_double(f_ad), .b_double(f_bd), .c(f_c), .c_double(f_cd),
-        .result_double(f_rdbl), .result_word(f_rw), .exception_flags(f_flg)
     );
 
     // -------------------------------------------------------------------------
@@ -138,10 +123,9 @@ module tb_wave_e_cpu_fpu_mmu_cov;
         .sim_exception_req(1'b0), .sim_exception_code(5'd0), .external_vec_id(c_vec),
         .coh_snoop_valid(c_snpv), .coh_snoop_addr(32'h0000_0100),
         .ctx_save_req(1'b0), .ctx_save_done(), .ctx_save_pc(), .ctx_save_status(), .ctx_save_asid(), .ctx_save_ptebase(),
-        .ctx_save_srsctl(), .ctx_save_userlocal(), .ctx_save_gpr(), .ctx_save_srs_gpr(), .ctx_save_fpr(), .ctx_save_fpr_hi(), .ctx_save_fcsr(),
+        .ctx_save_userlocal(), .ctx_save_gpr(),
         .ctx_restore_req(1'b0), .ctx_restore_pc(32'd0), .ctx_restore_status(32'd0), .ctx_restore_asid(8'd0), .ctx_restore_ptebase(32'd0),
-        .ctx_restore_ptebase_valid(1'b0), .ctx_restore_srsctl(32'd0), .ctx_restore_userlocal(32'd0), .ctx_restore_gpr(1024'd0),
-        .ctx_restore_srs_gpr(16384'd0), .ctx_restore_set(4'd0), .ctx_restore_fpr(1024'd0), .ctx_restore_fpr_hi(1024'd0), .ctx_restore_fcsr(32'd0),
+        .ctx_restore_ptebase_valid(1'b0), .ctx_restore_userlocal(32'd0), .ctx_restore_gpr(1024'd0),
         .ctx_restore_ack(),
         .hardware_walker_enable(1'b0), .hardware_walker_ptbr(32'd0),
         .ptw_mem_valid(), .ptw_mem_addr(), .ptw_mem_write_valid(), .ptw_mem_write_addr(), .ptw_mem_write_data(),
@@ -165,22 +149,6 @@ module tb_wave_e_cpu_fpu_mmu_cov;
     end
 
     integer i, j, k, pc;
-    localparam logic [31:0] FP32_POOL [0:5] = '{
-        32'h0000_0000, // +0
-        32'h0000_0001, // subnormal min
-        32'h3F80_0000, // +1.0 (normal)
-        32'hBF80_0000, // -1.0 (normal)
-        32'h7F80_0000, // +Inf
-        32'h7FC0_0001  // qNaN
-    };
-    localparam logic [63:0] FP64_POOL [0:5] = '{
-        64'h0000_0000_0000_0000, // +0
-        64'h0000_0000_0000_0003, // subnormal with odd LSB
-        64'h3FF0_0000_0000_0000, // +1.0
-        64'hBFF0_0000_0000_0000, // -1.0
-        64'h7FF0_0000_0000_0000, // +Inf
-        64'h7FF8_0000_0000_0001  // qNaN
-    };
     localparam logic [15:0] PMASKS [0:6] = '{
         16'h0000, 16'h0003, 16'h000F, 16'h003F, 16'h00FF, 16'h03FF, 16'h0FFF
     };
@@ -200,40 +168,6 @@ module tb_wave_e_cpu_fpu_mmu_cov;
         @(negedge clk); r_av = 1; r_raa = 0; r_cv = 1; r_ctag = rn_at; @(posedge clk); // complete prev while alloc
         @(negedge clk); r_av = 1; r_raa = 1; r_cv = 0; @(posedge clk);
         @(negedge clk); r_av = 0; repeat(4) @(posedge clk);
-
-        // 2. mips_fpu full sweep (all op classes x S/D x 4 RM x FS x specials + subnormal double shifts)
-        for (i = 0; i <= 40; i = i + 1) begin
-            for (k = 0; k < 4; k = k + 1) begin
-                #1 f_op = i[5:0]; f_rm = k[1:0]; f_fs = k[0]; f_cc = i[3:0];
-                f_dbl = 1'b0; f_a = FP32_POOL[i % 6]; f_b = FP32_POOL[(i + k) % 6]; f_c = 32'h4000_0000; #1;
-                f_dbl = 1'b1; f_ad = FP64_POOL[i % 6]; f_bd = FP64_POOL[(i + k) % 6]; f_cd = 64'h4000_0000_0000_0000; #1;
-            end
-        end
-        // Extra IEEE subnormal double & CVT.S.D subnormal + overflow + underflow + div0 + invalid
-        for (k = 0; k < 4; k = k + 1) begin
-            #1 f_rm = k[1:0]; f_fs = 1'b0; f_dbl = 1'b1; f_op = 6'd2; // MUL -> subnormal & overflow & underflow
-            f_ad = 64'h0010_0000_0000_0003; f_bd = 64'h3FE0_0000_0000_0001; #1; // ~0.5 * 2^-1022 -> subnormal w/ guard+sticky
-            f_ad = 64'hBFE0_0000_0000_0001; f_bd = 64'h0010_0000_0000_0003; #1; // negative subnormal
-            f_ad = 64'h7FE0_0000_0000_0000; f_bd = 64'h4010_0000_0000_0000; #1; // double overflow
-            f_ad = 64'h0010_0000_0000_0000; f_bd = 64'h0010_0000_0000_0000; #1; // double underflow
-            f_op = 6'd15; // OP_CVT_S_D subnormal result (~2^-130)
-            f_ad = 64'h37D0_0000_0000_0001; #1;
-            f_op = 6'd3; f_ad = 64'h3FF0_0000_0000_0000; f_bd = 64'd0; #1; // div by zero
-            f_op = 6'd4; f_ad = 64'hBFF0_0000_0000_0000; #1; // sqrt(-1) -> invalid
-            // Extra NMADD/NMSUB finite, double subnormal right-shift/round-up, round_double_real RM=1..3
-            f_dbl = 1'b0; f_op = 6'd27; f_a = 32'h3FC0_0000; f_b = 32'h4000_0000; f_c = 32'h3F80_0000; #1; // NMADD.S
-            f_op = 6'd28; #1; // NMSUB.S
-            f_op = 6'd0; f_a = 32'h007F_FFFF; f_b = 32'h0000_0001; #1; // single max-subnormal + min-subnormal -> min-normal
-            f_dbl = 1'b1; f_op = 6'd27; f_ad = 64'h3FF8_0000_0000_0000; f_bd = 64'h4000_0000_0000_0000; f_cd = 64'h3FF0_0000_0000_0000; #1; // NMADD.D
-            f_op = 6'd28; #1; // NMSUB.D
-            f_op = 6'd0; f_ad = 64'h000F_FFFF_FFFF_FFFF; f_bd = 64'h0000_0000_0000_0001; #1; // double max-subnormal -> min-normal
-            f_op = 6'd25; f_ad = 64'h0010_0000_0000_0001; f_bd = 64'h3F80_0000_0000_0001; f_cd = 64'h0010_0000_0000_0000; #1; // subnormal FMA right shift
-            f_op = 6'd23; f_ad = 64'h4008_0000_0000_0000; #1; // RECIP.D +3.0
-            f_ad = 64'hC008_0000_0000_0000; #1; // RECIP.D -3.0
-            f_op = 6'd24; f_ad = 64'h4000_0000_0000_0000; #1; // RSQRT.D +2.0
-            f_op = 6'd30; f_ad = 64'h0080_0000_0000_0003; #1; // CVT.D.L +large inexact
-            f_ad = 64'hFF7F_FFFF_FFFF_FFFD; #1; // CVT.D.L -large inexact
-        end
 
         // 3. mips_mdu all 13 ops x 3x3 sign/zero classes
         m_rst_n = 0; repeat(3) @(posedge clk); m_rst_n = 1;

@@ -47,8 +47,6 @@ COMMERCIAL_SUBSYSTEM_GROUPS = [
     "soc_func_cov_pkg::cov_cache_holders::cache_dcache_maint_snoop_cg",
     "soc_func_cov_pkg::cov_cache_holders::cache_l1_nb_cg",
     "soc_func_cov_pkg::cov_cache_holders::cache_l2_cg",
-    "soc_func_cov_pkg::cov_fpu_holders::fpu_op_prec_rm_cg",
-    "soc_func_cov_pkg::cov_fpu_holders::fpu_special_flags_cg",
     "soc_func_cov_pkg::cov_periph_holders::fabric_xbar_cg",
     "soc_func_cov_pkg::cov_periph_holders::periph_ddr4_cg",
     "soc_func_cov_pkg::cov_periph_holders::periph_qspi_cg",
