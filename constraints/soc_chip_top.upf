@@ -59,17 +59,17 @@ create_power_switch SW_CORE0 \
     -domain PD_CORE0 \
     -input_supply_port  {in  VDD_AON} \
     -output_supply_port {out VDD_CORE0_SW} \
-    -control_port       {sleep u_soc_impl/u_peripheral_subsystem/u_smp_ctrl/core0_pwr_sleep} \
-    -on_state           {ON  in {!sleep}} \
-    -off_state          {OFF {sleep}}
+    -control_port       {pwr_en u_soc_impl/u_peripheral_subsystem/u_pmu/core0_pwr_sw_en} \
+    -on_state           {ON  in {pwr_en}} \
+    -off_state          {OFF {!pwr_en}}
 
 create_power_switch SW_CORE1 \
     -domain PD_CORE1 \
     -input_supply_port  {in  VDD_AON} \
     -output_supply_port {out VDD_CORE1_SW} \
-    -control_port       {sleep u_soc_impl/u_peripheral_subsystem/u_smp_ctrl/core1_soft_reset} \
-    -on_state           {ON  in {!sleep}} \
-    -off_state          {OFF {sleep}}
+    -control_port       {pwr_en u_soc_impl/u_peripheral_subsystem/u_pmu/core1_pwr_sw_en} \
+    -on_state           {ON  in {pwr_en}} \
+    -off_state          {OFF {!pwr_en}}
 
 # ------------------------------------------------------------------------------
 # 4. Isolation Strategies (Clamp Switchable Core Outputs to 0 When Powered Off)
@@ -78,6 +78,8 @@ set_isolation ISO_CORE0 \
     -domain PD_CORE0 \
     -isolation_power_net  VDD_AON \
     -isolation_ground_net VSS \
+    -isolation_signal     u_soc_impl/u_peripheral_subsystem/u_pmu/core0_iso_en \
+    -isolation_sense      high \
     -clamp_value 0 \
     -applies_to outputs \
     -location parent
@@ -86,6 +88,8 @@ set_isolation ISO_CORE1 \
     -domain PD_CORE1 \
     -isolation_power_net  VDD_AON \
     -isolation_ground_net VSS \
+    -isolation_signal     u_soc_impl/u_peripheral_subsystem/u_pmu/core1_iso_en \
+    -isolation_sense      high \
     -clamp_value 0 \
     -applies_to outputs \
     -location parent

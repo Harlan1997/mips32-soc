@@ -21,6 +21,7 @@ rtl/clock/async_fifo.v
 rtl/clock/apb_async_bridge.v
 rtl/clock/axi_async_bridge.v
 rtl/clock/clkgate_icg.v
+rtl/clock/dft_occ_mbist_ctrl.v
 rtl/clock/gray_counter.v
 rtl/clock/handshake_sync.v
 rtl/clock/mux_sync.v
@@ -77,6 +78,7 @@ rtl/axi/axi_crossbar.v
 rtl/axi/axi_id_tracker.v
 rtl/axi/axi_read_timeout_guard.v
 rtl/axi/axi_width_converter_32_64.v
+rtl/axi/axi_security_firewall.v
 
 // Cache & SRAM macro wrappers
 rtl/cache/sram_sp_wrapper.v
@@ -102,6 +104,8 @@ rtl/ddr/ddr_subsys_wrapper.v
 rtl/perips/apb_axi_dma.v
 rtl/perips/apb_boot_status.v
 rtl/perips/apb_crypto_engine.v
+rtl/perips/apb_efuse_ctrl.v
+rtl/perips/apb_pmu.v
 rtl/perips/apb_ddr4_status.v
 rtl/perips/apb_gpio.v
 rtl/perips/apb_i2c_master.v

@@ -1,4 +1,4 @@
-# ASIC Physical Backend Handoff Guide (`soc_chip_top` — v3.4.0)
+# ASIC Physical Backend Handoff Guide (`soc_chip_top` — v4.0.0)
 
 本文件为 `mips32-soc` 双核商用网关 ASIC 芯片面向后端综合（DC/Genus）与物理实现（ICC2/Innovus）的标准交付包索引。
 
@@ -6,7 +6,7 @@
 
 | 交付项 | 路径 | 说明 |
 |---|---|---|
-| **纯可综合 RTL 清单** | [filelists/synth.f](../filelists/synth.f) | 133 个纯可综合 RTL 文件（0 行为模型、0 `initial`、0 异步读 SRAM、0 未保护 `$readmemh`） |
+| **纯可综合 RTL 清单** | [filelists/synth.f](../filelists/synth.f) | 137 个纯可综合 RTL 文件（0 行为模型、0 `initial`、0 异步读 SRAM、0 未保护 `$readmemh`） |
 | **流片顶层** | [rtl/soc_chip_top.v](../rtl/soc_chip_top.v) | 方向化 Pad Ring、PLL/3域异步复位、DFT/MBIST collar、双核 SMP + 64-bit 主存可选（`SOC_AXI64_ENABLE`） |
 | **时序约束（SDC 2.1）** | [constraints/soc_chip_top.sdc](../constraints/soc_chip_top.sdc) | `sys_clk` 200 MHz、`rmii_clk` 50 MHz、`jtag_tck` 25 MHz、异步时钟组、DFT/Reset 伪路径、IO 时序预算 |
 | **低功耗意图（UPF 2.1）** | [constraints/soc_chip_top.upf](../constraints/soc_chip_top.upf) | `PD_TOP`（AON）+ `PD_CORE0` / `PD_CORE1` 可关断域、隔离策略与 3 态 PST |

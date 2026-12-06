@@ -279,6 +279,9 @@ module soc_peripheral_subsystem #(
     wire qspi_sel  = apb_psel & apb_page0 & (apb_paddr[15:12] == 4'h5); // 0x4000_5000
     wire ddr4_status_sel = apb_psel & apb_page0 & (apb_paddr[15:8] == 8'h60);  // 0x4000_6000
     wire ddr4_cfg_sel    = apb_psel & apb_page0 & (apb_paddr[15:8] == 8'h61);  // 0x4000_6100
+    wire crypto_sel      = apb_psel & apb_page0 & (apb_paddr[15:8] == 8'h64);  // 0x4000_6400
+    wire efuse_sel       = apb_psel & apb_page0 & (apb_paddr[15:8] == 8'h68);  // 0x4000_6800
+    wire pmu_sel         = apb_psel & apb_page0 & (apb_paddr[15:8] == 8'h6C);  // 0x4000_6C00
     assign ddr4_cfg_psel    = ddr4_cfg_sel;
     assign ddr4_cfg_penable = apb_penable;
     assign ddr4_cfg_pwrite  = apb_pwrite;
@@ -296,11 +299,11 @@ module soc_peripheral_subsystem #(
     wire fault_sel = ENABLE_APB_FAULT_INJECTOR & apb_psel & apb_page0 & (apb_paddr[15:12] == 4'hF); // 0x4000_F000
 
     wire [31:0] uart_prdata, timer_prdata, gpio_prdata, dma_prdata, pic_prdata, qspi_prdata, ddr4_status_prdata, wdt_prdata, boot_status_prdata, perf_prdata, fault_prdata, ipi_prdata, ipi_core1_prdata;
-    wire [31:0] i2c_prdata, eth_prdata, smp_ctrl_prdata;
+    wire [31:0] i2c_prdata, eth_prdata, smp_ctrl_prdata, crypto_prdata, efuse_prdata, pmu_prdata;
     wire uart_pready, timer_pready, gpio_pready, dma_pready, pic_pready, qspi_pready, ddr4_status_pready, wdt_pready, boot_status_pready, perf_pready, fault_pready, ipi_pready, ipi_core1_pready;
-    wire i2c_pready, eth_pready, smp_ctrl_pready;
+    wire i2c_pready, eth_pready, smp_ctrl_pready, crypto_pready, efuse_pready, pmu_pready;
     wire uart_pslverr, timer_pslverr, gpio_pslverr, dma_pslverr, pic_pslverr, qspi_pslverr, ddr4_status_pslverr, wdt_pslverr, boot_status_pslverr, perf_pslverr, fault_pslverr, ipi_pslverr, ipi_core1_pslverr;
-    wire i2c_pslverr, eth_pslverr, smp_ctrl_pslverr;
+    wire i2c_pslverr, eth_pslverr, smp_ctrl_pslverr, crypto_pslverr, efuse_pslverr, pmu_pslverr;
 
     assign apb_prdata  = uart_sel ? uart_prdata :
                          timer_sel ? timer_prdata :
@@ -310,6 +313,9 @@ module soc_peripheral_subsystem #(
                          qspi_sel ? qspi_prdata :
                          ddr4_status_sel ? ddr4_status_prdata :
                          ddr4_cfg_sel    ? ddr4_cfg_prdata :
+                         crypto_sel      ? crypto_prdata :
+                         efuse_sel       ? efuse_prdata :
+                         pmu_sel         ? pmu_prdata :
                          wdt_sel ? wdt_prdata :
                          boot_status_sel ? boot_status_prdata :
                          mmu_context_sel ? mmu_context_prdata :
@@ -328,6 +334,9 @@ module soc_peripheral_subsystem #(
                          qspi_sel ? qspi_pready :
                          ddr4_status_sel ? ddr4_status_pready :
                          ddr4_cfg_sel    ? ddr4_cfg_pready :
+                         crypto_sel      ? crypto_pready :
+                         efuse_sel       ? efuse_pready :
+                         pmu_sel         ? pmu_pready :
                          wdt_sel ? wdt_pready :
                          boot_status_sel ? boot_status_pready :
                          mmu_context_sel ? mmu_context_pready :
@@ -346,6 +355,9 @@ module soc_peripheral_subsystem #(
                          qspi_sel ? qspi_pslverr :
                          ddr4_status_sel ? ddr4_status_pslverr :
                          ddr4_cfg_sel    ? ddr4_cfg_pslverr :
+                         crypto_sel      ? crypto_pslverr :
+                         efuse_sel       ? efuse_pslverr :
+                         pmu_sel         ? pmu_pslverr :
                          wdt_sel ? wdt_pslverr :
                          boot_status_sel ? boot_status_pslverr :
                          mmu_context_sel ? mmu_context_pslverr :
@@ -699,8 +711,89 @@ module soc_peripheral_subsystem #(
     wire i2c_irq;
     wire eth_irq;
     wire smp_ipi_irq_c0;
+    wire crypto_irq;
     wire ddr4_ecc_irq = ddr4_fatal_error | ddr4_ecc_uncorrectable_error;
-    wire [31:0] irq_sources = {22'd0, fabric_timeout_irq, smp_ipi_irq_c0, eth_irq, i2c_irq, ddr4_ecc_irq, qspi_irq, dma_int, timer_int, uart_tx_int, uart_rx_int};
+    wire [31:0] irq_sources = {21'd0, crypto_irq, fabric_timeout_irq, smp_ipi_irq_c0, eth_irq, i2c_irq, ddr4_ecc_irq, qspi_irq, dma_int, timer_int, uart_tx_int, uart_rx_int};
+
+    // -----------------------------------------------------------------------
+    // 0x4000_6400: Hardware Security Crypto Accelerator (AES-128 + SHA-256 + TRNG)
+    // 0x4000_6800: OTP / eFuse Root-of-Trust Controller
+    // 0x4000_6C00: UPF Power Management & Peripheral Clock-Gating Sequencer
+    // -----------------------------------------------------------------------
+    apb_crypto_engine u_crypto (
+        .pclk    (clk),
+        .presetn (periph_rst_n),
+        .psel    (crypto_sel),
+        .penable (apb_penable),
+        .pwrite  (apb_pwrite),
+        .paddr   (apb_paddr[7:0]),
+        .pwdata  (apb_pwdata),
+        .prdata  (crypto_prdata),
+        .pready  (crypto_pready),
+        .pslverr (crypto_pslverr),
+        .irq     (crypto_irq)
+    );
+
+    wire [1:0]   efuse_lcs_unused;
+    wire         efuse_jtag_lock_unused, efuse_sec_boot_unused;
+    wire [127:0] efuse_root_key_unused;
+    wire [31:0]  efuse_trim_unused;
+    apb_efuse_ctrl u_efuse (
+        .pclk             (clk),
+        .presetn          (periph_rst_n),
+        .psel             (efuse_sel),
+        .penable          (apb_penable),
+        .pwrite           (apb_pwrite),
+        .paddr            (apb_paddr[7:0]),
+        .pwdata           (apb_pwdata),
+        .prdata           (efuse_prdata),
+        .pready           (efuse_pready),
+        .pslverr          (efuse_pslverr),
+        .lcs_state        (efuse_lcs_unused),
+        .jtag_lock_active (efuse_jtag_lock_unused),
+        .sec_boot_en      (efuse_sec_boot_unused),
+        .hw_root_key      (efuse_root_key_unused),
+        .analog_trim      (efuse_trim_unused)
+    );
+
+    wire       pmu_c0_qreqn, pmu_c0_clk_en, pmu_c0_iso_en, pmu_c0_ret1n, pmu_c0_pwr_sw_en;
+    wire       pmu_c1_qreqn, pmu_c1_clk_en, pmu_c1_iso_en, pmu_c1_ret1n, pmu_c1_pwr_sw_en;
+    wire [7:0] pmu_periph_cg_en;
+    apb_pmu u_pmu (
+        .pclk             (clk),
+        .presetn          (periph_rst_n),
+        .psel             (pmu_sel),
+        .penable          (apb_penable),
+        .pwrite           (apb_pwrite),
+        .paddr            (apb_paddr[7:0]),
+        .pwdata           (apb_pwdata),
+        .prdata           (pmu_prdata),
+        .pready           (pmu_pready),
+        .pslverr          (pmu_pslverr),
+        .core0_wake_irq   (cpu_int),
+        .core1_wake_irq   (smp_ipi_irq_c1 | smp_ext_irq_c1),
+        .core0_qreqn      (pmu_c0_qreqn),
+        .core0_qacceptn   (pmu_c0_qreqn),
+        .core0_qdeny      (1'b0),
+        .core0_clk_en     (pmu_c0_clk_en),
+        .core0_iso_en     (pmu_c0_iso_en),
+        .core0_ret1n      (pmu_c0_ret1n),
+        .core0_pwr_sw_en  (pmu_c0_pwr_sw_en),
+        .core0_pwr_sw_ack (pmu_c0_pwr_sw_en),
+        .core1_qreqn      (pmu_c1_qreqn),
+        .core1_qacceptn   (pmu_c1_qreqn),
+        .core1_qdeny      (1'b0),
+        .core1_clk_en     (pmu_c1_clk_en),
+        .core1_iso_en     (pmu_c1_iso_en),
+        .core1_ret1n      (pmu_c1_ret1n),
+        .core1_pwr_sw_en  (pmu_c1_pwr_sw_en),
+        .core1_pwr_sw_ack (pmu_c1_pwr_sw_en),
+        .periph_cg_en     (pmu_periph_cg_en)
+    );
+    wire _unused_p0_sideband = &{1'b0, efuse_lcs_unused, efuse_jtag_lock_unused, efuse_sec_boot_unused,
+                                 efuse_root_key_unused, efuse_trim_unused,
+                                 pmu_c0_clk_en, pmu_c0_iso_en, pmu_c0_ret1n,
+                                 pmu_c1_clk_en, pmu_c1_iso_en, pmu_c1_ret1n, pmu_periph_cg_en};
     wire [31:0] smp_irq_out_c0;
     wire [31:0] smp_irq_out_c1;
 
