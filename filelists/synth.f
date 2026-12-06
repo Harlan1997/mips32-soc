@@ -76,6 +76,7 @@ rtl/axi/axi_timeout_guard.v
 rtl/axi/axi_crossbar.v
 rtl/axi/axi_id_tracker.v
 rtl/axi/axi_read_timeout_guard.v
+rtl/axi/axi_width_converter_32_64.v
 
 // Cache & SRAM macro wrappers
 rtl/cache/sram_sp_wrapper.v

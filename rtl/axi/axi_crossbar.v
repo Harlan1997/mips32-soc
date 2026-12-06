@@ -61,8 +61,8 @@ module axi_crossbar #(
     input  wire [N_M-1:0]        m_awvalid,
     output wire [N_M-1:0]        m_awready,
     // Write data
-    input  wire [N_M*DW-1:0]     m_wdata,
-    input  wire [N_M*4-1:0]      m_wstrb,
+    input  wire [N_M*DW-1:0]      m_wdata,
+    input  wire [N_M*(DW/8)-1:0]  m_wstrb,
     input  wire [N_M-1:0]        m_wlast,
     input  wire [N_M-1:0]        m_wvalid,
     output wire [N_M-1:0]        m_wready,
@@ -102,8 +102,8 @@ module axi_crossbar #(
     output wire [N_S*3-1:0]      s_awprot,
     output wire [N_S-1:0]        s_awvalid,
     input  wire [N_S-1:0]        s_awready,
-    output wire [N_S*DW-1:0]     s_wdata,
-    output wire [N_S*4-1:0]      s_wstrb,
+    output wire [N_S*DW-1:0]      s_wdata,
+    output wire [N_S*(DW/8)-1:0]  s_wstrb,
     output wire [N_S-1:0]        s_wlast,
     output wire [N_S-1:0]        s_wvalid,
     input  wire [N_S-1:0]        s_wready,
@@ -814,9 +814,11 @@ module axi_crossbar #(
         end
     end
 
+    localparam integer SW = DW / 8;
+
     generate for (gs=0; gs<N_S; gs=gs+1) begin: g_w_drive
         assign s_wdata [gs*DW +: DW] = m_wdata[wdrive_mid[gs]*DW +: DW];
-        assign s_wstrb [gs*4  +: 4 ] = m_wstrb[wdrive_mid[gs]*4  +: 4];
+        assign s_wstrb [gs*SW +: SW] = m_wstrb[wdrive_mid[gs]*SW +: SW];
         assign s_wlast [gs]          = m_wlast[wdrive_mid[gs]];
         assign s_wvalid[gs]          = wdrive_v[gs] && m_wvalid[wdrive_mid[gs]];
     end endgenerate

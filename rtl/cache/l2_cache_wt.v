@@ -27,8 +27,8 @@ module l2_cache_wt #(
     input  wire [3:0]            s_awcache,
     input  wire                  s_awvalid,
     output reg                   s_awready,
-    input  wire [DATA_WIDTH-1:0] s_wdata,
-    input  wire [3:0]            s_wstrb,
+    input  wire [DATA_WIDTH-1:0]     s_wdata,
+    input  wire [(DATA_WIDTH/8)-1:0] s_wstrb,
     input  wire                  s_wlast,
     input  wire                  s_wvalid,
     output reg                   s_wready,
@@ -59,8 +59,8 @@ module l2_cache_wt #(
     output reg  [1:0]            m_awburst,
     output reg                   m_awvalid,
     input  wire                  m_awready,
-    output reg  [DATA_WIDTH-1:0] m_wdata,
-    output reg  [3:0]            m_wstrb,
+    output reg  [DATA_WIDTH-1:0]     m_wdata,
+    output reg  [(DATA_WIDTH/8)-1:0] m_wstrb,
     output reg                   m_wlast,
     output reg                   m_wvalid,
     input  wire                  m_wready,
@@ -90,8 +90,12 @@ module l2_cache_wt #(
 );
 
     localparam OFFSET_BITS  = 5;
-    localparam WORD_BITS    = OFFSET_BITS - 2;         // 3
-    localparam WORDS_PER_LN = (1 << WORD_BITS);        // 8
+    localparam STRB_W       = DATA_WIDTH / 8;
+    localparam BEAT_SHIFT   = (DATA_WIDTH == 64) ? 3 : 2;
+    localparam WORD_BITS    = OFFSET_BITS - BEAT_SHIFT; // 3 (32b) or 2 (64b)
+    localparam WORDS_PER_LN = (1 << WORD_BITS);         // 8 (32b) or 4 (64b)
+    localparam [7:0] REFILL_LEN = (DATA_WIDTH == 64) ? 8'd3   : 8'd7;
+    localparam [2:0] BEAT_SIZE  = (DATA_WIDTH == 64) ? 3'b011 : 3'b010;
     localparam INDEX_BITS   = $clog2(SIZE_BYTES / LINE_BYTES);
     localparam NUM_SETS     = (1 << INDEX_BITS);
     localparam TAG_BITS     = ADDR_WIDTH - INDEX_BITS - OFFSET_BITS;
@@ -141,18 +145,18 @@ module l2_cache_wt #(
     reg                  uc_ar_sent;
 
     reg [DATA_WIDTH-1:0] w_buf_data;
-    reg [3:0]            w_buf_strb;
+    reg [STRB_W-1:0]     w_buf_strb;
     reg                  w_buf_last;
     reg                  w_buf_valid;
 
-    wire [ADDR_WIDTH-1:0] beat_addr    = req_addr + ({24'd0, beat_cnt} << 2);
+    wire [ADDR_WIDTH-1:0] beat_addr    = req_addr + ({24'd0, beat_cnt} << BEAT_SHIFT);
     wire [INDEX_BITS-1:0] beat_index   = beat_addr[OFFSET_BITS +: INDEX_BITS];
     wire [TAG_BITS-1:0]   beat_tag     = beat_addr[ADDR_WIDTH-1 : INDEX_BITS+OFFSET_BITS];
-    wire [WORD_BITS-1:0]  beat_wordoff = beat_addr[OFFSET_BITS-1:2];
+    wire [WORD_BITS-1:0]  beat_wordoff = beat_addr[OFFSET_BITS-1:BEAT_SHIFT];
 
-    wire [ADDR_WIDTH-1:0] next_beat_addr    = req_addr + (({24'd0, beat_cnt} + 32'd1) << 2);
+    wire [ADDR_WIDTH-1:0] next_beat_addr    = req_addr + (({24'd0, beat_cnt} + 32'd1) << BEAT_SHIFT);
     wire [INDEX_BITS-1:0] next_beat_index   = next_beat_addr[OFFSET_BITS +: INDEX_BITS];
-    wire [WORD_BITS-1:0]  next_beat_wordoff = next_beat_addr[OFFSET_BITS-1:2];
+    wire [WORD_BITS-1:0]  next_beat_wordoff = next_beat_addr[OFFSET_BITS-1:BEAT_SHIFT];
 
     wire hit = valid_ram[beat_index] && (beat_tag_rdata == beat_tag);
     wire lookup_hit = hit && !(snoop_valid && (beat_index == snoop_index) &&
@@ -214,8 +218,8 @@ module l2_cache_wt #(
             ST_R_MISS_AR: begin
                 m_arvalid = 1'b1;
                 m_araddr  = line_base;
-                m_arlen   = WORDS_PER_LN - 1;
-                m_arsize  = 3'b010;
+                m_arlen   = REFILL_LEN;
+                m_arsize  = BEAT_SIZE;
                 m_arburst = 2'b01;
             end
             ST_R_MISS_R: begin
@@ -270,7 +274,7 @@ module l2_cache_wt #(
             uc_ar_sent   <= 1'b0;
             w_buf_valid <= 1'b0;
             w_buf_data  <= {DATA_WIDTH{1'b0}};
-            w_buf_strb  <= 4'hF;
+            w_buf_strb  <= {STRB_W{1'b1}};
             w_buf_last  <= 1'b0;
             m_aw_sent   <= 1'b0;
             m_b_rcvd    <= 1'b0;
@@ -479,7 +483,7 @@ module l2_cache_wt #(
     wire l2_data_we        = l2_refill_data_we || l2_wt_data_we;
 
     wire [INDEX_BITS+WORD_BITS-1:0] l2_data_raddr =
-        idle_ar_re  ? {s_araddr[OFFSET_BITS +: INDEX_BITS], s_araddr[OFFSET_BITS-1:2]} :
+        idle_ar_re  ? {s_araddr[OFFSET_BITS +: INDEX_BITS], s_araddr[OFFSET_BITS-1:BEAT_SHIFT]} :
         hit_next_re ? {next_beat_index, next_beat_wordoff} :
         {beat_index, beat_wordoff};
     wire [INDEX_BITS+WORD_BITS-1:0] l2_data_waddr =
@@ -488,8 +492,8 @@ module l2_cache_wt #(
         l2_data_we ? l2_data_waddr : l2_data_raddr;
     wire [DATA_WIDTH-1:0] l2_data_wdata =
         l2_refill_data_we ? m_rdata : s_wdata;
-    wire [3:0] l2_data_wstrb =
-        l2_refill_data_we ? 4'hF : s_wstrb;
+    wire [STRB_W-1:0] l2_data_wstrb =
+        l2_refill_data_we ? {STRB_W{1'b1}} : s_wstrb;
     wire l2_data_cen = ~(l2_data_re | l2_data_we);
     wire l2_data_wen = ~l2_data_we;
 
@@ -497,6 +501,7 @@ module l2_cache_wt #(
         .DEPTH         (NUM_SETS * WORDS_PER_LN),
         .ADDR_W        (INDEX_BITS + WORD_BITS),
         .DATA_W        (DATA_WIDTH),
+        .STRB_W        (STRB_W),
         .ALLOW_FW_LOAD (1'b0)
     ) u_data_ram (
         .clk         (clk),
@@ -509,7 +514,7 @@ module l2_cache_wt #(
         .mbist_en    (1'b0),
         .mbist_cen   (1'b1),
         .mbist_wen   (1'b1),
-        .mbist_wstrb (4'h0),
+        .mbist_wstrb ({STRB_W{1'b0}}),
         .mbist_addr  ({(INDEX_BITS+WORD_BITS){1'b0}}),
         .mbist_wdata ({DATA_WIDTH{1'b0}}),
         .mbist_rdata (),

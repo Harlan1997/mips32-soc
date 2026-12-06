@@ -1,14 +1,16 @@
 // =============================================================================
 // File Name: scu_axi_bridge.v
-// Design:    SCU Inclusive L2 256-bit Line <-> AXI4 8-Beat Burst Master Bridge
+// Design:    SCU Inclusive L2 256-bit Line <-> AXI4 Burst Master Bridge
 // Description:
-//   Converts scu_mesi's 256-bit line read/write interface into AXI4 8-word
-//   INCR bursts (32 bytes per cache line) for soc_fabric / L2 / SRAM / DDR4.
+//   Converts scu_mesi's 256-bit line read/write interface into AXI4 INCR
+//   bursts (32 bytes per cache line: 8 beats x 32b or 4 beats x 64b) for
+//   soc_fabric / L2 / SRAM / DDR4.
 // =============================================================================
 
 module scu_axi_bridge #(
-    parameter integer LINE_BITS = 256,
-    parameter integer TAG_W     = 27
+    parameter integer LINE_BITS  = 256,
+    parameter integer TAG_W      = 27,
+    parameter integer DATA_WIDTH = 32
 ) (
     input  wire                 clk,
     input  wire                 rst_n,
@@ -34,8 +36,8 @@ module scu_axi_bridge #(
     output reg                  awvalid,
     input  wire                 awready,
 
-    output reg  [31:0]          wdata,
-    output wire [3:0]           wstrb,
+    output reg  [DATA_WIDTH-1:0]     wdata,
+    output wire [(DATA_WIDTH/8)-1:0] wstrb,
     output reg                  wlast,
     output reg                  wvalid,
     input  wire                 wready,
@@ -57,7 +59,7 @@ module scu_axi_bridge #(
     input  wire                 arready,
 
     input  wire [3:0]           rid,
-    input  wire [31:0]          rdata,
+    input  wire [DATA_WIDTH-1:0] rdata,
     input  wire [1:0]           rresp,
     input  wire                 rlast,
     input  wire                 rvalid,
@@ -70,23 +72,28 @@ module scu_axi_bridge #(
     localparam [2:0] ST_WR_W    = 3'd4;
     localparam [2:0] ST_WR_B    = 3'd5;
 
+    localparam integer STRB_W        = DATA_WIDTH / 8;
+    localparam [7:0]   BURST_LEN     = (DATA_WIDTH == 64) ? 8'd3   : 8'd7;
+    localparam [2:0]   BURST_SIZE    = (DATA_WIDTH == 64) ? 3'b011 : 3'b010;
+    localparam [2:0]   LAST_PRE_BEAT = (DATA_WIDTH == 64) ? 3'd2   : 3'd6;
+
     reg [2:0]           state;
     reg [2:0]           beat_cnt;
     reg [LINE_BITS-1:0] wdata_buf;
 
-    // Fixed AXI4 8-word INCR cacheable line burst attributes
+    // Fixed AXI4 INCR cacheable line burst attributes (8x32b or 4x64b)
     assign awid    = 4'd0;
-    assign awlen   = 8'd7;
-    assign awsize  = 3'b010;
+    assign awlen   = BURST_LEN;
+    assign awsize  = BURST_SIZE;
     assign awburst = 2'b01;
     assign awlock  = 2'b00;
     assign awcache = 4'b0010;
     assign awprot  = 3'b000;
-    assign wstrb   = 4'hF;
+    assign wstrb   = {STRB_W{1'b1}};
 
     assign arid    = 4'd0;
-    assign arlen   = 8'd7;
-    assign arsize  = 3'b010;
+    assign arlen   = BURST_LEN;
+    assign arsize  = BURST_SIZE;
     assign arburst = 2'b01;
     assign arlock  = 2'b00;
     assign arcache = 4'b0010;
@@ -107,7 +114,7 @@ module scu_axi_bridge #(
             awvalid       <= 1'b0;
             awaddr        <= 32'd0;
             wvalid        <= 1'b0;
-            wdata         <= 32'd0;
+            wdata         <= {DATA_WIDTH{1'b0}};
             wlast         <= 1'b0;
             bready        <= 1'b0;
             arvalid       <= 1'b0;
@@ -143,7 +150,7 @@ module scu_axi_bridge #(
 
                 ST_RD_R: begin
                     if (rvalid && rready) begin
-                        l2_resp_rdata[beat_cnt*32 +: 32] <= rdata;
+                        l2_resp_rdata[beat_cnt*DATA_WIDTH +: DATA_WIDTH] <= rdata;
                         beat_cnt <= beat_cnt + 3'd1;
                         if (rlast) begin
                             rready        <= 1'b0;
@@ -157,7 +164,7 @@ module scu_axi_bridge #(
                     if (awvalid && awready) begin
                         awvalid <= 1'b0;
                         wvalid  <= 1'b1;
-                        wdata   <= wdata_buf[31:0];
+                        wdata   <= wdata_buf[DATA_WIDTH-1:0];
                         wlast   <= 1'b0;
                         state   <= ST_WR_W;
                     end
@@ -172,8 +179,8 @@ module scu_axi_bridge #(
                             state  <= ST_WR_B;
                         end else begin
                             beat_cnt <= beat_cnt + 3'd1;
-                            if (beat_cnt == 3'd6) wlast <= 1'b1;
-                            wdata <= wdata_buf[(beat_cnt + 3'd1)*32 +: 32];
+                            if (beat_cnt == LAST_PRE_BEAT) wlast <= 1'b1;
+                            wdata <= wdata_buf[(beat_cnt + 3'd1)*DATA_WIDTH +: DATA_WIDTH];
                         end
                     end
                 end

@@ -15,7 +15,8 @@ module axi_sram #(
     parameter         INJECT_RESP_ERROR_TWO = 1'b0,
     parameter [31:0]  INJECT_RESP_ERROR_ADDR2 = 32'h0000_9000,
     parameter         INJECT_WRITE_RESP_ERROR = 1'b0,
-    parameter [31:0]  INJECT_WRITE_RESP_ERROR_ADDR = 32'h0000_2080
+    parameter [31:0]  INJECT_WRITE_RESP_ERROR_ADDR = 32'h0000_2080,
+    parameter integer DATA_WIDTH = 32
 ) (
     input  wire        clk,
     input  wire        rst_n,
@@ -31,8 +32,8 @@ module axi_sram #(
     input  wire        s_awvalid,
     output reg         s_awready,
     // W Channel
-    input  wire [31:0] s_wdata,
-    input  wire [3:0]  s_wstrb,
+    input  wire [DATA_WIDTH-1:0]     s_wdata,
+    input  wire [(DATA_WIDTH/8)-1:0] s_wstrb,
     input  wire        s_wlast,
     input  wire        s_wvalid,
     output reg         s_wready,
@@ -50,8 +51,8 @@ module axi_sram #(
     input  wire        s_arvalid,
     output reg         s_arready,
     // R Channel
-    output reg  [3:0]  s_rid,
-    output wire [31:0] s_rdata,
+    output reg  [3:0]            s_rid,
+    output wire [DATA_WIDTH-1:0] s_rdata,
     output reg  [1:0]  s_rresp,
     output reg         s_rlast,
     output reg         s_rvalid,
@@ -146,23 +147,28 @@ module axi_sram #(
     wire wr_last_done   = (w_state == W_DATA) && s_wvalid && s_wready &&
                           (s_wlast || (w_len == 8'd0));
 
+    localparam integer STRB_W     = DATA_WIDTH / 8;
+    localparam integer BEAT_SHIFT = (DATA_WIDTH == 64) ? 3 : 2;
+    localparam [2:0]   DEF_SIZE   = (DATA_WIDTH == 64) ? 3'd3 : 3'd2;
+
     wire sram_re = ar_accept ||
                    ((r_state == R_BURST) && s_rvalid && s_rready && (r_len != 8'd0));
     wire [31:0] sram_next_raddr = (r_state == R_IDLE) ? s_araddr :
                                   next_burst_addr(r_addr, r_burst, r_burst_len, r_size);
-    wire [ADDR_W-1:0] sram_raddr = sram_next_raddr[ADDR_W+1:2];
+    wire [ADDR_W-1:0] sram_raddr = sram_next_raddr[ADDR_W + BEAT_SHIFT - 1 : BEAT_SHIFT];
 
     wire              sram_we    = (w_state == W_DATA) && s_wvalid && s_wready && !inject_wr_err;
-    wire [ADDR_W-1:0] sram_waddr = w_addr[ADDR_W+1:2];
+    wire [ADDR_W-1:0] sram_waddr = w_addr[ADDR_W + BEAT_SHIFT - 1 : BEAT_SHIFT];
     wire [ADDR_W-1:0] sram_addr  = sram_we ? sram_waddr : sram_raddr;
     wire              sram_cen   = ~(sram_re | sram_we);
     wire              sram_wen   = ~sram_we;
-    wire [31:0]       sram_rdata;
+    wire [DATA_WIDTH-1:0] sram_rdata;
 
     sram_sp_be_wrapper #(
         .DEPTH         (MEM_DEPTH_WORDS),
         .ADDR_W        (ADDR_W),
-        .DATA_W        (32),
+        .DATA_W        (DATA_WIDTH),
+        .STRB_W        (STRB_W),
         .ALLOW_FW_LOAD (1'b1)
     ) u_sram_macro (
         .clk         (clk),
@@ -175,9 +181,9 @@ module axi_sram #(
         .mbist_en    (mbist_mode),
         .mbist_cen   (1'b1),
         .mbist_wen   (1'b1),
-        .mbist_wstrb (4'h0),
+        .mbist_wstrb ({STRB_W{1'b0}}),
         .mbist_addr  ({ADDR_W{1'b0}}),
-        .mbist_wdata (32'd0),
+        .mbist_wdata ({DATA_WIDTH{1'b0}}),
         .mbist_rdata (),
         .ema         (3'b010),
         .emaw        (2'b01),
@@ -205,7 +211,7 @@ module axi_sram #(
             r_addr      <= 32'd0;
             r_len       <= 8'd0;
             r_burst_len <= 8'd0;
-            r_size      <= 3'd2;
+            r_size      <= DEF_SIZE;
             r_burst     <= 2'b01;
             r_id        <= 4'd0;
             s_arready   <= 1'b0;
@@ -284,7 +290,7 @@ module axi_sram #(
             w_addr      <= 32'd0;
             w_len       <= 8'd0;
             w_burst_len <= 8'd0;
-            w_size      <= 3'd2;
+            w_size      <= DEF_SIZE;
             w_burst     <= 2'b01;
             w_id        <= 4'd0;
             s_awready   <= 1'b0;
