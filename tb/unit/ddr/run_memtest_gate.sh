@@ -17,6 +17,7 @@ cd "${RUN_ROOT}"
 vcs -full64 -sverilog -timescale=1ns/1ps \
     -top tb_ddr4_memtest \
     +incdir+"${ROOT_DIR}/rtl/include" \
+    "${ROOT_DIR}/rtl/perips/ecc_secded_32.v" \
     "${ROOT_DIR}/rtl/ddr/axi_ddr4_dfi_controller.v" \
     "${ROOT_DIR}/rtl/ddr/ddr4_phy_wrapper.v" \
     "${ROOT_DIR}/rtl/ddr/ddr4_cmd_scheduler.v" \

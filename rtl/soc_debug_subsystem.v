@@ -3,7 +3,10 @@
 // Design:    SoC debug subsystem integration
 // =============================================================================
 
-module soc_debug_subsystem (
+module soc_debug_subsystem #(
+    parameter [0:0]  DEBUG_LOCK_EN  = 1'b0,
+    parameter [63:0] DEBUG_AUTH_KEY = 64'hA5C3_F00D_24C0_DE01
+) (
     input  wire        clk,
     input  wire        rst_n,
     input  wire        scan_mode,
@@ -62,7 +65,10 @@ module soc_debug_subsystem (
     );
     wire tck_rst_n = scan_mode ? trst_n : tck_rst_sync_n;
 
-    jtag_debug_top u_jtag_debug_top (
+    jtag_debug_top #(
+        .DEBUG_LOCK_EN  (DEBUG_LOCK_EN),
+        .DEBUG_AUTH_KEY (DEBUG_AUTH_KEY)
+    ) u_jtag_debug_top (
         .clk          (clk),
         .rst_n        (rst_n),
         .tck          (tck),

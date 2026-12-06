@@ -1,13 +1,18 @@
-# 商业级双核网关版 RTL 签核发布单（Release Baseline v2.2.0）
+# 商业级双核网关版 RTL 签核发布单（Release Baseline v3.0.0）
 
-本文件为 `mips32-soc` **v2.2.0 纯整型双核网关版（Pure-Integer MIPS32r2 24Kc Dual-Core Gateway SKU）** 的单一事实源发布单，绑定至正式标签 **`v2.2.0`**（在 `v2.1.1` 纯整型覆盖率重闭合基线之上，进一步修复 `apb_axi_dma` 通道 3 地址阴影与 `qspi_axi_xip` 1 拍 retry 时序差，并打通双核 SMP 外部中断亲和性路由与 Core 1 对称性能计数器），汇总纯可综合流片顶层交付物、门禁与覆盖率闭环结果、冻结产品配置矩阵、复现命令及外部物理 IP 交付边界。
+本文件为 `mips32-soc` **v3.0.0 纯整型双核网关版（Pure-Integer MIPS32r2 24Kc Dual-Core Gateway SKU）** 的单一事实源发布单，绑定至正式标签 **`v3.0.0`**（在 `v2.2.0` 基础之上，完成商业级 DDR4 DFI 控制器升级与量产 JTAG 安全鉴权锁），汇总纯可综合流片顶层交付物、门禁与覆盖率闭环结果、冻结产品配置矩阵、复现命令及外部物理 IP 交付边界。
 
 ---
 
 ## 1. 基线标识与交付物边界
 
-- **发布标签**：`v2.2.0`（`master` 与 `v2-gateway` 分支同步；历史标签 `frontend-signoff-v1.0`、`v2.0`、`v2.1.0`、`v2.1.1` 保持只读不可变）
-- **v2.2.0 新增硬件增强**：
+- **发布标签**：`v3.0.0`（`master` 与 `v2-gateway` 分支同步；历史标签 `frontend-signoff-v1.0`、`v2.0`、`v2.1.0`、`v2.1.1`、`v2.2.0` 保持只读不可变）
+- **v3.0.0 新增商用架构能力**：
+  - **DDR4 DFI 8-Bank 并发开页表**（[rtl/ddr/axi_ddr4_dfi_controller.v](../rtl/ddr/axi_ddr4_dfi_controller.v)）：支持 2 Bank Group × 4 Bank 共 8 个独立行缓冲表、每 Bank 独立 `tRAS`/`tWR`/`tRP`、跨 Bank Group `tRRD_S`/`tRRD_L`、4-ACT `tFAW` 滑窗、`tWTR_L`/`tRTP`、冲突单 Bank `PRE` 及刷新/自刷新全 Bank `PREA`。
+  - **DDR4 JEDEC 上电初始化与周期校准**：上电自动顺序执行 `MR3→MR6→MR5→MR4→MR2→MR1→MR0` 与 `ZQCL`（`A10=1`），并在每 `ZQCS_REFS` 次自动刷新后周期执行 `ZQCS`（`A10=0`）校准。
+  - **DDR4 DFI 在线 SEC-DED ECC**：内置 [rtl/perips/ecc_secded_32.v](../rtl/perips/ecc_secded_32.v) 与 7-bit 边带校验通路（`ecc_enable`/`dfi_wrdata_ecc`/`dfi_rddata_ecc`），支持单比特读自动纠错（`OKAY` + `ecc_correctable_error=1`）与双比特不可纠检测（`SLVERR` + `ecc_uncorrectable_error=1`）。
+  - **量产级 JTAG 安全鉴权锁**（[rtl/perips/jtag_debug_top.v](../rtl/perips/jtag_debug_top.v)）：新增 `DEBUG_LOCK_EN` 与 `IR_AUTH (4'hA)` 64-bit 密钥解锁门控；锁定态允许 `IDCODE`/边界扫描但严格阻断所有未授权 AXI4 读写，进入 `TEST_LOGIC_RESET` 或 `trst_n` 时自动重新上锁。
+- **v2.2.0 既有硬件增强**：
   - `apb_axi_dma` 通道 3 开放无阴影 CSR 窗口 `0x140..0x17C`（完整保留 `0x100`/`0x104` 全局控制与中断状态向后兼容），4 通道全功能可用且 RAW FSM 覆盖率达 **`100.00%`**。
   - `qspi_axi_xip` 在 `ST_CLEAR` 采样已寄存的 `retry_request`，修复与 `qspi_retry_policy` 的 1 拍时序差并移除死寄存器 `retry_pending_r`，RAW FSM 覆盖率达 **`100.00%`**。
   - 打通双核 SMP 外部中断亲和性（IRQ Affinity）：`apb_smp_ctrl` 接收全部外设中断向量，`irq_out_c0` 经 `apb_vic` 驱动 Core 0（默认全 1 向后兼容），`|irq_out_c1` 接入 Core 1 `ext_int[2]`（默认全 0，软件按需分流 ETH/I2C/DMA 中断至 Core 1）。

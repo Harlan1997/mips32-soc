@@ -77,6 +77,7 @@ run_ddr4_dfi_compile() {
             +define+SYNTHESIS \
             -top ddr_subsys_wrapper \
             +incdir+"${ROOT_DIR}/rtl/include" \
+            "${ROOT_DIR}/rtl/perips/ecc_secded_32.v" \
             "${ROOT_DIR}/rtl/ddr/axi_ddr4_dfi_controller.v" \
             "${ROOT_DIR}/rtl/ddr/ddr4_phy_wrapper.v" \
             "${ROOT_DIR}/rtl/ddr/ddr4_cmd_scheduler.v" \

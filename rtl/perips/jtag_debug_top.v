@@ -8,7 +8,10 @@
 //   into AXI4 Master transactions to inspect and modify SoC memory/peripherals.
 // =============================================================================
 
-module jtag_debug_top (
+module jtag_debug_top #(
+    parameter [0:0]  DEBUG_LOCK_EN  = 1'b0,
+    parameter [63:0] DEBUG_AUTH_KEY = 64'hA5C3_F00D_24C0_DE01
+) (
     // SoC System Clock and Reset
     input  wire        clk,
     input  wire        rst_n,
@@ -121,10 +124,11 @@ module jtag_debug_top (
     reg [3:0] ir_reg;
     reg [3:0] ir_shift;
     
-    localparam IR_IDCODE = 4'h1;
+    localparam IR_IDCODE  = 4'h1;
     localparam IR_AXI_CMD = 4'h8;
     localparam IR_AXI_DAT = 4'h9;
-    localparam IR_BYPASS = 4'hF;
+    localparam IR_AUTH    = 4'hA;
+    localparam IR_BYPASS  = 4'hF;
 
     always @(posedge tck or negedge trst_n) begin
         if (!trst_n) begin
@@ -155,6 +159,8 @@ module jtag_debug_top (
     reg        cmd_req_tog;
     reg        cmd_is_write;
     reg        tap_active_tck;
+    reg        auth_unlocked;
+    wire       axi_access_allowed = (!DEBUG_LOCK_EN) || auth_unlocked;
     // Non-resettable MCP launch payload registers (immune to async trst_n RDC)
     reg [31:0] mcp_axi_addr;
     reg [31:0] mcp_axi_wdata;
@@ -171,14 +177,19 @@ module jtag_debug_top (
             cmd_req_tog    <= 1'b0;
             cmd_is_write   <= 1'b0;
             tap_active_tck <= 1'b0;
+            auth_unlocked  <= ~DEBUG_LOCK_EN;
             bypass_reg     <= 32'd0;
         end else begin
             tap_active_tck <= 1'b1;
-            if (tap_state == CAPTURE_DR) begin
+            if (tap_state == TEST_LOGIC_RESET) begin
+                auth_unlocked <= ~DEBUG_LOCK_EN;
+            end else if (tap_state == CAPTURE_DR) begin
                 if (ir_reg == IR_IDCODE)
                     axi_cmd_shift[31:0] <= IDCODE_VAL;
                 else if (ir_reg == IR_AXI_CMD)
-                    axi_cmd_shift <= {1'b0, axi_addr, axi_rdata_tck};
+                    axi_cmd_shift <= axi_access_allowed ? {1'b0, axi_addr, axi_rdata_tck} : 65'd0;
+                else if (ir_reg == IR_AUTH)
+                    axi_cmd_shift <= {64'd0, auth_unlocked};
                 else
                     bypass_reg[0] <= 1'b0;
             end else if (tap_state == SHIFT_DR) begin
@@ -186,10 +197,15 @@ module jtag_debug_top (
                     axi_cmd_shift[31:0] <= {tdi, axi_cmd_shift[31:1]};
                 else if (ir_reg == IR_AXI_CMD)
                     axi_cmd_shift <= {tdi, axi_cmd_shift[64:1]};
+                else if (ir_reg == IR_AUTH)
+                    axi_cmd_shift[63:0] <= {tdi, axi_cmd_shift[63:1]};
                 else
                     bypass_reg[0] <= tdi;
             end else if (tap_state == UPDATE_DR) begin
-                if (ir_reg == IR_AXI_CMD) begin
+                if (ir_reg == IR_AUTH) begin
+                    if (axi_cmd_shift[63:0] == DEBUG_AUTH_KEY)
+                        auth_unlocked <= 1'b1;
+                end else if ((ir_reg == IR_AXI_CMD) && axi_access_allowed) begin
                     axi_addr     <= axi_cmd_shift[63:32];
                     axi_wdata    <= axi_cmd_shift[31:0];
                     cmd_is_write <= axi_cmd_shift[64];
@@ -200,7 +216,7 @@ module jtag_debug_top (
     end
 
     always @(posedge tck) begin
-        if ((tap_state == UPDATE_DR) && (ir_reg == IR_AXI_CMD)) begin
+        if ((tap_state == UPDATE_DR) && (ir_reg == IR_AXI_CMD) && axi_access_allowed) begin
             mcp_axi_addr     <= axi_cmd_shift[63:32];
             mcp_axi_wdata    <= axi_cmd_shift[31:0];
             mcp_cmd_is_write <= axi_cmd_shift[64];
@@ -218,6 +234,8 @@ module jtag_debug_top (
                 if (ir_reg == IR_IDCODE)
                     tdo <= axi_cmd_shift[0];
                 else if (ir_reg == IR_AXI_CMD)
+                    tdo <= axi_cmd_shift[0];
+                else if (ir_reg == IR_AUTH)
                     tdo <= axi_cmd_shift[0];
                 else
                     tdo <= bypass_reg[0];

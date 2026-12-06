@@ -235,25 +235,50 @@ module ddr4_dfi_jedec_checker #(
                 last_bg_wr_cyc[dfi_bg]  <= cyc;
             end else if (is_pre) begin
                 cmd_pre_count <= cmd_pre_count + 1;
-                if (bank_open[bank_idx]) begin
-                    if ((cyc - last_act_cyc[bank_idx]) < T_RAS) begin
-                        $display("DFI_JEDEC_ERROR cyc=%0d: tRAS violated on PRE bank %0d (%0d < %0d)",
-                                 cyc, bank_idx, cyc - last_act_cyc[bank_idx], T_RAS);
-                        violation_count <= violation_count + 1;
+                if (dfi_address[10]) begin
+                    // JEDEC PREA (Precharge All Banks): check tRAS/tWR/tRTP on every open bank
+                    for (b = 0; b < 8; b = b + 1) begin
+                        if (bank_open[b]) begin
+                            if ((cyc - last_act_cyc[b]) < T_RAS) begin
+                                $display("DFI_JEDEC_ERROR cyc=%0d: tRAS violated on PREA bank %0d (%0d < %0d)",
+                                         cyc, b, cyc - last_act_cyc[b], T_RAS);
+                                violation_count <= violation_count + 1;
+                            end
+                            if ((cyc - last_wr_cyc[b]) < T_WR) begin
+                                $display("DFI_JEDEC_ERROR cyc=%0d: tWR violated on PREA bank %0d (%0d < %0d)",
+                                         cyc, b, cyc - last_wr_cyc[b], T_WR);
+                                violation_count <= violation_count + 1;
+                            end
+                            if ((cyc - last_rd_cyc[b]) < T_RTP) begin
+                                $display("DFI_JEDEC_ERROR cyc=%0d: tRTP violated on PREA bank %0d (%0d < %0d)",
+                                         cyc, b, cyc - last_rd_cyc[b], T_RTP);
+                                violation_count <= violation_count + 1;
+                            end
+                        end
+                        bank_open[b]    <= 1'b0;
+                        last_pre_cyc[b] <= cyc;
                     end
-                    if ((cyc - last_wr_cyc[bank_idx]) < T_WR) begin
-                        $display("DFI_JEDEC_ERROR cyc=%0d: tWR violated on PRE bank %0d (%0d < %0d)",
-                                 cyc, bank_idx, cyc - last_wr_cyc[bank_idx], T_WR);
-                        violation_count <= violation_count + 1;
+                end else begin
+                    if (bank_open[bank_idx]) begin
+                        if ((cyc - last_act_cyc[bank_idx]) < T_RAS) begin
+                            $display("DFI_JEDEC_ERROR cyc=%0d: tRAS violated on PRE bank %0d (%0d < %0d)",
+                                     cyc, bank_idx, cyc - last_act_cyc[bank_idx], T_RAS);
+                            violation_count <= violation_count + 1;
+                        end
+                        if ((cyc - last_wr_cyc[bank_idx]) < T_WR) begin
+                            $display("DFI_JEDEC_ERROR cyc=%0d: tWR violated on PRE bank %0d (%0d < %0d)",
+                                     cyc, bank_idx, cyc - last_wr_cyc[bank_idx], T_WR);
+                            violation_count <= violation_count + 1;
+                        end
+                        if ((cyc - last_rd_cyc[bank_idx]) < T_RTP) begin
+                            $display("DFI_JEDEC_ERROR cyc=%0d: tRTP violated on PRE bank %0d (%0d < %0d)",
+                                     cyc, bank_idx, cyc - last_rd_cyc[bank_idx], T_RTP);
+                            violation_count <= violation_count + 1;
+                        end
                     end
-                    if ((cyc - last_rd_cyc[bank_idx]) < T_RTP) begin
-                        $display("DFI_JEDEC_ERROR cyc=%0d: tRTP violated on PRE bank %0d (%0d < %0d)",
-                                 cyc, bank_idx, cyc - last_rd_cyc[bank_idx], T_RTP);
-                        violation_count <= violation_count + 1;
-                    end
+                    bank_open[bank_idx]    <= 1'b0;
+                    last_pre_cyc[bank_idx] <= cyc;
                 end
-                bank_open[bank_idx]    <= 1'b0;
-                last_pre_cyc[bank_idx] <= cyc;
             end else if (is_ref) begin
                 cmd_ref_count <= cmd_ref_count + 1;
                 for (b = 0; b < 8; b = b + 1) begin
