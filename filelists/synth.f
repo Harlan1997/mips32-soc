@@ -87,6 +87,7 @@ rtl/cache/l1_cache_nb.v
 rtl/cache/l1_cache_nb_axi_bridge.v
 rtl/cache/l1_cache_nb_cpu_axi.v
 rtl/cache/l2_cache_wt.v
+rtl/cache/l2_cache_wb_4way.v
 rtl/cache/l2_cache_caching.v
 rtl/cache/l2_cache_nb.v
 rtl/cache/l2_cache.v

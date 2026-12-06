@@ -1,0 +1,106 @@
+# ==============================================================================
+# File Name: constraints/soc_chip_top.upf
+# Design:    mips32-soc Commercial Dual-Core Gateway ASIC (soc_chip_top)
+# Standard:  IEEE 1801-2015 (UPF 2.1)
+# Description:
+#   Multi-power-domain intent for the Dual-Core MIPS32r2 Gateway SoC:
+#   - PD_TOP   : Always-On domain (fabric, SCU, L2/SRAM, peripherals, clk/rst, IO)
+#   - PD_CORE0 : Power-gatable Core 0 domain (with retention & isolation)
+#   - PD_CORE1 : Power-gatable Core 1 domain (enables single-core low-power mode)
+# ==============================================================================
+
+upf_version 2.1
+set_design_top soc_chip_top
+
+# ------------------------------------------------------------------------------
+# 1. Supply Ports & Supply Nets
+# ------------------------------------------------------------------------------
+create_supply_port VDD_AON
+create_supply_port VSS
+create_supply_port VDD_IO
+
+create_supply_net VDD_AON    -domain PD_TOP
+create_supply_net VSS        -domain PD_TOP
+create_supply_net VDD_IO     -domain PD_TOP
+create_supply_net VDD_CORE0_SW
+create_supply_net VDD_CORE1_SW
+
+connect_supply_net VDD_AON -ports VDD_AON
+connect_supply_net VSS     -ports VSS
+connect_supply_net VDD_IO  -ports VDD_IO
+
+# ------------------------------------------------------------------------------
+# 2. Power Domains
+# ------------------------------------------------------------------------------
+create_power_domain PD_TOP -include_scope
+
+create_power_domain PD_CORE0 \
+    -elements {u_soc_impl/u_core_subsystem/u_dual_core/u_core0}
+
+create_power_domain PD_CORE1 \
+    -elements {u_soc_impl/u_core_subsystem/u_dual_core/u_core1}
+
+set_domain_supply_net PD_TOP \
+    -primary_power_net  VDD_AON \
+    -primary_ground_net VSS
+
+set_domain_supply_net PD_CORE0 \
+    -primary_power_net  VDD_CORE0_SW \
+    -primary_ground_net VSS
+
+set_domain_supply_net PD_CORE1 \
+    -primary_power_net  VDD_CORE1_SW \
+    -primary_ground_net VSS
+
+# ------------------------------------------------------------------------------
+# 3. Power Switches (Header MTCMOS Cells — Mapped to Foundry Library in P&R)
+# ------------------------------------------------------------------------------
+create_power_switch SW_CORE0 \
+    -domain PD_CORE0 \
+    -input_supply_port  {in  VDD_AON} \
+    -output_supply_port {out VDD_CORE0_SW} \
+    -control_port       {sleep u_soc_impl/u_peripheral_subsystem/u_smp_ctrl/core0_pwr_sleep} \
+    -on_state           {ON  in {!sleep}} \
+    -off_state          {OFF {sleep}}
+
+create_power_switch SW_CORE1 \
+    -domain PD_CORE1 \
+    -input_supply_port  {in  VDD_AON} \
+    -output_supply_port {out VDD_CORE1_SW} \
+    -control_port       {sleep u_soc_impl/u_peripheral_subsystem/u_smp_ctrl/core1_soft_reset} \
+    -on_state           {ON  in {!sleep}} \
+    -off_state          {OFF {sleep}}
+
+# ------------------------------------------------------------------------------
+# 4. Isolation Strategies (Clamp Switchable Core Outputs to 0 When Powered Off)
+# ------------------------------------------------------------------------------
+set_isolation ISO_CORE0 \
+    -domain PD_CORE0 \
+    -isolation_power_net  VDD_AON \
+    -isolation_ground_net VSS \
+    -clamp_value 0 \
+    -applies_to outputs \
+    -location parent
+
+set_isolation ISO_CORE1 \
+    -domain PD_CORE1 \
+    -isolation_power_net  VDD_AON \
+    -isolation_ground_net VSS \
+    -clamp_value 0 \
+    -applies_to outputs \
+    -location parent
+
+# ------------------------------------------------------------------------------
+# 5. Port Supply States & Power State Table (PST)
+# ------------------------------------------------------------------------------
+add_port_state VDD_AON -state {ON_0P9 0.90}
+add_port_state VSS     -state {GND    0.00}
+add_port_state VDD_IO  -state {IO_1P8 1.80}
+
+add_port_state SW_CORE0/out -state {ON_0P9 0.90} -state {OFF off}
+add_port_state SW_CORE1/out -state {ON_0P9 0.90} -state {OFF off}
+
+create_pst PST_SOC -supplies {VDD_AON VDD_IO SW_CORE0/out SW_CORE1/out VSS}
+add_pst_state FULL_ACTIVE   -pst PST_SOC -state {ON_0P9 IO_1P8 ON_0P9 ON_0P9 GND}
+add_pst_state SINGLE_CORE   -pst PST_SOC -state {ON_0P9 IO_1P8 ON_0P9 OFF    GND}
+add_pst_state DEEP_SLEEP    -pst PST_SOC -state {ON_0P9 IO_1P8 OFF    OFF    GND}
