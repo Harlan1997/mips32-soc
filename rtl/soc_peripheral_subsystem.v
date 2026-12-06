@@ -88,6 +88,12 @@ module soc_peripheral_subsystem #(
     input  wire [31:0] perf_dcache_miss_count,
     input  wire [31:0] perf_branch_mispredict_count,
     input  wire [31:0] perf_mdu_stall_count,
+    input  wire [31:0] c1_perf_cycle_count,
+    input  wire [31:0] c1_perf_retire_count,
+    input  wire [31:0] c1_perf_icache_miss_count,
+    input  wire [31:0] c1_perf_dcache_miss_count,
+    input  wire [31:0] c1_perf_branch_mispredict_count,
+    input  wire [31:0] c1_perf_mdu_stall_count,
 
     input  wire [3:0]  s_awid,
     input  wire [31:0] s_awaddr,
@@ -163,6 +169,7 @@ module soc_peripheral_subsystem #(
 
     // v2.0 Gateway SMP control & external peripheral pins (active when ENABLE_GATEWAY_PERIPHS=1)
     output wire        smp_ipi_irq_c1,
+    output wire        smp_ext_irq_c1,
     output wire        smp_core1_soft_reset,
     output wire        smp_core1_release,
     input  wire        i2c_scl_i,
@@ -481,7 +488,13 @@ module soc_peripheral_subsystem #(
         .icache_miss_count(perf_icache_miss_count),
         .dcache_miss_count(perf_dcache_miss_count),
         .branch_mispredict_count(perf_branch_mispredict_count),
-        .mdu_stall_count(perf_mdu_stall_count)
+        .mdu_stall_count(perf_mdu_stall_count),
+        .c1_cycle_count(c1_perf_cycle_count),
+        .c1_retire_count(c1_perf_retire_count),
+        .c1_icache_miss_count(c1_perf_icache_miss_count),
+        .c1_dcache_miss_count(c1_perf_dcache_miss_count),
+        .c1_branch_mispredict_count(c1_perf_branch_mispredict_count),
+        .c1_mdu_stall_count(c1_perf_mdu_stall_count)
     );
 
     generate
@@ -686,6 +699,10 @@ module soc_peripheral_subsystem #(
     wire i2c_irq;
     wire eth_irq;
     wire smp_ipi_irq_c0;
+    wire ddr4_ecc_irq = ddr4_fatal_error | ddr4_ecc_uncorrectable_error;
+    wire [31:0] irq_sources = {22'd0, fabric_timeout_irq, smp_ipi_irq_c0, eth_irq, i2c_irq, ddr4_ecc_irq, qspi_irq, dma_int, timer_int, uart_tx_int, uart_rx_int};
+    wire [31:0] smp_irq_out_c0;
+    wire [31:0] smp_irq_out_c1;
 
     generate
         if (ENABLE_GATEWAY_PERIPHS) begin : g_gateway_periphs
@@ -774,7 +791,6 @@ module soc_peripheral_subsystem #(
             );
 
             // 0x4000_D800: Dual-Core SMP Control, Spin-Table Boot, 8-ch IPI Mailbox & IRQ Affinity
-            wire [31:0] smp_irq_c0_unused, smp_irq_c1_unused;
             wire [31:0] smp_c1_boot_addr_unused, smp_c1_boot_arg_unused;
             apb_smp_ctrl u_apb_smp_ctrl (
                 .clk              (clk),
@@ -787,9 +803,9 @@ module soc_peripheral_subsystem #(
                 .prdata           (smp_ctrl_prdata),
                 .pready           (smp_ctrl_pready),
                 .pslverr          (smp_ctrl_pslverr),
-                .ext_irq_src      (32'd0),
-                .irq_out_c0       (smp_irq_c0_unused),
-                .irq_out_c1       (smp_irq_c1_unused),
+                .ext_irq_src      (irq_sources),
+                .irq_out_c0       (smp_irq_out_c0),
+                .irq_out_c1       (smp_irq_out_c1),
                 .ipi_irq_c0       (smp_ipi_irq_c0),
                 .ipi_irq_c1       (smp_ipi_irq_c1),
                 .core1_boot_addr  (smp_c1_boot_addr_unused),
@@ -797,6 +813,7 @@ module soc_peripheral_subsystem #(
                 .core1_release    (smp_core1_release),
                 .core1_soft_reset (smp_core1_soft_reset)
             );
+            assign smp_ext_irq_c1 = |smp_irq_out_c1;
 
             // Shared AXI4 Master Arbiter: apb_axi_dma (owner=0) vs eth_mac_top (owner=1)
             reg wr_busy, wr_owner;
@@ -878,6 +895,9 @@ module soc_peripheral_subsystem #(
             assign eth_irq              = 1'b0;
             assign smp_ipi_irq_c0       = 1'b0;
             assign smp_ipi_irq_c1       = 1'b0;
+            assign smp_ext_irq_c1       = 1'b0;
+            assign smp_irq_out_c0       = irq_sources;
+            assign smp_irq_out_c1       = 32'd0;
             assign smp_core1_soft_reset = 1'b0;
             assign smp_core1_release    = 1'b0;
             assign i2c_scl_o            = 1'b0;
@@ -926,9 +946,6 @@ module soc_peripheral_subsystem #(
         end
     endgenerate
 
-    wire ddr4_ecc_irq = ddr4_fatal_error | ddr4_ecc_uncorrectable_error;
-    wire [31:0] irq_sources = {22'd0, fabric_timeout_irq, smp_ipi_irq_c0, eth_irq, i2c_irq, ddr4_ecc_irq, qspi_irq, dma_int, timer_int, uart_tx_int, uart_rx_int};
-
     // -----------------------------------------------------------------------
     // Interrupt controller: apb_vic. Registers 0x0/0x4/0x8 v1-compatible
     // (STATUS/MASK/ACTIVE == RAW/ENABLE/MASKED). Extra features (edge
@@ -947,7 +964,7 @@ module soc_peripheral_subsystem #(
         .prdata          (pic_prdata),
         .pready          (pic_pready),
         .pslverr         (pic_pslverr),
-        .src_in          (irq_sources),
+        .src_in          (smp_irq_out_c0),
         .irq             (cpu_int),
         .vec_id          (vic_vec_id),
         .vec_prio        (vic_vec_prio_unused)

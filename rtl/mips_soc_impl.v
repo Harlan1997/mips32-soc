@@ -860,8 +860,17 @@ module mips_soc_impl #(
     );
 
     wire        smp_ipi_irq_c1;
+    wire        smp_ext_irq_c1;
     wire        smp_core1_soft_reset;
     wire        smp_core1_release;
+    wire [31:0] c1_perf_cycle_count;
+    wire [31:0] c1_perf_retire_count;
+    wire [31:0] c1_perf_icache_miss_count;
+    wire [31:0] c1_perf_dcache_miss_count;
+    wire [31:0] c1_perf_branch_mispredict_count;
+    wire [31:0] c1_perf_mdu_stall_count;
+    wire        core1_debug_stall;
+    wire        core1_debug_flush;
     reg         core1_soft_rst_q;
     wire        core1_soft_rst_active = core1_soft_rst_q;
 
@@ -872,13 +881,13 @@ module mips_soc_impl #(
             core1_soft_rst_q <= core1_reset_req | smp_core1_soft_reset;
         end
     end
-    wire        _unused_core1_soft_rst = ENABLE_DUAL_CORE ? 1'b0 : core1_soft_rst_active;
+    wire        _unused_core1_soft_rst = ENABLE_DUAL_CORE ? 1'b0 : (core1_soft_rst_active ^ smp_ext_irq_c1);
 
     generate
         if (ENABLE_DUAL_CORE) begin : g_dual_core
             wire core1_rst_n = scan_mode ? rst_n : (soc_rst_n & ~core1_soft_rst_active);
             dual_core_axi_subsystem #(.ENABLE_VEIC(ENABLE_VEIC), .ENABLE_SCU_MESI(ENABLE_SCU_MESI)) u_core1 (
-                .clk(clk), .rst_n(core1_rst_n), .ext_int({4'd0, smp_ipi_irq_c1, core1_ipi_int}),
+                .clk(clk), .rst_n(core1_rst_n), .ext_int({3'd0, smp_ext_irq_c1, smp_ipi_irq_c1, core1_ipi_int}),
                 .external_vec_id(vic_vec_id),
                 .sim_exception_req(core1_sim_exception_req), .sim_exception_code(core1_sim_exception_code),
                 .coh_store_valid(core1_coh_store_valid), .coh_store_addr(core1_coh_store_addr),
@@ -910,10 +919,24 @@ module mips_soc_impl #(
                 .ext_arvalid(fx_arvalid), .ext_arready(fx_arready), .ext_rid(fx_rid),
                 .ext_rdata(fx_rdata), .ext_rresp(fx_rresp), .ext_rlast(fx_rlast),
                 .ext_rvalid(fx_rvalid), .ext_rready(fx_rready),
-                .debug_stall(), .debug_flush()
-                ,.tlb_inv_applied(core1_tlb_inv_applied)
+                .debug_stall(core1_debug_stall), .debug_flush(core1_debug_flush),
+                .tlb_inv_applied(core1_tlb_inv_applied),
+                .perf_cycle_count(c1_perf_cycle_count),
+                .perf_retire_count(c1_perf_retire_count),
+                .perf_icache_miss_count(c1_perf_icache_miss_count),
+                .perf_dcache_miss_count(c1_perf_dcache_miss_count),
+                .perf_branch_mispredict_count(c1_perf_branch_mispredict_count),
+                .perf_mdu_stall_count(c1_perf_mdu_stall_count)
             );
         end else begin : g_no_dual_core
+            assign c1_perf_cycle_count             = 32'd0;
+            assign c1_perf_retire_count            = 32'd0;
+            assign c1_perf_icache_miss_count       = 32'd0;
+            assign c1_perf_dcache_miss_count       = 32'd0;
+            assign c1_perf_branch_mispredict_count = 32'd0;
+            assign c1_perf_mdu_stall_count         = 32'd0;
+            assign core1_debug_stall               = 1'b0;
+            assign core1_debug_flush               = 1'b0;
             assign core1_coh_store_valid = 1'b0;
             assign core1_coh_store_addr = 32'd0;
             assign c1_scu_req_valid = 1'b0;
@@ -1926,6 +1949,12 @@ module mips_soc_impl #(
         .perf_dcache_miss_count(perf_dcache_miss_count),
         .perf_branch_mispredict_count(perf_branch_mispredict_count),
         .perf_mdu_stall_count(perf_mdu_stall_count),
+        .c1_perf_cycle_count(c1_perf_cycle_count),
+        .c1_perf_retire_count(c1_perf_retire_count),
+        .c1_perf_icache_miss_count(c1_perf_icache_miss_count),
+        .c1_perf_dcache_miss_count(c1_perf_dcache_miss_count),
+        .c1_perf_branch_mispredict_count(c1_perf_branch_mispredict_count),
+        .c1_perf_mdu_stall_count(c1_perf_mdu_stall_count),
 
         .s_awid       (s1_awid),
         .s_awaddr     (s1_awaddr),
@@ -2000,6 +2029,7 @@ module mips_soc_impl #(
         .m_rready     (m2_rready),
 
         .smp_ipi_irq_c1       (smp_ipi_irq_c1),
+        .smp_ext_irq_c1       (smp_ext_irq_c1),
         .smp_core1_soft_reset (smp_core1_soft_reset),
         .smp_core1_release    (smp_core1_release),
         .i2c_scl_i            (i2c_scl_i),

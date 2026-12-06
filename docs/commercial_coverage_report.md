@@ -68,11 +68,11 @@
 
 ---
 
-## 4. 闭合过程中记录的 RTL 观察项（诚实保留在 FSM 残差中）
+## 4. 闭合过程中记录的 RTL 观察项（`v2.2.0` 修复状态）
 
-1. **QSPI Retry 寄存拍差（[rtl/perips/qspi_axi_xip.v](../rtl/perips/qspi_axi_xip.v#L279-L311) vs [rtl/perips/qspi_retry_policy.v](../rtl/perips/qspi_retry_policy.v#L15)）**：`qspi_retry_policy` 在 `cmd_error_valid` 之后打一拍输出 `retry_request <= 1`，而 `qspi_axi_xip` 在 `ST_POLL` 同拍组合读取 `retry_request` 并跳转到 `ST_CLEAR`。
-2. **DMA 通道 3 CSR 地址阴影（[rtl/perips/apb_axi_dma.v](../rtl/perips/apb_axi_dma.v#L125-L152)）**：`apb_ch_valid` 显式排除了 `12'h100`（`global_en`）与 `12'h104`（`irq_status`），与通道 3 译码段 `paddr[11:6] == 6'h4` 重叠，导致通道 3 的 19 条 FSM 转换不可达（在 `v2_whole_chip_fsm.el` 中保持未排除，体现实事求是的 Tier-B 残差）。
-3. **`axi_crossbar` Linux 128 KiB 窗口包含关系（[rtl/axi/axi_crossbar.v](../rtl/axi/axi_crossbar.v#L193-L222)）**：启用 `SOC_LINUX_BOOT_ENABLE` 时，`32'hFFFE_0000` 译码窗口覆盖 `32'hFFFF_0000` 窗口（非 Linux 编译变体已覆盖该路径）。
+1. **QSPI Retry 寄存拍差（[rtl/perips/qspi_axi_xip.v](../rtl/perips/qspi_axi_xip.v#L276-L315) vs [rtl/perips/qspi_retry_policy.v](../rtl/perips/qspi_retry_policy.v#L15)）**：**已在 `v2.2.0` 修复**——改在 `ST_CLEAR` 采样已寄存的 `retry_request` 并移除冗余 `retry_pending_r`，`qspi_axi_xip` RAW FSM 达到 **`100.00%`**。
+2. **DMA 通道 3 CSR 地址阴影（[rtl/perips/apb_axi_dma.v](../rtl/perips/apb_axi_dma.v#L149-L162)）**：**已在 `v2.2.0` 修复**——保留 `0x100`/`0x104` 全局寄存器向后兼容，新增 `0x140..0x17C` 无阴影通道 3 映射，`apb_axi_dma` 4 通道全部可用且 RAW FSM 达到 **`100.00%`**。
+3. **`axi_crossbar` Linux 128 KiB 窗口包含关系（[rtl/axi/axi_crossbar.v](../rtl/axi/axi_crossbar.v#L193-L222)）**：启用 `SOC_LINUX_BOOT_ENABLE` 时，`32'hFFFE_0000` 译码窗口覆盖 `32'hFFFF_0000` 窗口（非 Linux 编译变体已覆盖该路径，保持现有 Linux 内存布局不变）。
 
 ---
 

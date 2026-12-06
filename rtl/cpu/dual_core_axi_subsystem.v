@@ -44,7 +44,13 @@ module dual_core_axi_subsystem #(
     input wire [1:0] ext_rresp, input wire ext_rlast,
     input wire ext_rvalid, output wire ext_rready,
     output wire debug_stall, output wire debug_flush,
-    output wire tlb_inv_applied
+    output wire tlb_inv_applied,
+    output wire [31:0] perf_cycle_count,
+    output wire [31:0] perf_retire_count,
+    output wire [31:0] perf_icache_miss_count,
+    output wire [31:0] perf_dcache_miss_count,
+    output wire [31:0] perf_branch_mispredict_count,
+    output wire [31:0] perf_mdu_stall_count
 );
     wire [3:0] iawid, iawcache, idata_bid, darid, did;
     wire [3:0] iarid, icache;
@@ -123,9 +129,9 @@ module dual_core_axi_subsystem #(
         .inst_arready(iarready), .inst_rid(irid), .inst_rdata(irdata),
         .inst_rresp(ibresp), .inst_rlast(irlast), .inst_rvalid(irvalid),
         .inst_rready(irready),
-        .perf_cycle_count(), .perf_retire_count(),
-        .perf_icache_miss_count(), .perf_dcache_miss_count(),
-        .perf_branch_mispredict_count(), .perf_mdu_stall_count(),
+        .perf_cycle_count(perf_cycle_count), .perf_retire_count(perf_retire_count),
+        .perf_icache_miss_count(perf_icache_miss_count), .perf_dcache_miss_count(perf_dcache_miss_count),
+        .perf_branch_mispredict_count(perf_branch_mispredict_count), .perf_mdu_stall_count(perf_mdu_stall_count),
         .data_awid(dawid), .data_awaddr(dawaddr), .data_awlen(dawlen),
         .data_awsize(dawsize), .data_awburst(dawburst), .data_awlock(dawlock),
         .data_awcache(dawcache), .data_awprot(dawprot), .data_awvalid(dawvalid),

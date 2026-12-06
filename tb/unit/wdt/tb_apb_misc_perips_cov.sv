@@ -18,7 +18,9 @@ module tb_apb_misc_perips_cov;
         .psel(psel_perf), .penable(penable), .pwrite(pwrite), .paddr(paddr[7:0]),
         .prdata(perf_prdata), .pready(perf_pready), .pslverr(perf_pslverr),
         .cycle_count(cyc), .retire_count(ret), .icache_miss_count(icm),
-        .dcache_miss_count(dcm), .branch_mispredict_count(brm), .mdu_stall_count(mdus)
+        .dcache_miss_count(dcm), .branch_mispredict_count(brm), .mdu_stall_count(mdus),
+        .c1_cycle_count(cyc), .c1_retire_count(ret), .c1_icache_miss_count(icm),
+        .c1_dcache_miss_count(dcm), .c1_branch_mispredict_count(brm), .c1_mdu_stall_count(mdus)
     );
 
     // 2. apb_wdt & apb_boot_status
@@ -164,12 +166,12 @@ module tb_apb_misc_perips_cov;
         repeat(4) @(posedge clk);
         rst_n = 1'b1;
 
-        // Perf counters: read all offsets 0x0..0x24 + toggle all 6 counters 0->A->5->F->0 + write ignored
+        // Perf counters: read all offsets 0x0..0x3C (Core 0 + Core 1) + toggle all counters 0->A->5->F->0 + write ignored
         cyc=32'hFFFF_FFFF; ret=32'hAAAA_AAAA; icm=32'h5555_5555; dcm=32'hFFFF_FFFF; brm=32'hAAAA_AAAA; mdus=32'h5555_5555;
-        for (i = 0; i < 8; i = i + 1) apb_rd(0, i * 4);
+        for (i = 0; i < 16; i = i + 1) apb_rd(0, i * 4);
         apb_wr(0, 32'h0, 32'hDEAD_BEEF);
         cyc=32'h0; ret=32'h5555_5555; icm=32'hAAAA_AAAA; dcm=32'h0; brm=32'h5555_5555; mdus=32'hAAAA_AAAA;
-        for (i = 0; i < 8; i = i + 1) apb_rd(0, i * 4);
+        for (i = 0; i < 16; i = i + 1) apb_rd(0, i * 4);
 
         // WDT: read/write CTRL, LOAD, VAL (0x08), STATUS (0x10), default (0x18), PET wrong/right, ctrl_lock=1, expiry
         apb_wr(1, 32'h04, 32'hAAAA_AAAA); apb_rd(1, 32'h04); apb_rd(1, 32'h08);

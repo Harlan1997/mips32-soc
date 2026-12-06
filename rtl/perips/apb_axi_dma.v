@@ -146,10 +146,18 @@ module apb_axi_dma #(
 
     integer c;
 
-    // v2 channel decode
-    wire [7:0] apb_ch       = (paddr[11:6] < 6'h1) ? 8'hFF : (paddr[11:6] - 8'd1);
-    wire       apb_ch_valid = (paddr[11:6] >= 6'h1) && (paddr[11:6] < 6'h1 + N_CHANNELS[5:0]) &&
-                              !(paddr[11:0] == 12'h100 || paddr[11:0] == 12'h104);
+    // v2 channel decode:
+    //   ch0: 0x040..0x07C (paddr[11:6] == 6'h1)
+    //   ch1: 0x080..0x0BC (paddr[11:6] == 6'h2)
+    //   ch2: 0x0C0..0x0FC (paddr[11:6] == 6'h3)
+    //   global: 0x100 (DMA_GLOBAL_CTRL), 0x104 (DMA_IRQ_STATUS)
+    //   ch3: 0x140..0x17C (paddr[11:6] == 6'h5, unshadowed by global CSRs)
+    wire       ch3_unshadowed = (paddr[11:6] == 6'h5) && (N_CHANNELS > 3);
+    wire [7:0] apb_ch         = ch3_unshadowed ? 8'd3 :
+                                (paddr[11:6] < 6'h1) ? 8'hFF : ({2'b0, paddr[11:6]} - 8'd1);
+    wire       apb_ch_valid   = ch3_unshadowed ||
+                                ((paddr[11:6] >= 6'h1) && (paddr[11:6] < 6'h1 + N_CHANNELS[5:0]) &&
+                                 !(paddr[11:0] == 12'h100 || paddr[11:0] == 12'h104));
 
     // FSM States
     localparam ST_IDLE      = 4'd0;

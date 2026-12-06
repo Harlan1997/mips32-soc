@@ -1,12 +1,17 @@
-# 商业级双核网关版 RTL 签核发布单（Release Baseline v2.1.1）
+# 商业级双核网关版 RTL 签核发布单（Release Baseline v2.2.0）
 
-本文件为 `mips32-soc` **v2.1.1 纯整型双核网关版（Pure-Integer MIPS32r2 24Kc Dual-Core Gateway SKU）** 的单一事实源发布单，绑定至正式标签 **`v2.1.1`**（建立在 `v2.1.0` @ `262d9b0` 商业级 RTL 冻结基线之上），汇总纯可综合流片顶层交付物、门禁与覆盖率闭环结果、冻结产品配置矩阵、复现命令及外部物理 IP 交付边界。
+本文件为 `mips32-soc` **v2.2.0 纯整型双核网关版（Pure-Integer MIPS32r2 24Kc Dual-Core Gateway SKU）** 的单一事实源发布单，绑定至正式标签 **`v2.2.0`**（在 `v2.1.1` 纯整型覆盖率重闭合基线之上，进一步修复 `apb_axi_dma` 通道 3 地址阴影与 `qspi_axi_xip` 1 拍 retry 时序差，并打通双核 SMP 外部中断亲和性路由与 Core 1 对称性能计数器），汇总纯可综合流片顶层交付物、门禁与覆盖率闭环结果、冻结产品配置矩阵、复现命令及外部物理 IP 交付边界。
 
 ---
 
 ## 1. 基线标识与交付物边界
 
-- **发布标签**：`v2.1.1`（`master` 与 `v2-gateway` 分支同步；历史标签 `frontend-signoff-v1.0`、`v2.0`、`v2.1.0` 保持只读不可变）
+- **发布标签**：`v2.2.0`（`master` 与 `v2-gateway` 分支同步；历史标签 `frontend-signoff-v1.0`、`v2.0`、`v2.1.0`、`v2.1.1` 保持只读不可变）
+- **v2.2.0 新增硬件增强**：
+  - `apb_axi_dma` 通道 3 开放无阴影 CSR 窗口 `0x140..0x17C`（完整保留 `0x100`/`0x104` 全局控制与中断状态向后兼容），4 通道全功能可用且 RAW FSM 覆盖率达 **`100.00%`**。
+  - `qspi_axi_xip` 在 `ST_CLEAR` 采样已寄存的 `retry_request`，修复与 `qspi_retry_policy` 的 1 拍时序差并移除死寄存器 `retry_pending_r`，RAW FSM 覆盖率达 **`100.00%`**。
+  - 打通双核 SMP 外部中断亲和性（IRQ Affinity）：`apb_smp_ctrl` 接收全部外设中断向量，`irq_out_c0` 经 `apb_vic` 驱动 Core 0（默认全 1 向后兼容），`|irq_out_c1` 接入 Core 1 `ext_int[2]`（默认全 0，软件按需分流 ETH/I2C/DMA 中断至 Core 1）。
+  - 补齐 Core 1 对称性能计数器（`apb_perf_counters` 偏移 `0x20..0x34` 暴露 Core 1 的 6 项硬件性能计数）与 `core1_debug_stall`/`core1_debug_flush` 观测连线。
 - **CPU 架构定位**：**MIPS32 Release 2 24Kc 纯整型双核 SMP 网关处理器**（`Config1.FP=0`、`Status.CU1=0`、`Status.FR=0`、`SRSCtl.HSS=0`；物理移除 COP1 FPU 与影子寄存器组 SRS，Linux 6.6 SMP 采用标准 `-msoft-float` O32 ABI；保留 `PREFX` 整型预取空操作语义与硬件 EJTAG 4.10 调试单元）
 - **纯可综合流片顶层交付物**：
   - 芯片顶层：[rtl/soc_chip_top.v](../rtl/soc_chip_top.v)（含方向化 IO Pad Ring `pad_bidir`/`pad_in`/`pad_out`、片内 PLL + 3 域异步复位同步释放 `soc_clk_rst_ctrl`、DFT 扫描测试复用引脚 `scan_mode`/`scan_en`/`scan_clk`/`dft_rst_n`、双核 SCU MESI 一致性簇、RMII 10/100M 以太网 MAC、I2C Master、QSPI XIP、UART 16550、SG-DMA、VIC、WDT、EJTAG 及片外 DDR4 x16 接口）

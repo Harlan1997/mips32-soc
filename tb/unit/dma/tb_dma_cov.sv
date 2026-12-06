@@ -237,28 +237,32 @@ module tb_dma_cov;
         apb_wr(12'h050, 32'h0000_2000); apb_wr(12'h040, 32'h7); wait_ch_done(0);
         apb_wr(12'h040, 32'h18);
 
-        // 4b. Full chained 2-descriptor SG (len=8 -> multi-beat EXEC_R/W + NEXT_CHK->LOAD_SRC) on APB channels ch=0..2
-        // (Note: ch=3 CTRL 0x100 & SRC 0x104 are masked by global CTRL/IRQ_STATUS decode at apb_axi_dma.v:152)
+        // 4b. Full chained 2-descriptor SG (len=8 -> multi-beat EXEC_R/W + NEXT_CHK->LOAD_SRC) on all 4 APB channels ch=0..3
+        // (ch=3 uses unshadowed aperture 0x140..0x17C, avoiding global CTRL/IRQ_STATUS at 0x100/0x104)
         mem[32'h1000 >> 2] = 32'h0000_0100; mem[32'h1004 >> 2] = 32'h0000_0200;
         mem[32'h1008 >> 2] = 32'd8;        mem[32'h100C >> 2] = 32'h0000_1020;
         mem[32'h1020 >> 2] = 32'h0000_0120; mem[32'h1024 >> 2] = 32'h0000_0220;
         mem[32'h1028 >> 2] = 32'd8;        mem[32'h102C >> 2] = 32'd0;
-        for (ch = 0; ch < 3; ch = ch + 1) begin
-            apb_wr(12'h040 + ch * 12'h040, 32'h18);
-            apb_wr(12'h050 + ch * 12'h040, 32'h0000_1000);
-            apb_wr(12'h040 + ch * 12'h040, 32'h7);
+        for (ch = 0; ch < 4; ch = ch + 1) begin : sg_all_ch
+            reg [11:0] cb;
+            cb = (ch == 3) ? 12'h140 : (12'h040 + ch * 12'h040);
+            apb_wr(cb + 12'h00, 32'h18);
+            apb_wr(cb + 12'h10, 32'h0000_1000);
+            apb_wr(cb + 12'h00, 32'h7);
             wait_ch_done(ch);
-            apb_wr(12'h040 + ch * 12'h040, 32'h18);
+            apb_wr(cb + 12'h00, 32'h18);
         end
 
-        // 5. Mid-state synchronous rst_n inside every FSM state ST_LOAD_SRC(1)..ST_NEXT_CHK(8) on APB channels ch=0..2
-        for (ch = 0; ch < 3; ch = ch + 1) begin : sg_rst_ch
+        // 5. Mid-state synchronous rst_n inside every FSM state ST_LOAD_SRC(1)..ST_NEXT_CHK(8) on all 4 APB channels ch=0..3
+        for (ch = 0; ch < 4; ch = ch + 1) begin : sg_rst_ch
             integer st, g;
+            reg [11:0] cb;
+            cb = (ch == 3) ? 12'h140 : (12'h040 + ch * 12'h040);
             for (st = 1; st <= 8; st = st + 1) begin
                 apb_wr(12'h100, 32'h1); // restore global_en after rst_n!
-                apb_wr(12'h040 + ch * 12'h040, 32'h18);
-                apb_wr(12'h050 + ch * 12'h040, 32'h0000_1000);
-                apb_wr(12'h040 + ch * 12'h040, 32'h7);
+                apb_wr(cb + 12'h00, 32'h18);
+                apb_wr(cb + 12'h10, 32'h0000_1000);
+                apb_wr(cb + 12'h00, 32'h7);
                 g = 0;
                 while (dut.ch_state[ch] !== st[3:0] && g < 400) begin
                     @(negedge clk);
@@ -276,10 +280,16 @@ module tb_dma_cov;
         end
         apb_wr(12'h100, 32'h1);
 
-        // 6. Channel 1 & 2 error / int_en=0 coverage (L487: ch_int[1], ch_int[2])
-        for (ch = 1; ch <= 2; ch = ch + 1) begin
+        // 6. Channel 1..3 error / direct copy / int_en=0 coverage (L487: ch_int[1..3])
+        for (ch = 1; ch <= 3; ch = ch + 1) begin : err_ch_loop
             reg [11:0] cb;
-            cb = 12'h040 + ch * 12'h040;
+            cb = (ch == 3) ? 12'h140 : (12'h040 + ch * 12'h040);
+            apb_wr(cb + 12'h04, 32'h0000_0100);
+            apb_wr(cb + 12'h08, 32'h0000_0280);
+            apb_wr(cb + 12'h0C, 32'd8);
+            apb_wr(cb + 12'h00, 32'h5); // direct copy, int_en=1
+            wait_ch_done(ch);
+            apb_wr(cb + 12'h00, 32'h18); // W1C
             apb_wr(cb + 12'h10, 32'h0000_1002); // unaligned DESC_HEAD -> err_r[ch]=1
             apb_wr(cb + 12'h00, 32'h3); // en=1, sg=1, int_en=0 -> err_r & !int_en_r
             wait_ch_done(ch);
