@@ -149,12 +149,12 @@ module l2_cache_wt #(
     reg                  w_buf_last;
     reg                  w_buf_valid;
 
-    wire [ADDR_WIDTH-1:0] beat_addr    = req_addr + ({24'd0, beat_cnt} << BEAT_SHIFT);
+    wire [ADDR_WIDTH-1:0] beat_addr    = req_addr + ({24'd0, beat_cnt} << req_size);
     wire [INDEX_BITS-1:0] beat_index   = beat_addr[OFFSET_BITS +: INDEX_BITS];
     wire [TAG_BITS-1:0]   beat_tag     = beat_addr[ADDR_WIDTH-1 : INDEX_BITS+OFFSET_BITS];
     wire [WORD_BITS-1:0]  beat_wordoff = beat_addr[OFFSET_BITS-1:BEAT_SHIFT];
 
-    wire [ADDR_WIDTH-1:0] next_beat_addr    = req_addr + (({24'd0, beat_cnt} + 32'd1) << BEAT_SHIFT);
+    wire [ADDR_WIDTH-1:0] next_beat_addr    = req_addr + (({24'd0, beat_cnt} + 32'd1) << req_size);
     wire [INDEX_BITS-1:0] next_beat_index   = next_beat_addr[OFFSET_BITS +: INDEX_BITS];
     wire [WORD_BITS-1:0]  next_beat_wordoff = next_beat_addr[OFFSET_BITS-1:BEAT_SHIFT];
 

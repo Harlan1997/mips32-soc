@@ -8,7 +8,8 @@ module axi_protocol_checker #(
     parameter bit    CHECK_BURST_SPEC = 1'b1,
     parameter bit    CHECK_EXOKAY = 1'b1,
     parameter int unsigned MAX_OUTSTANDING = 0,
-    parameter bit    SILENT_ERROR_COUNT = 1'b0
+    parameter bit    SILENT_ERROR_COUNT = 1'b0,
+    parameter int unsigned DATA_WIDTH = 32
 ) (
     input  logic        clk,
     input  logic        rst_n,
@@ -24,8 +25,8 @@ module axi_protocol_checker #(
     input  logic        awvalid,
     input  logic        awready,
 
-    input  logic [31:0] wdata,
-    input  logic [3:0]  wstrb,
+    input  logic [DATA_WIDTH-1:0]     wdata,
+    input  logic [(DATA_WIDTH/8)-1:0] wstrb,
     input  logic        wlast,
     input  logic        wvalid,
     input  logic        wready,
@@ -46,8 +47,8 @@ module axi_protocol_checker #(
     input  logic        arvalid,
     input  logic        arready,
 
-    input  logic [3:0]  rid,
-    input  logic [31:0] rdata,
+    input  logic [3:0]            rid,
+    input  logic [DATA_WIDTH-1:0] rdata,
     input  logic [1:0]  rresp,
     input  logic        rlast,
     input  logic        rvalid,
@@ -199,8 +200,8 @@ module axi_protocol_checker #(
                     if (awburst == 2'b11) begin
                         report_err("reserved AWBURST=2'b11");
                     end
-                    if ((32'd1 << awsize) > 32'd4) begin
-                        report_err($sformatf("AWSIZE=%0d exceeds 32-bit bus width", awsize));
+                    if ((32'd1 << awsize) > (DATA_WIDTH / 8)) begin
+                        report_err($sformatf("AWSIZE=%0d exceeds %0d-bit bus width", awsize, DATA_WIDTH));
                     end
                     if (awburst == 2'b10) begin
                         if (!(awlen inside {8'd1, 8'd3, 8'd7, 8'd15})) begin
@@ -277,8 +278,8 @@ module axi_protocol_checker #(
                     if (arburst == 2'b11) begin
                         report_err("reserved ARBURST=2'b11");
                     end
-                    if ((32'd1 << arsize) > 32'd4) begin
-                        report_err($sformatf("ARSIZE=%0d exceeds 32-bit bus width", arsize));
+                    if ((32'd1 << arsize) > (DATA_WIDTH / 8)) begin
+                        report_err($sformatf("ARSIZE=%0d exceeds %0d-bit bus width", arsize, DATA_WIDTH));
                     end
                     if (arburst == 2'b10) begin
                         if (!(arlen inside {8'd1, 8'd3, 8'd7, 8'd15})) begin

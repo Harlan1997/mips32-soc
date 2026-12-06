@@ -16,7 +16,8 @@ module soc_memory_subsystem #(
     parameter DDR_ADDRESS_BASED_INDEX = 1'b0,
     parameter [31:0] DDR_BASE_ADDR = 32'h0800_0000,
     parameter DDR_FAST_MODE = 1'b0,
-    parameter integer DDR_DEPTH_WORDS = 4194304
+    parameter integer DDR_DEPTH_WORDS = 4194304,
+    parameter integer S0_DATA_WIDTH = 32
 ) (
     input  wire        clk,
     input  wire        por_n,
@@ -69,8 +70,8 @@ module soc_memory_subsystem #(
     input  wire [2:0]  s0_awprot,
     input  wire        s0_awvalid,
     output wire        s0_awready,
-    input  wire [31:0] s0_wdata,
-    input  wire [3:0]  s0_wstrb,
+    input  wire [S0_DATA_WIDTH-1:0]     s0_wdata,
+    input  wire [(S0_DATA_WIDTH/8)-1:0] s0_wstrb,
     input  wire        s0_wlast,
     input  wire        s0_wvalid,
     output wire        s0_wready,
@@ -88,8 +89,8 @@ module soc_memory_subsystem #(
     input  wire [2:0]  s0_arprot,
     input  wire        s0_arvalid,
     output wire        s0_arready,
-    output wire [3:0]  s0_rid,
-    output wire [31:0] s0_rdata,
+    output wire [3:0]               s0_rid,
+    output wire [S0_DATA_WIDTH-1:0] s0_rdata,
     output wire [1:0]  s0_rresp,
     output wire        s0_rlast,
     output wire        s0_rvalid,
@@ -219,38 +220,37 @@ module soc_memory_subsystem #(
     // optional shared-pin contract is not enabled at the SoC top.
     wire effective_spi_grant = ENABLE_SHARED_ARB ? spi_arb_grant : 1'b1;
 
+    localparam integer SRAM_EFF_WORDS = (S0_DATA_WIDTH == 64) ? (SRAM_DEPTH_WORDS / 2) : SRAM_DEPTH_WORDS;
+
 `ifdef SOC_USE_L2_CACHE
-    // ---- L2 cache in-line between fabric and axi_ddr_model backing store ----
-    wire [3:0]  l2m_awid, l2m_arid, l2m_bid, l2m_rid;
-    wire [31:0] l2m_awaddr, l2m_araddr, l2m_wdata, l2m_rdata;
-    wire [7:0]  l2m_awlen, l2m_arlen;
-    wire [2:0]  l2m_awsize, l2m_arsize;
-    wire [1:0]  l2m_awburst, l2m_arburst, l2m_bresp, l2m_rresp;
-    wire        l2m_awvalid, l2m_awready, l2m_wvalid, l2m_wready, l2m_wlast;
-    wire        l2m_bvalid, l2m_bready, l2m_arvalid, l2m_arready;
-    wire        l2m_rvalid, l2m_rready, l2m_rlast;
-    wire [3:0]  l2m_wstrb;
+    // ---- L2 cache in-line between fabric and axi_sram backing store ----
+    wire [3:0]                  l2m_awid, l2m_arid, l2m_bid, l2m_rid;
+    wire [31:0]                 l2m_awaddr, l2m_araddr;
+    wire [S0_DATA_WIDTH-1:0]    l2m_wdata, l2m_rdata;
+    wire [7:0]                  l2m_awlen, l2m_arlen;
+    wire [2:0]                  l2m_awsize, l2m_arsize;
+    wire [1:0]                  l2m_awburst, l2m_arburst, l2m_bresp, l2m_rresp;
+    wire                        l2m_awvalid, l2m_awready, l2m_wvalid, l2m_wready, l2m_wlast;
+    wire                        l2m_bvalid, l2m_bready, l2m_arvalid, l2m_arready;
+    wire                        l2m_rvalid, l2m_rready, l2m_rlast;
+    wire [(S0_DATA_WIDTH/8)-1:0] l2m_wstrb;
 
     l2_cache #(
         .SIZE_BYTES(131072), .LINE_BYTES(32), .WAYS(8),
-        .ID_WIDTH(4), .ADDR_WIDTH(32), .DATA_WIDTH(32)
+        .ID_WIDTH(4), .ADDR_WIDTH(32), .DATA_WIDTH(S0_DATA_WIDTH)
     ) u_l2_cache (
         .clk(clk), .por_n(por_n), .rst_n(rst_n),
-        // Upstream slave = original s0 (from fabric)
         .s_awid(s0_awid), .s_awaddr(s0_awaddr), .s_awlen(s0_awlen),
-        .s_awsize(s0_awsize), .s_awburst(s0_awburst),
-        .s_awcache(s0_awcache),
+        .s_awsize(s0_awsize), .s_awburst(s0_awburst), .s_awcache(s0_awcache),
         .s_awvalid(s0_awvalid), .s_awready(s0_awready),
         .s_wdata(s0_wdata), .s_wstrb(s0_wstrb), .s_wlast(s0_wlast),
         .s_wvalid(s0_wvalid), .s_wready(s0_wready),
         .s_bid(s0_bid), .s_bresp(s0_bresp), .s_bvalid(s0_bvalid), .s_bready(s0_bready),
         .s_arid(s0_arid), .s_araddr(s0_araddr), .s_arlen(s0_arlen),
-        .s_arsize(s0_arsize), .s_arburst(s0_arburst),
-        .s_arcache(s0_arcache),
+        .s_arsize(s0_arsize), .s_arburst(s0_arburst), .s_arcache(s0_arcache),
         .s_arvalid(s0_arvalid), .s_arready(s0_arready),
         .s_rid(s0_rid), .s_rdata(s0_rdata), .s_rresp(s0_rresp),
         .s_rlast(s0_rlast), .s_rvalid(s0_rvalid), .s_rready(s0_rready),
-        // Downstream master = new axi_ddr_model
         .m_awid(l2m_awid), .m_awaddr(l2m_awaddr), .m_awlen(l2m_awlen),
         .m_awsize(l2m_awsize), .m_awburst(l2m_awburst),
         .m_awvalid(l2m_awvalid), .m_awready(l2m_awready),
@@ -267,10 +267,11 @@ module soc_memory_subsystem #(
     );
 
     axi_sram #(
-        .MEM_DEPTH_WORDS (SRAM_DEPTH_WORDS),
+        .MEM_DEPTH_WORDS (SRAM_EFF_WORDS),
         .INJECT_RESP_ERROR (`SOC_AXI_RESP_ERROR_INJECT_ENABLE != 0),
         .INJECT_RESP_ERROR_TWO (`SOC_AXI_RESP_ERROR_INJECT_TWO_ENABLE != 0),
-        .INJECT_WRITE_RESP_ERROR (`SOC_HARDWARE_WALKER_AD_WRITE_ERROR_ENABLE != 0)
+        .INJECT_WRITE_RESP_ERROR (`SOC_HARDWARE_WALKER_AD_WRITE_ERROR_ENABLE != 0),
+        .DATA_WIDTH (S0_DATA_WIDTH)
     ) u_axi_sram (
         .clk             (clk),
         .rst_n           (rst_n),
@@ -307,10 +308,11 @@ module soc_memory_subsystem #(
     );
 `else
     axi_sram #(
-        .MEM_DEPTH_WORDS (SRAM_DEPTH_WORDS),
+        .MEM_DEPTH_WORDS (SRAM_EFF_WORDS),
         .INJECT_RESP_ERROR (`SOC_AXI_RESP_ERROR_INJECT_ENABLE != 0),
         .INJECT_RESP_ERROR_TWO (`SOC_AXI_RESP_ERROR_INJECT_TWO_ENABLE != 0),
-        .INJECT_WRITE_RESP_ERROR (`SOC_HARDWARE_WALKER_AD_WRITE_ERROR_ENABLE != 0)
+        .INJECT_WRITE_RESP_ERROR (`SOC_HARDWARE_WALKER_AD_WRITE_ERROR_ENABLE != 0),
+        .DATA_WIDTH (S0_DATA_WIDTH)
     ) u_axi_sram (
         .clk             (clk),
         .rst_n           (rst_n),

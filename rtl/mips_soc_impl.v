@@ -202,6 +202,16 @@ module mips_soc_impl #(
     // =========================================================================
     // D-Cache AXI4 Master Interface (M1)
     // =========================================================================
+    // =========================================================================
+    // Main-Memory AXI4 Backbone Width (v3.2.0: 64-bit opt-in via SOC_AXI64_ENABLE)
+    // =========================================================================
+`ifdef SOC_AXI64_ENABLE
+    localparam integer SOC_MAIN_DW = 64;
+`else
+    localparam integer SOC_MAIN_DW = 32;
+`endif
+    localparam integer SOC_MAIN_SW = SOC_MAIN_DW / 8;
+
     wire [3:0]  m1_awid;
     wire [31:0] m1_awaddr;
     wire [7:0]  m1_awlen;
@@ -212,8 +222,8 @@ module mips_soc_impl #(
     wire [2:0]  m1_awprot;
     wire        m1_awvalid;
     wire        m1_awready;
-    wire [31:0] m1_wdata;
-    wire [3:0]  m1_wstrb;
+    wire [SOC_MAIN_DW-1:0] m1_wdata;
+    wire [SOC_MAIN_SW-1:0] m1_wstrb;
     wire        m1_wlast;
     wire        m1_wvalid;
     wire        m1_wready;
@@ -232,7 +242,7 @@ module mips_soc_impl #(
     wire        m1_arvalid;
     wire        m1_arready;
     wire [3:0]  m1_rid;
-    wire [31:0] m1_rdata;
+    wire [SOC_MAIN_DW-1:0] m1_rdata;
     wire [1:0]  m1_rresp;
     wire        m1_rlast;
     wire        m1_rvalid;
@@ -251,8 +261,8 @@ module mips_soc_impl #(
     wire [2:0]  s0_awprot;
     wire        s0_awvalid;
     wire        s0_awready;
-    wire [31:0] s0_wdata;
-    wire [3:0]  s0_wstrb;
+    wire [SOC_MAIN_DW-1:0] s0_wdata;
+    wire [SOC_MAIN_SW-1:0] s0_wstrb;
     wire        s0_wlast;
     wire        s0_wvalid;
     wire        s0_wready;
@@ -271,7 +281,7 @@ module mips_soc_impl #(
     wire        s0_arvalid;
     wire        s0_arready;
     wire [3:0]  s0_rid;
-    wire [31:0] s0_rdata;
+    wire [SOC_MAIN_DW-1:0] s0_rdata;
     wire [1:0]  s0_rresp;
     wire        s0_rlast;
     wire        s0_rvalid;
@@ -959,6 +969,54 @@ module mips_soc_impl #(
         end
     endgenerate
 
+    // Adapt Core 0 D-Cache (32b) to SOC_MAIN_DW for m1 arbitration
+    wire [3:0]             c0d_m1_awid, c0d_m1_bid, c0d_m1_arid, c0d_m1_rid;
+    wire [31:0]            c0d_m1_awaddr, c0d_m1_araddr;
+    wire [7:0]             c0d_m1_awlen, c0d_m1_arlen;
+    wire [2:0]             c0d_m1_awsize, c0d_m1_awprot, c0d_m1_arsize, c0d_m1_arprot;
+    wire [1:0]             c0d_m1_awburst, c0d_m1_awlock, c0d_m1_bresp, c0d_m1_arburst, c0d_m1_arlock, c0d_m1_rresp;
+    wire [3:0]             c0d_m1_awcache, c0d_m1_arcache;
+    wire                   c0d_m1_awvalid, c0d_m1_awready, c0d_m1_wlast, c0d_m1_wvalid, c0d_m1_wready;
+    wire                   c0d_m1_bvalid, c0d_m1_bready, c0d_m1_arvalid, c0d_m1_arready, c0d_m1_rlast, c0d_m1_rvalid, c0d_m1_rready;
+    wire [SOC_MAIN_DW-1:0] c0d_m1_wdata, c0d_m1_rdata;
+    wire [SOC_MAIN_SW-1:0] c0d_m1_wstrb;
+
+    generate
+        if (SOC_MAIN_DW == 64) begin : g_c0d_upsize
+            axi_upsizer_32_to_64 #(.IDW(4), .AW(32)) u_c0d_upsizer (
+                .clk(clk), .rst_n(soc_rst_n),
+                .s_awid(c0d_awid), .s_awaddr(c0d_awaddr), .s_awlen(c0d_awlen), .s_awsize(c0d_awsize),
+                .s_awburst(c0d_awburst), .s_awlock(c0d_awlock), .s_awcache(c0d_awcache), .s_awprot(c0d_awprot),
+                .s_awvalid(c0d_awvalid), .s_awready(c0d_awready),
+                .s_wdata(c0d_wdata), .s_wstrb(c0d_wstrb), .s_wlast(c0d_wlast), .s_wvalid(c0d_wvalid), .s_wready(c0d_wready),
+                .s_bid(c0d_bid), .s_bresp(c0d_bresp), .s_bvalid(c0d_bvalid), .s_bready(c0d_bready),
+                .s_arid(c0d_arid), .s_araddr(c0d_araddr), .s_arlen(c0d_arlen), .s_arsize(c0d_arsize),
+                .s_arburst(c0d_arburst), .s_arlock(c0d_arlock), .s_arcache(c0d_arcache), .s_arprot(c0d_arprot),
+                .s_arvalid(c0d_arvalid), .s_arready(c0d_arready),
+                .s_rid(c0d_rid), .s_rdata(c0d_rdata), .s_rresp(c0d_rresp), .s_rlast(c0d_rlast), .s_rvalid(c0d_rvalid), .s_rready(c0d_rready),
+                .m_awid(c0d_m1_awid), .m_awaddr(c0d_m1_awaddr), .m_awlen(c0d_m1_awlen), .m_awsize(c0d_m1_awsize),
+                .m_awburst(c0d_m1_awburst), .m_awlock(c0d_m1_awlock), .m_awcache(c0d_m1_awcache), .m_awprot(c0d_m1_awprot),
+                .m_awvalid(c0d_m1_awvalid), .m_awready(c0d_m1_awready),
+                .m_wdata(c0d_m1_wdata), .m_wstrb(c0d_m1_wstrb), .m_wlast(c0d_m1_wlast), .m_wvalid(c0d_m1_wvalid), .m_wready(c0d_m1_wready),
+                .m_bid(c0d_m1_bid), .m_bresp(c0d_m1_bresp), .m_bvalid(c0d_m1_bvalid), .m_bready(c0d_m1_bready),
+                .m_arid(c0d_m1_arid), .m_araddr(c0d_m1_araddr), .m_arlen(c0d_m1_arlen), .m_arsize(c0d_m1_arsize),
+                .m_arburst(c0d_m1_arburst), .m_arlock(c0d_m1_arlock), .m_arcache(c0d_m1_arcache), .m_arprot(c0d_m1_arprot),
+                .m_arvalid(c0d_m1_arvalid), .m_arready(c0d_m1_arready),
+                .m_rid(c0d_m1_rid), .m_rdata(c0d_m1_rdata), .m_rresp(c0d_m1_rresp), .m_rlast(c0d_m1_rlast), .m_rvalid(c0d_m1_rvalid), .m_rready(c0d_m1_rready)
+            );
+        end else begin : g_c0d_direct
+            assign c0d_m1_awid = c0d_awid; assign c0d_m1_awaddr = c0d_awaddr; assign c0d_m1_awlen = c0d_awlen;
+            assign c0d_m1_awsize = c0d_awsize; assign c0d_m1_awburst = c0d_awburst; assign c0d_m1_awlock = c0d_awlock;
+            assign c0d_m1_awcache = c0d_awcache; assign c0d_m1_awprot = c0d_awprot; assign c0d_m1_awvalid = c0d_awvalid; assign c0d_awready = c0d_m1_awready;
+            assign c0d_m1_wdata = c0d_wdata; assign c0d_m1_wstrb = c0d_wstrb; assign c0d_m1_wlast = c0d_wlast; assign c0d_m1_wvalid = c0d_wvalid; assign c0d_wready = c0d_m1_wready;
+            assign c0d_bid = c0d_m1_bid; assign c0d_bresp = c0d_m1_bresp; assign c0d_bvalid = c0d_m1_bvalid; assign c0d_m1_bready = c0d_bready;
+            assign c0d_m1_arid = c0d_arid; assign c0d_m1_araddr = c0d_araddr; assign c0d_m1_arlen = c0d_arlen;
+            assign c0d_m1_arsize = c0d_arsize; assign c0d_m1_arburst = c0d_arburst; assign c0d_m1_arlock = c0d_arlock;
+            assign c0d_m1_arcache = c0d_arcache; assign c0d_m1_arprot = c0d_arprot; assign c0d_m1_arvalid = c0d_arvalid; assign c0d_arready = c0d_m1_arready;
+            assign c0d_rid = c0d_m1_rid; assign c0d_rdata = c0d_m1_rdata; assign c0d_rresp = c0d_m1_rresp; assign c0d_rlast = c0d_m1_rlast; assign c0d_rvalid = c0d_m1_rvalid; assign c0d_m1_rready = c0d_rready;
+        end
+    endgenerate
+
     generate
         if (ENABLE_SCU_MESI) begin : g_scu_mesi
             wire         scu_l2_req_valid, scu_l2_req_ready, scu_l2_req_we;
@@ -978,24 +1036,24 @@ module mips_soc_impl #(
             wire [1:0]  scu_awlock;
             wire [3:0]  scu_awcache;
             wire [2:0]  scu_awprot;
-            wire        scu_awvalid, scu_awready;
-            wire [31:0] scu_wdata;
-            wire [3:0]  scu_wstrb;
-            wire        scu_wlast, scu_wvalid, scu_wready;
-            wire [3:0]  scu_bid;
-            wire [1:0]  scu_bresp;
-            wire        scu_bvalid, scu_bready;
-            wire [3:0]  scu_arid;
-            wire [31:0] scu_araddr;
-            wire [7:0]  scu_arlen;
-            wire [2:0]  scu_arsize;
-            wire [1:0]  scu_arburst;
-            wire [1:0]  scu_arlock;
-            wire [3:0]  scu_arcache;
-            wire [2:0]  scu_arprot;
-            wire        scu_arvalid, scu_arready;
-            wire [3:0]  scu_rid;
-            wire [31:0] scu_rdata;
+            wire                   scu_awvalid, scu_awready;
+            wire [SOC_MAIN_DW-1:0] scu_wdata;
+            wire [SOC_MAIN_SW-1:0] scu_wstrb;
+            wire                   scu_wlast, scu_wvalid, scu_wready;
+            wire [3:0]             scu_bid;
+            wire [1:0]             scu_bresp;
+            wire                   scu_bvalid, scu_bready;
+            wire [3:0]             scu_arid;
+            wire [31:0]            scu_araddr;
+            wire [7:0]             scu_arlen;
+            wire [2:0]             scu_arsize;
+            wire [1:0]             scu_arburst;
+            wire [1:0]             scu_arlock;
+            wire [3:0]             scu_arcache;
+            wire [2:0]             scu_arprot;
+            wire                   scu_arvalid, scu_arready;
+            wire [3:0]             scu_rid;
+            wire [SOC_MAIN_DW-1:0] scu_rdata;
             wire [1:0]  scu_rresp;
             wire        scu_rlast, scu_rvalid, scu_rready;
 
@@ -1058,7 +1116,7 @@ module mips_soc_impl #(
                 .stat_upgrade_count      (scu_stat_upgrade_count)
             );
 
-            scu_axi_bridge #(.LINE_BITS(256), .TAG_W(27)) u_scu_axi_bridge (
+            scu_axi_bridge #(.LINE_BITS(256), .TAG_W(27), .DATA_WIDTH(SOC_MAIN_DW)) u_scu_axi_bridge (
                 .clk           (clk),
                 .rst_n         (soc_rst_n),
                 .l2_req_valid  (scu_l2_req_valid),
@@ -1110,57 +1168,57 @@ module mips_soc_impl #(
             reg m1_rd_busy, m1_rd_owner;
 
             wire m1_wr_sel = m1_wr_busy ? m1_wr_owner : (scu_awvalid ? 1'b1 : 1'b0);
-            assign m1_awid    = m1_wr_sel ? scu_awid    : c0d_awid;
-            assign m1_awaddr  = m1_wr_sel ? scu_awaddr  : c0d_awaddr;
-            assign m1_awlen   = m1_wr_sel ? scu_awlen   : c0d_awlen;
-            assign m1_awsize  = m1_wr_sel ? scu_awsize  : c0d_awsize;
-            assign m1_awburst = m1_wr_sel ? scu_awburst : c0d_awburst;
-            assign m1_awlock  = m1_wr_sel ? scu_awlock  : c0d_awlock;
-            assign m1_awcache = m1_wr_sel ? scu_awcache : c0d_awcache;
-            assign m1_awprot  = m1_wr_sel ? scu_awprot  : c0d_awprot;
-            assign m1_awvalid = m1_wr_busy ? (m1_wr_owner ? scu_awvalid : c0d_awvalid) : (scu_awvalid | c0d_awvalid);
-            assign scu_awready = m1_wr_busy ? (m1_wr_owner && m1_awready) : (scu_awvalid && m1_awready);
-            assign c0d_awready = m1_wr_busy ? (!m1_wr_owner && m1_awready) : (!scu_awvalid && c0d_awvalid && m1_awready);
+            assign m1_awid    = m1_wr_sel ? scu_awid    : c0d_m1_awid;
+            assign m1_awaddr  = m1_wr_sel ? scu_awaddr  : c0d_m1_awaddr;
+            assign m1_awlen   = m1_wr_sel ? scu_awlen   : c0d_m1_awlen;
+            assign m1_awsize  = m1_wr_sel ? scu_awsize  : c0d_m1_awsize;
+            assign m1_awburst = m1_wr_sel ? scu_awburst : c0d_m1_awburst;
+            assign m1_awlock  = m1_wr_sel ? scu_awlock  : c0d_m1_awlock;
+            assign m1_awcache = m1_wr_sel ? scu_awcache : c0d_m1_awcache;
+            assign m1_awprot  = m1_wr_sel ? scu_awprot  : c0d_m1_awprot;
+            assign m1_awvalid = m1_wr_busy ? (m1_wr_owner ? scu_awvalid : c0d_m1_awvalid) : (scu_awvalid | c0d_m1_awvalid);
+            assign scu_awready    = m1_wr_busy ? (m1_wr_owner && m1_awready) : (scu_awvalid && m1_awready);
+            assign c0d_m1_awready = m1_wr_busy ? (!m1_wr_owner && m1_awready) : (!scu_awvalid && c0d_m1_awvalid && m1_awready);
 
-            assign m1_wdata   = m1_wr_sel ? scu_wdata  : c0d_wdata;
-            assign m1_wstrb   = m1_wr_sel ? scu_wstrb  : c0d_wstrb;
-            assign m1_wlast   = m1_wr_sel ? scu_wlast  : c0d_wlast;
-            assign m1_wvalid  = m1_wr_sel ? scu_wvalid : c0d_wvalid;
-            assign scu_wready = m1_wr_sel && m1_wready;
-            assign c0d_wready = !m1_wr_sel && m1_wready;
+            assign m1_wdata   = m1_wr_sel ? scu_wdata  : c0d_m1_wdata;
+            assign m1_wstrb   = m1_wr_sel ? scu_wstrb  : c0d_m1_wstrb;
+            assign m1_wlast   = m1_wr_sel ? scu_wlast  : c0d_m1_wlast;
+            assign m1_wvalid  = m1_wr_sel ? scu_wvalid : c0d_m1_wvalid;
+            assign scu_wready    = m1_wr_sel && m1_wready;
+            assign c0d_m1_wready = !m1_wr_sel && m1_wready;
 
-            assign scu_bid    = m1_bid;
-            assign scu_bresp  = m1_bresp;
-            assign scu_bvalid = m1_wr_busy && m1_wr_owner && m1_bvalid;
-            assign c0d_bid    = m1_bid;
-            assign c0d_bresp  = m1_bresp;
-            assign c0d_bvalid = m1_wr_busy && !m1_wr_owner && m1_bvalid;
-            assign m1_bready  = m1_wr_owner ? scu_bready : c0d_bready;
+            assign scu_bid       = m1_bid;
+            assign scu_bresp     = m1_bresp;
+            assign scu_bvalid    = m1_wr_busy && m1_wr_owner && m1_bvalid;
+            assign c0d_m1_bid    = m1_bid;
+            assign c0d_m1_bresp  = m1_bresp;
+            assign c0d_m1_bvalid = m1_wr_busy && !m1_wr_owner && m1_bvalid;
+            assign m1_bready     = m1_wr_owner ? scu_bready : c0d_m1_bready;
 
             wire m1_rd_sel = m1_rd_busy ? m1_rd_owner : (scu_arvalid ? 1'b1 : 1'b0);
-            assign m1_arid    = m1_rd_sel ? scu_arid    : c0d_arid;
-            assign m1_araddr  = m1_rd_sel ? scu_araddr  : c0d_araddr;
-            assign m1_arlen   = m1_rd_sel ? scu_arlen   : c0d_arlen;
-            assign m1_arsize  = m1_rd_sel ? scu_arsize  : c0d_arsize;
-            assign m1_arburst = m1_rd_sel ? scu_arburst : c0d_arburst;
-            assign m1_arlock  = m1_rd_sel ? scu_arlock  : c0d_arlock;
-            assign m1_arcache = m1_rd_sel ? scu_arcache : c0d_arcache;
-            assign m1_arprot  = m1_rd_sel ? scu_arprot  : c0d_arprot;
-            assign m1_arvalid = m1_rd_busy ? 1'b0 : (scu_arvalid | c0d_arvalid);
-            assign scu_arready = !m1_rd_busy && scu_arvalid && m1_arready;
-            assign c0d_arready = !m1_rd_busy && !scu_arvalid && c0d_arvalid && m1_arready;
+            assign m1_arid    = m1_rd_sel ? scu_arid    : c0d_m1_arid;
+            assign m1_araddr  = m1_rd_sel ? scu_araddr  : c0d_m1_araddr;
+            assign m1_arlen   = m1_rd_sel ? scu_arlen   : c0d_m1_arlen;
+            assign m1_arsize  = m1_rd_sel ? scu_arsize  : c0d_m1_arsize;
+            assign m1_arburst = m1_rd_sel ? scu_arburst : c0d_m1_arburst;
+            assign m1_arlock  = m1_rd_sel ? scu_arlock  : c0d_m1_arlock;
+            assign m1_arcache = m1_rd_sel ? scu_arcache : c0d_m1_arcache;
+            assign m1_arprot  = m1_rd_sel ? scu_arprot  : c0d_m1_arprot;
+            assign m1_arvalid = m1_rd_busy ? 1'b0 : (scu_arvalid | c0d_m1_arvalid);
+            assign scu_arready    = !m1_rd_busy && scu_arvalid && m1_arready;
+            assign c0d_m1_arready = !m1_rd_busy && !scu_arvalid && c0d_m1_arvalid && m1_arready;
 
-            assign scu_rid    = m1_rid;
-            assign scu_rdata  = m1_rdata;
-            assign scu_rresp  = m1_rresp;
-            assign scu_rlast  = m1_rlast;
-            assign scu_rvalid = m1_rd_busy && m1_rd_owner && m1_rvalid;
-            assign c0d_rid    = m1_rid;
-            assign c0d_rdata  = m1_rdata;
-            assign c0d_rresp  = m1_rresp;
-            assign c0d_rlast  = m1_rlast;
-            assign c0d_rvalid = m1_rd_busy && !m1_rd_owner && m1_rvalid;
-            assign m1_rready  = m1_rd_owner ? scu_rready : c0d_rready;
+            assign scu_rid       = m1_rid;
+            assign scu_rdata     = m1_rdata;
+            assign scu_rresp     = m1_rresp;
+            assign scu_rlast     = m1_rlast;
+            assign scu_rvalid    = m1_rd_busy && m1_rd_owner && m1_rvalid;
+            assign c0d_m1_rid    = m1_rid;
+            assign c0d_m1_rdata  = m1_rdata;
+            assign c0d_m1_rresp  = m1_rresp;
+            assign c0d_m1_rlast  = m1_rlast;
+            assign c0d_m1_rvalid = m1_rd_busy && !m1_rd_owner && m1_rvalid;
+            assign m1_rready     = m1_rd_owner ? scu_rready : c0d_m1_rready;
 
             always @(posedge clk or negedge soc_rst_n) begin
                 if (!soc_rst_n) begin
@@ -1202,20 +1260,20 @@ module mips_soc_impl #(
             assign c1_scu_snp_cmd        = 2'b00;
             assign c1_scu_snp_addr       = 27'd0;
 
-            assign m1_awid = c0d_awid; assign m1_awaddr = c0d_awaddr; assign m1_awlen = c0d_awlen;
-            assign m1_awsize = c0d_awsize; assign m1_awburst = c0d_awburst; assign m1_awlock = c0d_awlock;
-            assign m1_awcache = c0d_awcache; assign m1_awprot = c0d_awprot; assign m1_awvalid = c0d_awvalid;
-            assign c0d_awready = m1_awready;
-            assign m1_wdata = c0d_wdata; assign m1_wstrb = c0d_wstrb; assign m1_wlast = c0d_wlast;
-            assign m1_wvalid = c0d_wvalid; assign c0d_wready = m1_wready;
-            assign c0d_bid = m1_bid; assign c0d_bresp = m1_bresp; assign c0d_bvalid = m1_bvalid;
-            assign m1_bready = c0d_bready;
-            assign m1_arid = c0d_arid; assign m1_araddr = c0d_araddr; assign m1_arlen = c0d_arlen;
-            assign m1_arsize = c0d_arsize; assign m1_arburst = c0d_arburst; assign m1_arlock = c0d_arlock;
-            assign m1_arcache = c0d_arcache; assign m1_arprot = c0d_arprot; assign m1_arvalid = c0d_arvalid;
-            assign c0d_arready = m1_arready;
-            assign c0d_rid = m1_rid; assign c0d_rdata = m1_rdata; assign c0d_rresp = m1_rresp;
-            assign c0d_rlast = m1_rlast; assign c0d_rvalid = m1_rvalid; assign m1_rready = c0d_rready;
+            assign m1_awid = c0d_m1_awid; assign m1_awaddr = c0d_m1_awaddr; assign m1_awlen = c0d_m1_awlen;
+            assign m1_awsize = c0d_m1_awsize; assign m1_awburst = c0d_m1_awburst; assign m1_awlock = c0d_m1_awlock;
+            assign m1_awcache = c0d_m1_awcache; assign m1_awprot = c0d_m1_awprot; assign m1_awvalid = c0d_m1_awvalid;
+            assign c0d_m1_awready = m1_awready;
+            assign m1_wdata = c0d_m1_wdata; assign m1_wstrb = c0d_m1_wstrb; assign m1_wlast = c0d_m1_wlast;
+            assign m1_wvalid = c0d_m1_wvalid; assign c0d_m1_wready = m1_wready;
+            assign c0d_m1_bid = m1_bid; assign c0d_m1_bresp = m1_bresp; assign c0d_m1_bvalid = m1_bvalid;
+            assign m1_bready = c0d_m1_bready;
+            assign m1_arid = c0d_m1_arid; assign m1_araddr = c0d_m1_araddr; assign m1_arlen = c0d_m1_arlen;
+            assign m1_arsize = c0d_m1_arsize; assign m1_arburst = c0d_m1_arburst; assign m1_arlock = c0d_m1_arlock;
+            assign m1_arcache = c0d_m1_arcache; assign m1_arprot = c0d_m1_arprot; assign m1_arvalid = c0d_m1_arvalid;
+            assign c0d_m1_arready = m1_arready;
+            assign c0d_m1_rid = m1_rid; assign c0d_m1_rdata = m1_rdata; assign c0d_m1_rresp = m1_rresp;
+            assign c0d_m1_rlast = m1_rlast; assign c0d_m1_rvalid = m1_rvalid; assign m1_rready = c0d_m1_rready;
         end
     endgenerate
 
@@ -1261,7 +1319,8 @@ module mips_soc_impl #(
 
     soc_fabric #(
         .ENABLE_EXT_AXI_MASTER   (ENABLE_EXT_AXI_MASTER),
-        .ENABLE_CORE1_AXI_MASTER (ENABLE_DUAL_CORE)
+        .ENABLE_CORE1_AXI_MASTER (ENABLE_DUAL_CORE),
+        .MAIN_DW                 (SOC_MAIN_DW)
     ) u_soc_fabric (
         .clk          (clk),
         .rst_n        (soc_rst_n),
@@ -1648,6 +1707,7 @@ module mips_soc_impl #(
         .ENABLE_QSPI_QUAD         (ENABLE_QSPI_QUAD)
         ,.ENABLE_DDR4_STATUS      (ENABLE_DDR4_STATUS)
         ,.ENABLE_DDR4_STATUS_FATAL(ENABLE_DDR4_STATUS_FATAL)
+        ,.S0_DATA_WIDTH           (SOC_MAIN_DW)
     ) u_memory_subsystem (
         .clk          (clk),
         .por_n        (soc_por_n),

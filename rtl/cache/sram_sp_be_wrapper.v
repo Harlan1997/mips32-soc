@@ -200,15 +200,42 @@ module sram_sp_be_wrapper #(
         end
     endgenerate
 
+    generate
+        if (DATA_W == 64) begin : g_hex_loader
+            reg [31:0] tmp32 [0:(DEPTH*2)-1];
+            task load_hex_internal;
+                input [4095:0] hex_path;
+                integer idx;
+                begin
+                    for (idx = 0; idx < (DEPTH*2); idx = idx + 1) begin
+                        tmp32[idx] = 32'd0;
+                    end
+                    $readmemh(hex_path, tmp32);
+                    for (idx = 0; idx < DEPTH; idx = idx + 1) begin
+                        ram[idx] = {tmp32[2*idx + 1], tmp32[2*idx]};
+                    end
+                    g_sim_sync.sync_ram_to_macros();
+                end
+            endtask
+        end else begin : g_hex_loader
+            task load_hex_internal;
+                input [4095:0] hex_path;
+                integer idx;
+                begin
+                    for (idx = 0; idx < DEPTH; idx = idx + 1) begin
+                        ram[idx] = {DATA_W{1'b0}};
+                    end
+                    $readmemh(hex_path, ram);
+                    g_sim_sync.sync_ram_to_macros();
+                end
+            endtask
+        end
+    endgenerate
+
     task load_hex;
         input [4095:0] hex_path;
-        integer idx;
         begin
-            for (idx = 0; idx < DEPTH; idx = idx + 1) begin
-                ram[idx] = {DATA_W{1'b0}};
-            end
-            $readmemh(hex_path, ram);
-            g_sim_sync.sync_ram_to_macros();
+            g_hex_loader.load_hex_internal(hex_path);
         end
     endtask
 
@@ -222,10 +249,13 @@ module sram_sp_be_wrapper #(
             fw_hex_file = "";
             if ($value$plusargs("FW_HEX=%s", fw_hex_file)) begin
                 $display("sram_sp_be_wrapper: loading firmware from %0s", fw_hex_file);
-                $readmemh(fw_hex_file, ram);
+                g_hex_loader.load_hex_internal(fw_hex_file);
+            end else begin
+                g_sim_sync.sync_ram_to_macros();
             end
+        end else begin
+            g_sim_sync.sync_ram_to_macros();
         end
-        g_sim_sync.sync_ram_to_macros();
     end
 
     always @(posedge clk) begin

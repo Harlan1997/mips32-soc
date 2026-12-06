@@ -5259,6 +5259,9 @@ module tb_mips_soc;
         .CHECKER_NAME               ("soc_scu_axi_bridge"),
         .REQUIRE_SINGLE_OUTSTANDING (1'b1),
         .REQUIRE_W_AFTER_AW         (1'b1)
+`ifdef SOC_AXI64_ENABLE
+        ,.DATA_WIDTH                (64)
+`endif
     ) u_chk_scu_bridge (
         .clk     (clk), .rst_n (rst_n),
         .awid    (u_soc.u_impl.g_scu_mesi.scu_awid),    .awaddr  (u_soc.u_impl.g_scu_mesi.scu_awaddr),
@@ -5285,6 +5288,9 @@ module tb_mips_soc;
         .CHECKER_NAME               ("soc_m1_post_arb"),
         .REQUIRE_SINGLE_OUTSTANDING (1'b0),
         .REQUIRE_W_AFTER_AW         (1'b0)
+`ifdef SOC_AXI64_ENABLE
+        ,.DATA_WIDTH                (64)
+`endif
     ) u_chk_m1_arb (
         .clk     (clk), .rst_n (rst_n),
         .awid    (u_soc.u_impl.m1_awid),    .awaddr  (u_soc.u_impl.m1_awaddr),
