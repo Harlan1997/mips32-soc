@@ -56,7 +56,7 @@ if {[info exists ::env(SPYGLASS_SRC)]} {
     read_file -type verilog "${root_dir}/rtl/io/pad_cells.v"
     read_file -type verilog "${root_dir}/rtl/soc_chip_top.v"
 } else {
-    set_option stop {axi_ddr_model axi_ddr_behavioral axi_flash_image_model rom_sp_wrapper ddr4_backing_mem_behavioral ddr4_phy_wrapper sram_sp_wrapper sram_1rw_be_macro}
+    set_option stop {axi_ddr_model axi_ddr_behavioral axi_flash_image_model rom_sp_wrapper ddr4_backing_mem_behavioral ddr4_phy_wrapper sram_sp_wrapper sram_1rw_be_macro clkgate_icg}
     read_file -type verilog "${root_dir}/rtl/soc_top.v"
 }
 

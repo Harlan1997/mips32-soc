@@ -95,6 +95,7 @@ rtl/cache/l2_cache_nb.v
 rtl/cache/l2_cache.v
 
 // Pure-synthesizable DDR4 DFI 4.0 subsystem (WP3)
+rtl/ddr/axi_ddr4_dfi_queue.v
 rtl/ddr/axi_ddr4_dfi_controller.v
 rtl/ddr/ddr4_cmd_scheduler.v
 rtl/ddr/ddr4_phy_wrapper.v
@@ -134,6 +135,7 @@ rtl/perips/qspi_soc_pad_mux.v
 rtl/perips/uart_pad_wrapper.v
 rtl/perips/eth_mac/eth_mac_top.v
 rtl/perips/eth_mac/gmac_rgmii_csum.v
+rtl/perips/eth_mac/gmac_rgmii_top.v
 
 // SoC subsystems & product chip top
 rtl/soc_fabric.v

@@ -1,12 +1,18 @@
-# 商业级双核网关版 RTL 签核发布单（Release Baseline v4.0.0）
+# 商业级双核网关版 RTL 签核发布单（Release Baseline v4.2.0）
 
-本文件为 `mips32-soc` **v4.0.0 纯整型双核网关版（Commercial Tapeout-Ready Dual-Core Gateway ASIC SKU）** 的单一事实源发布单，绑定至正式标签 **`v4.0.0`**（在 `v3.4.0` 基础之上，全面补齐商业流片 P0 四大支柱：整片 IP 地址与中断挂接、eFuse OTP 信任根与 AXI 安全防火墙、DFT OCC/MBIST 良率测试基础设施、以及真实 PMU 多电源域/外设时钟门控状态机），汇总纯可综合流片顶层交付物、门禁与覆盖率闭环结果、冻结产品配置矩阵及外部物理 IP 交付边界。
+本文件为 `mips32-soc` **v4.2.0 纯整型双核网关版（Commercial Tapeout-Ready Dual-Core Gateway ASIC SKU）** 的单一事实源发布单，绑定至正式标签 **`v4.2.0`**（在 `v4.0.0` 基础上，经 `v4.1.0` 完成整片硬件边带真闭环与 FIPS-197 AES-128 解密，再由 `v4.2.0` 补齐原生 64-bit 多未完成 FR-FCFS DDR4 命令调度队列与商用千兆 RGMII GMAC 融合控制器），汇总纯可综合流片顶层交付物、门禁与覆盖率闭环结果、冻结产品配置矩阵及外部物理 IP 交付边界。
 
 ---
 
 ## 1. 基线标识与交付物边界
 
-- **发布标签**：`v4.0.0`（`master` 与 `v2-gateway` 分支同步；历史标签 `frontend-signoff-v1.0`、`v2.0`、`v2.1.0`、`v2.1.1`、`v2.2.0`、`v3.0.0`、`v3.1.0`、`v3.2.0`、`v3.3.0`、`v3.4.0` 保持只读不可变）
+- **发布标签**：`v4.2.0`（`master` 与 `v2-gateway` 分支同步；历史标签 `frontend-signoff-v1.0`、`v2.0`、`v2.1.0`、`v2.1.1`、`v2.2.0`、`v3.0.0`、`v3.1.0`、`v3.2.0`、`v3.3.0`、`v3.4.0`、`v4.0.0`、`v4.1.0` 保持只读不可变）
+- **v4.2.0 路由器数据面性能升级**：
+  - **原生 64-bit 多未完成 FR-FCFS DDR4 命令队列**（[rtl/ddr/axi_ddr4_dfi_queue.v](../rtl/ddr/axi_ddr4_dfi_queue.v)）：纯可综合 4-entry 64-bit AXI4 命令调度器，内置 8-Bank 影子开页表，跨不同 AXI ID 优先调度行命中（FR-FCFS）同时严格保证同 ID 保序与 64B 粒度 RAW/WAR/WAW 冒险保序，并实现 64b↔2×32b 突发无损拆分重组（[tb_ddr4_axi64_frfcfs.sv](../tb/unit/ddr/tb_ddr4_axi64_frfcfs.sv) 4/4 PASS）。
+  - **商用千兆 RGMII GMAC 融合控制器**（[rtl/perips/eth_mac/gmac_rgmii_top.v](../rtl/perips/eth_mac/gmac_rgmii_top.v)）：将 `gmac_rgmii_adapter`（125 MHz DDR RGMII）+ `eth_ipv4_csum_offload`（TX IPv4 校验和硬件自动插补 + RX 硬件校验）+ 硬件 L2 MAC 过滤（单播/广播/混杂）+ IEEE 802.1Q VLAN 标签检测与 TCI 提取（`0x8100`）+ IEEE 802.3 CRC32 + APB3 控制面完整融合（[tb_gmac_rgmii_top.sv](../tb/unit/eth/tb_gmac_rgmii_top.sv) 5/5 PASS）。
+- **v4.1.0 整片硬件边带真闭环与 AES-128 解密**：
+  - **FIPS-197 AES-128 解密与硬件根密钥直连**（[rtl/perips/apb_crypto_engine.v](../rtl/perips/apb_crypto_engine.v)）：新增 `CTRL[6]=AES_DEC` 完整 `InvCipher` 解密与 `CTRL[5]=USE_HW_KEY` 硬件根密钥模式（[tb_apb_crypto_engine.sv](../tb/unit/crypto/tb_apb_crypto_engine.sv) 7/7 NIST KAT PASS）。
+  - **真实整片边带连线**：`u_efuse.hw_root_key` → `u_crypto.hw_root_key`；`u_efuse.jtag_lock_active`（寄存防毛刺）→ `soc_debug_subsystem` → `jtag_debug_top`（经 `sync_2ff` 跨时钟域同步至 `tck`）；`u_pmu.periph_cg_en[7]` → 真实 `clkgate_icg u_icg_crypto` 门控 `u_crypto.pclk`（支持 `scan_mode` 旁路）；`mbist_mode` 贯通 `soc_memory_subsystem` → `l2_cache` → `l2_cache_wb_4way` SRAM 封装。
 - **v4.0.0 商业流片 P0 闭环能力**：
   - **P0-1 整片级 IP 集成**：在 [soc_peripheral_subsystem.v](../rtl/soc_peripheral_subsystem.v) 中正式挂载 `0x4000_6400` 硬件安全加密引擎（`apb_crypto_engine`，中断接入 `irq_sources[10]`）、`0x4000_6800` OTP/eFuse 控制器（`apb_efuse_ctrl`）与 `0x4000_6C00` 电源管理单元（`apb_pmu`）；在 [l2_cache.v](../rtl/cache/l2_cache.v) 中通过 `SOC_L2_WB_4WAY` 开放四路写回 1RW L2 缓存整片切换。
   - **P0-2 硬件信任根与总线防火墙**：新增纯可综合 [apb_efuse_ctrl.v](../rtl/perips/apb_efuse_ctrl.v)（粘滞位 `0→1` OTP 烧录、LCS 生命周期、`SEC_KEY_LOCK` 软件屏蔽/硬件直连密钥、`PROG_LOCK` 写保护）与 [axi_security_firewall.v](../rtl/axi/axi_security_firewall.v)（`AxPROT` 特权/安全域过滤、非法访存 `SLVERR` 拦截与违规日志中断，[tb_efuse_and_firewall.sv](../tb/unit/security/tb_efuse_and_firewall.sv) 4/4 PASS）。
@@ -36,7 +42,7 @@
 - **CPU 架构定位**：**MIPS32 Release 2 24Kc 纯整型双核 SMP 网关处理器**（`Config1.FP=0`、`Status.CU1=0`、`Status.FR=0`、`SRSCtl.HSS=0`；物理移除 COP1 FPU 与影子寄存器组 SRS，Linux 6.6 SMP 采用标准 `-msoft-float` O32 ABI；保留 `PREFX` 整型预取空操作语义与硬件 EJTAG 4.10 调试单元）
 - **纯可综合流片顶层交付物**：
   - 芯片顶层：[rtl/soc_chip_top.v](../rtl/soc_chip_top.v)（含方向化 IO Pad Ring `pad_bidir`/`pad_in`/`pad_out`、片内 PLL + 3 域异步复位同步释放 `soc_clk_rst_ctrl`、DFT 扫描测试复用引脚 `scan_mode`/`scan_en`/`scan_clk`/`dft_rst_n`、双核 SCU MESI 一致性簇、RMII 10/100M 以太网 MAC、I2C Master、QSPI XIP、UART 16550、SG-DMA、VIC、WDT、EJTAG 及片外 DDR4 x16 接口）
-  - 综合文件列表：[filelists/synth.f](../filelists/synth.f)（**137 个纯可综合 RTL 文件**，强门禁校验 0 行为模型、0 `tb/models/`、0 可综合 `initial`、0 未保护 `$readmemh`、0 `TB_*` 宏、0 异步读端口 SRAM，全部片上缓存/目录/存储阵列统一采用同步 `1RW` 工艺宏封装）
+  - 综合文件列表：[filelists/synth.f](../filelists/synth.f)（**117 个纯可综合 RTL 源文件**，强门禁校验 0 行为模型、0 `tb/models/`、0 可综合 `initial`、0 未保护 `$readmemh`、0 `TB_*` 宏、0 异步读端口 SRAM，全部片上缓存/目录/存储阵列统一采用同步 `1RW` 工艺宏封装）
   - 仿真文件列表：[filelists/sim.f](../filelists/sim.f)（引用 `synth.f` + 外置 `tb/models/{dfi_phy_stub,ddr4_dram_behavioral}.sv`）
   - 工艺宏/黑盒替换槽位（SpyGlass `stop` 列表仅此 5 项）：`sram_sp_wrapper`（同步 `1RW` 单端口 SRAM）、`sram_1rw_be_macro`（`sram_sp_be_wrapper` 内部字节写使能 `1RW` SRAM）、`rom_sp_wrapper`（S4 同步单端口 Boot ROM）、`ddr4_phy_wrapper`（DFI 4.0 PHY 黑盒）、`clkgate_icg`（标准单元库 ICG 门控时钟宏）
 - **冻结产品配置档位**（[product_config_matrix.md](product_config_matrix.md)）：
