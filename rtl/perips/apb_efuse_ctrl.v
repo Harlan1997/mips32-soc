@@ -54,12 +54,16 @@ module apb_efuse_ctrl (
     reg [127:0] fuse_root_key;
     reg [31:0]  fuse_boot_hash [0:7];
 
+    reg         jtag_lock_active_r;
+
     wire apb_wr = psel && penable && pwrite;
+    wire [1:0]  next_lcs       = (apb_wr && !fuse_prog_lock && paddr[7:2] == 6'h00) ? (fuse_lcs | pwdata[1:0]) : fuse_lcs;
+    wire        next_jtag_lock = (apb_wr && !fuse_prog_lock && paddr[7:2] == 6'h00) ? (fuse_jtag_lock | pwdata[2]) : fuse_jtag_lock;
 
     assign pready           = 1'b1;
     assign pslverr          = apb_wr && fuse_prog_lock;
     assign lcs_state        = fuse_lcs;
-    assign jtag_lock_active = fuse_jtag_lock || (fuse_lcs == 2'b10); // Locked in PROD or explicit fuse
+    assign jtag_lock_active = jtag_lock_active_r; // Registered for glitch-free CDC into JTAG TCK domain
     assign sec_boot_en      = fuse_sec_boot_en;
     assign hw_root_key      = fuse_root_key;
     assign analog_trim      = fuse_trim;
@@ -69,6 +73,7 @@ module apb_efuse_ctrl (
         if (!presetn) begin
             fuse_lcs          <= 2'b00;
             fuse_jtag_lock    <= 1'b0;
+            jtag_lock_active_r<= 1'b0;
             fuse_sec_boot_en  <= 1'b0;
             fuse_sec_key_lock <= 1'b0;
             fuse_prog_lock    <= 1'b0;
@@ -78,7 +83,9 @@ module apb_efuse_ctrl (
             for (i = 0; i < 8; i = i + 1) begin
                 fuse_boot_hash[i] <= 32'd0;
             end
-        end else if (apb_wr && !fuse_prog_lock) begin
+        end else begin
+            jtag_lock_active_r <= next_jtag_lock || (next_lcs == 2'b10);
+            if (apb_wr && !fuse_prog_lock) begin
             // Sticky OTP bit-OR programming: bits can only transition 0 -> 1
             case (paddr[7:2])
                 6'h00: begin
@@ -105,6 +112,7 @@ module apb_efuse_ctrl (
                 6'h0f: fuse_boot_hash[7]     <= fuse_boot_hash[7]     | pwdata;
                 default: ;
             endcase
+            end
         end
     end
 

@@ -15,6 +15,7 @@ module jtag_debug_top #(
     // SoC System Clock and Reset
     input  wire        clk,
     input  wire        rst_n,
+    input  wire        efuse_jtag_lock,
 
     // JTAG Pins
     input  wire        tck,
@@ -160,7 +161,15 @@ module jtag_debug_top #(
     reg        cmd_is_write;
     reg        tap_active_tck;
     reg        auth_unlocked;
-    wire       axi_access_allowed = (!DEBUG_LOCK_EN) || auth_unlocked;
+    wire       efuse_lock_tck;
+    sync_2ff #(.STAGES(2)) u_sync_efuse_lock (
+        .dst_clk   (tck),
+        .dst_rst_n (trst_n),
+        .src_data  (efuse_jtag_lock),
+        .dst_data  (efuse_lock_tck)
+    );
+    wire       eff_lock_en        = DEBUG_LOCK_EN || efuse_lock_tck;
+    wire       axi_access_allowed = (!eff_lock_en) || auth_unlocked;
     // Non-resettable MCP launch payload registers (immune to async trst_n RDC)
     reg [31:0] mcp_axi_addr;
     reg [31:0] mcp_axi_wdata;
@@ -182,7 +191,7 @@ module jtag_debug_top #(
         end else begin
             tap_active_tck <= 1'b1;
             if (tap_state == TEST_LOGIC_RESET) begin
-                auth_unlocked <= ~DEBUG_LOCK_EN;
+                auth_unlocked <= ~eff_lock_en;
             end else if (tap_state == CAPTURE_DR) begin
                 if (ir_reg == IR_IDCODE)
                     axi_cmd_shift[31:0] <= IDCODE_VAL;

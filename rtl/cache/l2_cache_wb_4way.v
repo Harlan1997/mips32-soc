@@ -21,6 +21,7 @@ module l2_cache_wb_4way #(
 ) (
     input  wire                      clk,
     input  wire                      rst_n,
+    input  wire                      mbist_mode,
 
     // Upstream AXI4 Slave
     input  wire [ID_WIDTH-1:0]       s_awid,
@@ -253,7 +254,7 @@ module l2_cache_wb_4way #(
             ) u_tag_ram (
                 .clk(clk), .cen(~(w_tag_re | w_tag_we)), .wen(~w_tag_we),
                 .addr(tag_addr_mux), .wdata(beat_tag), .rdata(tag_rdata[gw]),
-                .mbist_en(1'b0), .mbist_cen(1'b1), .mbist_wen(1'b1),
+                .mbist_en(mbist_mode), .mbist_cen(1'b1), .mbist_wen(1'b1),
                 .mbist_addr({INDEX_BITS{1'b0}}), .mbist_wdata({TAG_BITS{1'b0}}), .mbist_rdata(),
                 .ema(3'b010), .emaw(2'b01), .ret1n(1'b1)
             );
@@ -268,7 +269,7 @@ module l2_cache_wb_4way #(
                 .clk(clk), .cen(~(w_data_re | w_data_we)), .wen(~w_data_we),
                 .wstrb(data_wstrb_mux), .addr(data_addr_mux), .wdata(data_wdata_mux),
                 .rdata(data_rdata[gw]),
-                .mbist_en(1'b0), .mbist_cen(1'b1), .mbist_wen(1'b1),
+                .mbist_en(mbist_mode), .mbist_cen(1'b1), .mbist_wen(1'b1),
                 .mbist_wstrb({STRB_W{1'b0}}), .mbist_addr({(INDEX_BITS+WORD_BITS){1'b0}}),
                 .mbist_wdata({DATA_WIDTH{1'b0}}), .mbist_rdata(),
                 .ema(3'b010), .emaw(2'b01), .ret1n(1'b1)

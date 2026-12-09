@@ -25,7 +25,7 @@ module tb_jtag_security_lock;
         .DEBUG_LOCK_EN  (1'b1),
         .DEBUG_AUTH_KEY (KEY)
     ) dut (
-        .clk(clk), .rst_n(rst_n),
+        .clk(clk), .rst_n(rst_n), .efuse_jtag_lock(1'b0),
         .tck(tck), .trst_n(trst_n), .tms(tms), .tdi(tdi), .tdo(tdo),
         .m_awid(awid), .m_awaddr(awaddr), .m_awlen(awlen), .m_awsize(awsize),
         .m_awburst(awburst), .m_awlock(awlock), .m_awcache(awcache), .m_awprot(awprot),

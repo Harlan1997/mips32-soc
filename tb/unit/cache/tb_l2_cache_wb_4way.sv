@@ -60,7 +60,7 @@ module tb_l2_cache_wb_4way;
         .ADDR_WIDTH (32),
         .DATA_WIDTH (64)
     ) u_l2_wb (
-        .clk(clk), .rst_n(rst_n),
+        .clk(clk), .rst_n(rst_n), .mbist_mode(1'b0),
         .s_awid(s_awid), .s_awaddr(s_awaddr), .s_awlen(s_awlen), .s_awsize(s_awsize),
         .s_awburst(s_awburst), .s_awcache(s_awcache), .s_awvalid(s_awvalid), .s_awready(s_awready),
         .s_wdata(s_wdata), .s_wstrb(s_wstrb), .s_wlast(s_wlast), .s_wvalid(s_wvalid), .s_wready(s_wready),

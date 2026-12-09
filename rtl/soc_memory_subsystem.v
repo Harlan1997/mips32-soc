@@ -239,7 +239,7 @@ module soc_memory_subsystem #(
         .SIZE_BYTES(131072), .LINE_BYTES(32), .WAYS(8),
         .ID_WIDTH(4), .ADDR_WIDTH(32), .DATA_WIDTH(S0_DATA_WIDTH)
     ) u_l2_cache (
-        .clk(clk), .por_n(por_n), .rst_n(rst_n),
+        .clk(clk), .por_n(por_n), .rst_n(rst_n), .mbist_mode(mbist_mode),
         .s_awid(s0_awid), .s_awaddr(s0_awaddr), .s_awlen(s0_awlen),
         .s_awsize(s0_awsize), .s_awburst(s0_awburst), .s_awcache(s0_awcache),
         .s_awvalid(s0_awvalid), .s_awready(s0_awready),

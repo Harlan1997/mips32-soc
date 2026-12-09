@@ -1316,6 +1316,7 @@ module mips_soc_impl #(
     wire        ddr4_cfg_pready, ddr4_cfg_pslverr;
     wire        ddr4_self_refresh_active;
     wire        fabric_timeout_irq;
+    wire        efuse_jtag_lock_w;
 
     soc_fabric #(
         .ENABLE_EXT_AXI_MASTER   (ENABLE_EXT_AXI_MASTER),
@@ -2115,13 +2116,15 @@ module mips_soc_impl #(
         .ddr4_cfg_prdata      (ddr4_cfg_prdata),
         .ddr4_cfg_pready      (ddr4_cfg_pready),
         .ddr4_cfg_pslverr     (ddr4_cfg_pslverr),
-        .fabric_timeout_irq   (fabric_timeout_irq)
+        .fabric_timeout_irq   (fabric_timeout_irq),
+        .efuse_jtag_lock      (efuse_jtag_lock_w)
     );
 
     soc_debug_subsystem u_debug_subsystem (
-        .clk          (clk),
-        .rst_n        (soc_rst_n),
-        .scan_mode    (scan_mode),
+        .clk             (clk),
+        .rst_n           (soc_rst_n),
+        .scan_mode       (scan_mode),
+        .efuse_jtag_lock (efuse_jtag_lock_w),
         .tck          (tck),
         .trst_n       (trst_n),
         .tms          (tms),

@@ -196,7 +196,8 @@ module soc_peripheral_subsystem #(
     input  wire [31:0] ddr4_cfg_prdata,
     input  wire        ddr4_cfg_pready,
     input  wire        ddr4_cfg_pslverr,
-    input  wire        fabric_timeout_irq
+    input  wire        fabric_timeout_irq,
+    output wire        efuse_jtag_lock
 );
 
     // The watchdog remains in the always-on domain (rst_n = soc_por_n). All
@@ -720,24 +721,37 @@ module soc_peripheral_subsystem #(
     // 0x4000_6800: OTP / eFuse Root-of-Trust Controller
     // 0x4000_6C00: UPF Power Management & Peripheral Clock-Gating Sequencer
     // -----------------------------------------------------------------------
-    apb_crypto_engine u_crypto (
-        .pclk    (clk),
-        .presetn (periph_rst_n),
-        .psel    (crypto_sel),
-        .penable (apb_penable),
-        .pwrite  (apb_pwrite),
-        .paddr   (apb_paddr[7:0]),
-        .pwdata  (apb_pwdata),
-        .prdata  (crypto_prdata),
-        .pready  (crypto_pready),
-        .pslverr (crypto_pslverr),
-        .irq     (crypto_irq)
+    wire [127:0] efuse_hw_root_key;
+    wire [1:0]   efuse_lcs_unused;
+    wire         efuse_sec_boot_unused;
+    wire [31:0]  efuse_trim_unused;
+    wire         pmu_c0_qreqn, pmu_c0_clk_en, pmu_c0_iso_en, pmu_c0_ret1n, pmu_c0_pwr_sw_en;
+    wire         pmu_c1_qreqn, pmu_c1_clk_en, pmu_c1_iso_en, pmu_c1_ret1n, pmu_c1_pwr_sw_en;
+    wire [7:0]   pmu_periph_cg_en;
+    wire         crypto_clk;
+
+    clkgate_icg u_icg_crypto (
+        .clk_in  (clk),
+        .enable  (pmu_periph_cg_en[7]),
+        .test_en (scan_mode),
+        .clk_out (crypto_clk)
     );
 
-    wire [1:0]   efuse_lcs_unused;
-    wire         efuse_jtag_lock_unused, efuse_sec_boot_unused;
-    wire [127:0] efuse_root_key_unused;
-    wire [31:0]  efuse_trim_unused;
+    apb_crypto_engine u_crypto (
+        .pclk        (crypto_clk),
+        .presetn     (periph_rst_n),
+        .psel        (crypto_sel),
+        .penable     (apb_penable),
+        .pwrite      (apb_pwrite),
+        .paddr       (apb_paddr[7:0]),
+        .pwdata      (apb_pwdata),
+        .prdata      (crypto_prdata),
+        .pready      (crypto_pready),
+        .pslverr     (crypto_pslverr),
+        .irq         (crypto_irq),
+        .hw_root_key (efuse_hw_root_key)
+    );
+
     apb_efuse_ctrl u_efuse (
         .pclk             (clk),
         .presetn          (periph_rst_n),
@@ -750,15 +764,12 @@ module soc_peripheral_subsystem #(
         .pready           (efuse_pready),
         .pslverr          (efuse_pslverr),
         .lcs_state        (efuse_lcs_unused),
-        .jtag_lock_active (efuse_jtag_lock_unused),
+        .jtag_lock_active (efuse_jtag_lock),
         .sec_boot_en      (efuse_sec_boot_unused),
-        .hw_root_key      (efuse_root_key_unused),
+        .hw_root_key      (efuse_hw_root_key),
         .analog_trim      (efuse_trim_unused)
     );
 
-    wire       pmu_c0_qreqn, pmu_c0_clk_en, pmu_c0_iso_en, pmu_c0_ret1n, pmu_c0_pwr_sw_en;
-    wire       pmu_c1_qreqn, pmu_c1_clk_en, pmu_c1_iso_en, pmu_c1_ret1n, pmu_c1_pwr_sw_en;
-    wire [7:0] pmu_periph_cg_en;
     apb_pmu u_pmu (
         .pclk             (clk),
         .presetn          (periph_rst_n),
@@ -790,10 +801,10 @@ module soc_peripheral_subsystem #(
         .core1_pwr_sw_ack (pmu_c1_pwr_sw_en),
         .periph_cg_en     (pmu_periph_cg_en)
     );
-    wire _unused_p0_sideband = &{1'b0, efuse_lcs_unused, efuse_jtag_lock_unused, efuse_sec_boot_unused,
-                                 efuse_root_key_unused, efuse_trim_unused,
+    wire _unused_p0_sideband = &{1'b0, efuse_lcs_unused, efuse_sec_boot_unused,
+                                 efuse_trim_unused,
                                  pmu_c0_clk_en, pmu_c0_iso_en, pmu_c0_ret1n,
-                                 pmu_c1_clk_en, pmu_c1_iso_en, pmu_c1_ret1n, pmu_periph_cg_en};
+                                 pmu_c1_clk_en, pmu_c1_iso_en, pmu_c1_ret1n, pmu_periph_cg_en[6:0]};
     wire [31:0] smp_irq_out_c0;
     wire [31:0] smp_irq_out_c1;
 

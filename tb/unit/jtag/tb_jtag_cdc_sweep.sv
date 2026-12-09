@@ -78,6 +78,7 @@ module tb_jtag_cdc_sweep;
         .clk       (clk),
         .rst_n     (rst_n),
         .scan_mode (1'b0),
+        .efuse_jtag_lock (1'b0),
         .tck       (tck),
         .trst_n    (trst_n),
         .tms       (tms),

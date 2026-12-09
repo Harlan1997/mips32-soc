@@ -24,17 +24,18 @@ module tb_apb_crypto_engine;
     always #5 pclk = ~pclk;
 
     apb_crypto_engine u_dut (
-        .pclk    (pclk),
-        .presetn (presetn),
-        .psel    (psel),
-        .penable (penable),
-        .pwrite  (pwrite),
-        .paddr   (paddr),
-        .pwdata  (pwdata),
-        .prdata  (prdata),
-        .pready  (pready),
-        .pslverr (pslverr),
-        .irq     (irq)
+        .pclk        (pclk),
+        .presetn     (presetn),
+        .psel        (psel),
+        .penable     (penable),
+        .pwrite      (pwrite),
+        .paddr       (paddr),
+        .pwdata      (pwdata),
+        .prdata      (prdata),
+        .pready      (pready),
+        .pslverr     (pslverr),
+        .irq         (irq),
+        .hw_root_key (128'h00010203_04050607_08090a0b_0c0d0e0f)
     );
 
     task automatic apb_write(input [7:0] addr, input [31:0] data);
@@ -177,9 +178,49 @@ module tb_apb_crypto_engine;
             err_cnt = err_cnt + 1;
         end
 
+        // ---------------------------------------------------------------------
+        // Test 6: NIST FIPS-197 Appendix C.1 AES-128 Decryption KAT (InvCipher)
+        // CT  = 69c4e0d8 6a7b0430 d8cdb780 70b4c55a -> PT = 00112233...ff
+        // ---------------------------------------------------------------------
+        $display("[TEST 6] NIST FIPS-197 Appendix C.1 AES-128 Decryption (InvCipher)...");
+        apb_write(8'h10, 32'h00010203); apb_write(8'h14, 32'h04050607);
+        apb_write(8'h18, 32'h08090a0b); apb_write(8'h1c, 32'h0c0d0e0f);
+        apb_write(8'h20, 32'h69c4e0d8); apb_write(8'h24, 32'h6a7b0430);
+        apb_write(8'h28, 32'hd8cdb780); apb_write(8'h2c, 32'h70b4c55a);
+        apb_write(8'h00, 32'h00000041); // AES_DEC | AES_START
+        repeat (25) @(posedge pclk);
+        apb_read(8'h30, r0); apb_read(8'h34, r1); apb_read(8'h38, r2); apb_read(8'h3c, r3);
+        if ({r0, r1, r2, r3} !== 128'h00112233_44556677_8899aabb_ccddeeff) begin
+            $display("FAIL: AES C.1 Decrypt mismatch got=%08h_%08h_%08h_%08h", r0, r1, r2, r3);
+            err_cnt = err_cnt + 1;
+        end
+
+        // ---------------------------------------------------------------------
+        // Test 7: Hardware Root Key (USE_HW_KEY=1) Encrypt + Decrypt with zero SW key
+        // ---------------------------------------------------------------------
+        $display("[TEST 7] Hardware Root Key (USE_HW_KEY=1) Encrypt + Decrypt...");
+        apb_write(8'h10, 32'h0); apb_write(8'h14, 32'h0); apb_write(8'h18, 32'h0); apb_write(8'h1c, 32'h0);
+        apb_write(8'h20, 32'h00112233); apb_write(8'h24, 32'h44556677);
+        apb_write(8'h28, 32'h8899aabb); apb_write(8'h2c, 32'hccddeeff);
+        apb_write(8'h00, 32'h00000021); // USE_HW_KEY | AES_START (encrypt)
+        repeat (14) @(posedge pclk);
+        apb_read(8'h30, r0); apb_read(8'h34, r1); apb_read(8'h38, r2); apb_read(8'h3c, r3);
+        if ({r0, r1, r2, r3} !== 128'h69c4e0d8_6a7b0430_d8cdb780_70b4c55a) begin
+            $display("FAIL: USE_HW_KEY Encrypt mismatch got=%08h_%08h_%08h_%08h", r0, r1, r2, r3);
+            err_cnt = err_cnt + 1;
+        end
+        apb_write(8'h20, r0); apb_write(8'h24, r1); apb_write(8'h28, r2); apb_write(8'h2c, r3);
+        apb_write(8'h00, 32'h00000061); // AES_DEC | USE_HW_KEY | AES_START
+        repeat (25) @(posedge pclk);
+        apb_read(8'h30, r0); apb_read(8'h34, r1); apb_read(8'h38, r2); apb_read(8'h3c, r3);
+        if ({r0, r1, r2, r3} !== 128'h00112233_44556677_8899aabb_ccddeeff) begin
+            $display("FAIL: USE_HW_KEY Decrypt mismatch got=%08h_%08h_%08h_%08h", r0, r1, r2, r3);
+            err_cnt = err_cnt + 1;
+        end
+
         if (err_cnt == 0) begin
             $display("============================================================");
-            $display("PASS: tb_apb_crypto_engine ALL 5 NIST KAT TESTS PASSED (0 errors)");
+            $display("PASS: tb_apb_crypto_engine ALL 7 NIST KAT TESTS PASSED (0 errors)");
             $display("============================================================");
             $finish;
         end else begin

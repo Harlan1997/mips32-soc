@@ -10,6 +10,7 @@ module soc_debug_subsystem #(
     input  wire        clk,
     input  wire        rst_n,
     input  wire        scan_mode,
+    input  wire        efuse_jtag_lock,
 
     input  wire        tck,
     input  wire        trst_n,
@@ -69,8 +70,9 @@ module soc_debug_subsystem #(
         .DEBUG_LOCK_EN  (DEBUG_LOCK_EN),
         .DEBUG_AUTH_KEY (DEBUG_AUTH_KEY)
     ) u_jtag_debug_top (
-        .clk          (clk),
-        .rst_n        (rst_n),
+        .clk             (clk),
+        .rst_n           (rst_n),
+        .efuse_jtag_lock (efuse_jtag_lock),
         .tck          (tck),
         .trst_n       (tck_rst_n),
         .tms          (tms),

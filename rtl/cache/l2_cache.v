@@ -23,6 +23,7 @@ module l2_cache #(
     input  wire clk,
     input  wire por_n,
     input  wire rst_n,
+    input  wire mbist_mode,
 
     input  wire [ID_WIDTH-1:0]   s_awid,
     input  wire [ADDR_WIDTH-1:0] s_awaddr,
@@ -182,7 +183,7 @@ module l2_cache #(
         .SIZE_BYTES(SIZE_BYTES), .LINE_BYTES(LINE_BYTES),
         .ID_WIDTH(ID_WIDTH), .ADDR_WIDTH(ADDR_WIDTH), .DATA_WIDTH(DATA_WIDTH)
     ) u_impl (
-        .clk(clk), .rst_n(rst_n),
+        .clk(clk), .rst_n(rst_n), .mbist_mode(mbist_mode),
         .s_awid(s_awid), .s_awaddr(s_awaddr), .s_awlen(s_awlen),
         .s_awsize(s_awsize), .s_awburst(s_awburst), .s_awcache(s_awcache),
         .s_awvalid(s_awvalid), .s_awready(s_awready),
