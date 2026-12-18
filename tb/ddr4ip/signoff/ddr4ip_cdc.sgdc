@@ -1,0 +1,7 @@
+current_design ddr4_subsys_top
+
+# Primary DFI 4.0 1:4 controller/PHY clock: 300 MHz (period 3.333 ns)
+clock -name ddr4_subsys_top.dfi_clk -domain dfi_clk -period 3.333 -edge {0 1.667}
+
+# Active-low asynchronous reset
+reset -name ddr4_subsys_top.dfi_rst_n -value 0
