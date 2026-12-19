@@ -196,7 +196,6 @@ if module is-avail verilator 2>/dev/null || command -v verilator >/dev/null 2>&1
             "${ROOT_DIR}"/rtl/cache/*.v \
             "${ROOT_DIR}"/rtl/io/*.v \
             "${ROOT_DIR}"/rtl/perips/*.v \
-    "${ROOT_DIR}"/rtl/perips/eth_mac/*.v \
             "${ROOT_DIR}"/rtl/perips/eth_mac/*.v \
             "${ROOT_DIR}"/rtl/soc_*.v \
             "${ROOT_DIR}"/rtl/mips_soc*.v > preproc_product.v

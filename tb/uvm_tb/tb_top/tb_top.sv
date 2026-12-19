@@ -486,8 +486,8 @@ module tb_top;
         jtag_write_dr_65b({1'b0, 32'h4000_0010, 32'h00000000});
         #500; // wait for AXI FSM
         
-        // Toggle boost for JTAG DR (AXI Writes with full bit flips)
-        jtag_write_dr_65b({1'b1, 32'hFFFF_FFFF, 32'hFFFF_FFFF}); // Unmapped addr, will trigger DECERR but JTAG handles it
+        // Toggle boost for JTAG DR (AXI Writes with full bit flips; keep 4B-aligned at top of 4GB space to avoid 4KB burst cross)
+        jtag_write_dr_65b({1'b1, 32'hFFFF_FFFC, 32'hFFFF_FFFF}); // Unmapped addr, will trigger DECERR but JTAG handles it
         #500;
         jtag_write_dr_65b({1'b1, 32'hAAAA_AAAA, 32'hAAAA_AAAA});
         #500;

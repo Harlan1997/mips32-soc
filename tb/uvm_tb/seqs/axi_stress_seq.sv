@@ -16,6 +16,7 @@ class axi_stress_seq extends uvm_sequence#(axi_transaction);
         axi_transaction tr;
         int unsigned beats;
         int unsigned window;
+        int unsigned max_page_off;
         `uvm_info("STRESS_SEQ", "Starting heavy AXI stress traffic...", UVM_LOW)
 
         forever begin
@@ -54,6 +55,12 @@ class axi_stress_seq extends uvm_sequence#(axi_transaction);
                         tr.data[i] = 32'h5AFE_0000 | i;
                     end
                 end
+            end
+
+            // Keep AXI INCR bursts strictly within a 4KB page boundary (ARM IHI0022E A3.4.1).
+            max_page_off = 32'h1000 - (beats << 2);
+            if (tr.addr[11:0] > max_page_off) begin
+                tr.addr[11:0] = max_page_off[11:0];
             end
 
             finish_item(tr);

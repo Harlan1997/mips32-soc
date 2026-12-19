@@ -3641,8 +3641,10 @@ module tb_mips_soc;
         end
 `endif
 
-        // Wait a few cycles
+        // Wait a few cycles and release reset on negedge clk to avoid a
+        // same-timestep active-region race with reset_sync sampling at posedge clk.
         #25;
+        @(negedge clk);
         rst_n = 1;
         
         // We need to wait enough cycles for instruction fetch, cache miss, uncacheable writes

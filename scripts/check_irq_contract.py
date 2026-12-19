@@ -32,12 +32,34 @@ def extract_function(text, name):
                 return text[match.start():index + 1]
     return None
 
-if not re.search(
-    r'irq_sources\s*=\s*\{26\'d0,\s*ddr4_ecc_irq,\s*qspi_irq,\s*dma_int,\s*'
-    r'timer_int,\s*uart_tx_int,\s*uart_rx_int\}',
-    rtl,
-):
-    errors.append("RTL VIC source ordering does not match source 0..5 contract")
+expected_low6 = [
+    "ddr4_ecc_irq",
+    "qspi_irq",
+    "dma_int",
+    "timer_int",
+    "uart_tx_int",
+    "uart_rx_int",
+]
+irq_source_defs = re.findall(r'irq_sources\s*=\s*\{([^}]+)\}', rtl)
+if not irq_source_defs:
+    errors.append("RTL irq_sources assignment is missing")
+else:
+    for raw_def in irq_source_defs:
+        parts = [item.strip() for item in raw_def.split(",") if item.strip()]
+        if parts[-6:] != expected_low6:
+            errors.append(f"RTL VIC source ordering does not match source 0..5 contract: {parts[-6:]}")
+        width = 0
+        width_ok = True
+        for item in parts:
+            zero_match = re.fullmatch(r"(\d+)'d0", item)
+            if zero_match:
+                width += int(zero_match.group(1))
+            elif re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", item):
+                width += 1
+            else:
+                width_ok = False
+        if not width_ok or width != 32:
+            errors.append(f"RTL irq_sources concat does not total 32 explicit bits: {raw_def.strip()}")
 if not re.search(r'\.ext_int\s*\(\{5\'d0,\s*cpu_int\}\)',
                  (ROOT / "rtl/soc_core_subsystem.v").read_text()):
     errors.append("RTL VIC aggregate is not connected to CPU ext_int[0]/IP2")

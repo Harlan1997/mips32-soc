@@ -5,11 +5,11 @@
 # Description:
 #   Multi-power-domain intent for the Dual-Core MIPS32r2 Gateway SoC:
 #   - PD_TOP   : Always-On domain (fabric, SCU, L2/SRAM, peripherals, clk/rst, IO)
-#   - PD_CORE0 : Power-gatable Core 0 domain (with retention & isolation)
+#   - PD_CORE0 : Power-gatable Core 0 domain (with isolation)
 #   - PD_CORE1 : Power-gatable Core 1 domain (enables single-core low-power mode)
-#   - DDR4 IP  : Refer to constraints/ddr4_subsys_top.upf for standalone multi-rail
-#                DDR4 IP intent (VDD 0.9V, VDD_PHY_SW 0.9V, VDDQ 1.2V POD12,
-#                VAA 1.8V analog) instantiated at u_soc/u_memory_subsystem/u_ddr4_subsys.
+#   - DDR4 IP  : Loaded hierarchically from constraints/ddr4_subsys_top.upf at
+#                scope u_soc/u_memory_subsystem/u_ddr4_subsys (VDD 0.9V,
+#                VDD_PHY_SW 0.9V, VDDQ 1.2V POD12, VAA 1.8V analog).
 # ==============================================================================
 
 upf_version 2.1
@@ -21,16 +21,22 @@ set_design_top soc_chip_top
 create_supply_port VDD_AON
 create_supply_port VSS
 create_supply_port VDD_IO
+create_supply_port VDDQ_DDR4
+create_supply_port VAA_DDR4
 
 create_supply_net VDD_AON    -domain PD_TOP
 create_supply_net VSS        -domain PD_TOP
 create_supply_net VDD_IO     -domain PD_TOP
+create_supply_net VDDQ_DDR4  -domain PD_TOP
+create_supply_net VAA_DDR4   -domain PD_TOP
 create_supply_net VDD_CORE0_SW
 create_supply_net VDD_CORE1_SW
 
-connect_supply_net VDD_AON -ports VDD_AON
-connect_supply_net VSS     -ports VSS
-connect_supply_net VDD_IO  -ports VDD_IO
+connect_supply_net VDD_AON   -ports VDD_AON
+connect_supply_net VSS       -ports VSS
+connect_supply_net VDD_IO    -ports VDD_IO
+connect_supply_net VDDQ_DDR4 -ports VDDQ_DDR4
+connect_supply_net VAA_DDR4  -ports VAA_DDR4
 
 # ------------------------------------------------------------------------------
 # 2. Power Domains
@@ -38,10 +44,10 @@ connect_supply_net VDD_IO  -ports VDD_IO
 create_power_domain PD_TOP -include_scope
 
 create_power_domain PD_CORE0 \
-    -elements {u_soc_impl/u_core_subsystem/u_dual_core/u_core0}
+    -elements {u_soc/u_core_subsystem}
 
 create_power_domain PD_CORE1 \
-    -elements {u_soc_impl/u_core_subsystem/u_dual_core/u_core1}
+    -elements {u_soc/g_dual_core/u_core1}
 
 set_domain_supply_net PD_TOP \
     -primary_power_net  VDD_AON \
@@ -55,6 +61,13 @@ set_domain_supply_net PD_CORE1 \
     -primary_power_net  VDD_CORE1_SW \
     -primary_ground_net VSS
 
+# Hierarchical DDR4 IP multi-rail UPF integration
+load_upf constraints/ddr4_subsys_top.upf -scope u_soc/u_memory_subsystem/u_ddr4_subsys
+connect_supply_net VDD_AON   -ports u_soc/u_memory_subsystem/u_ddr4_subsys/VDD
+connect_supply_net VDDQ_DDR4 -ports u_soc/u_memory_subsystem/u_ddr4_subsys/VDDQ
+connect_supply_net VAA_DDR4  -ports u_soc/u_memory_subsystem/u_ddr4_subsys/VAA
+connect_supply_net VSS       -ports u_soc/u_memory_subsystem/u_ddr4_subsys/VSS
+
 # ------------------------------------------------------------------------------
 # 3. Power Switches (Header MTCMOS Cells — Mapped to Foundry Library in P&R)
 # ------------------------------------------------------------------------------
@@ -62,7 +75,7 @@ create_power_switch SW_CORE0 \
     -domain PD_CORE0 \
     -input_supply_port  {in  VDD_AON} \
     -output_supply_port {out VDD_CORE0_SW} \
-    -control_port       {pwr_en u_soc_impl/u_peripheral_subsystem/u_pmu/core0_pwr_sw_en} \
+    -control_port       {pwr_en u_soc/u_peripheral_subsystem/u_pmu/core0_pwr_sw_en} \
     -on_state           {ON  in {pwr_en}} \
     -off_state          {OFF {!pwr_en}}
 
@@ -70,7 +83,7 @@ create_power_switch SW_CORE1 \
     -domain PD_CORE1 \
     -input_supply_port  {in  VDD_AON} \
     -output_supply_port {out VDD_CORE1_SW} \
-    -control_port       {pwr_en u_soc_impl/u_peripheral_subsystem/u_pmu/core1_pwr_sw_en} \
+    -control_port       {pwr_en u_soc/u_peripheral_subsystem/u_pmu/core1_pwr_sw_en} \
     -on_state           {ON  in {pwr_en}} \
     -off_state          {OFF {!pwr_en}}
 
@@ -81,7 +94,7 @@ set_isolation ISO_CORE0 \
     -domain PD_CORE0 \
     -isolation_power_net  VDD_AON \
     -isolation_ground_net VSS \
-    -isolation_signal     u_soc_impl/u_peripheral_subsystem/u_pmu/core0_iso_en \
+    -isolation_signal     u_soc/u_peripheral_subsystem/u_pmu/core0_iso_en \
     -isolation_sense      high \
     -clamp_value 0 \
     -applies_to outputs \
@@ -91,7 +104,7 @@ set_isolation ISO_CORE1 \
     -domain PD_CORE1 \
     -isolation_power_net  VDD_AON \
     -isolation_ground_net VSS \
-    -isolation_signal     u_soc_impl/u_peripheral_subsystem/u_pmu/core1_iso_en \
+    -isolation_signal     u_soc/u_peripheral_subsystem/u_pmu/core1_iso_en \
     -isolation_sense      high \
     -clamp_value 0 \
     -applies_to outputs \
@@ -100,14 +113,16 @@ set_isolation ISO_CORE1 \
 # ------------------------------------------------------------------------------
 # 5. Port Supply States & Power State Table (PST)
 # ------------------------------------------------------------------------------
-add_port_state VDD_AON -state {ON_0P9 0.90}
-add_port_state VSS     -state {GND    0.00}
-add_port_state VDD_IO  -state {IO_1P8 1.80}
+add_port_state VDD_AON   -state {ON_0P9 0.90}
+add_port_state VSS       -state {GND    0.00}
+add_port_state VDD_IO    -state {IO_1P8 1.80}
+add_port_state VDDQ_DDR4 -state {ON_1P2 1.20}
+add_port_state VAA_DDR4  -state {ON_1P8 1.80} -state {LP_1P8 1.80}
 
 add_port_state SW_CORE0/out -state {ON_0P9 0.90} -state {OFF off}
 add_port_state SW_CORE1/out -state {ON_0P9 0.90} -state {OFF off}
 
-create_pst PST_SOC -supplies {VDD_AON VDD_IO SW_CORE0/out SW_CORE1/out VSS}
-add_pst_state FULL_ACTIVE   -pst PST_SOC -state {ON_0P9 IO_1P8 ON_0P9 ON_0P9 GND}
-add_pst_state SINGLE_CORE   -pst PST_SOC -state {ON_0P9 IO_1P8 ON_0P9 OFF    GND}
-add_pst_state DEEP_SLEEP    -pst PST_SOC -state {ON_0P9 IO_1P8 OFF    OFF    GND}
+create_pst PST_SOC -supplies {VDD_AON VDD_IO VDDQ_DDR4 VAA_DDR4 SW_CORE0/out SW_CORE1/out VSS}
+add_pst_state FULL_ACTIVE   -pst PST_SOC -state {ON_0P9 IO_1P8 ON_1P2 ON_1P8 ON_0P9 ON_0P9 GND}
+add_pst_state SINGLE_CORE   -pst PST_SOC -state {ON_0P9 IO_1P8 ON_1P2 ON_1P8 ON_0P9 OFF    GND}
+add_pst_state DEEP_SLEEP    -pst PST_SOC -state {ON_0P9 IO_1P8 ON_1P2 LP_1P8 OFF    OFF    GND}

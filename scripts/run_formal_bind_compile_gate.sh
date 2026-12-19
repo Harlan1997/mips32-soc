@@ -39,6 +39,7 @@ compile_target vic apb_vic FORMAL_BIND_VIC \
 compile_target fabric soc_fabric FORMAL_BIND_FABRIC \
     "${ROOT_DIR}/rtl/axi/axi2apb_bridge.v" "${ROOT_DIR}/rtl/axi/axi_crossbar.v" \
     "${ROOT_DIR}/rtl/axi/axi_id_tracker.v" "${ROOT_DIR}/rtl/axi/axi_read_timeout_guard.v" \
+    "${ROOT_DIR}/rtl/axi/axi_timeout_guard.v" \
     "${ROOT_DIR}/rtl/soc_fabric.v" "${ROOT_DIR}/tb/formal/arb_fairness.sva" \
     "${ROOT_DIR}/tb/formal/formal_bind.sv"
 compile_target bpu mips_bpu FORMAL_BIND_BPU \

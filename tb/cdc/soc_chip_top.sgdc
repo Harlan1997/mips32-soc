@@ -1,7 +1,11 @@
 current_design soc_chip_top
 
-# Primary system clock, JTAG TCK, and Ethernet 50 MHz RMII reference clock (3 asynchronous domains)
-clock -name soc_chip_top.clk -domain clk_sys -period 10 -edge {0 5}
+# Primary system clock (200 MHz matching constraints/soc_chip_top.sdc),
+# JTAG TCK (10 MHz), and Ethernet 50 MHz RMII reference clock (3 asynchronous domains).
+# crypto_clk is driven by blackboxed clkgate_icg u_icg_crypto from sys_clk, so constrain
+# it in the same clk_sys domain for CDC/RDC analysis.
+clock -name soc_chip_top.clk -domain clk_sys -period 5 -edge {0 2.5}
+clock -name soc_chip_top.u_soc.u_peripheral_subsystem.crypto_clk -domain clk_sys -period 5 -edge {0 2.5}
 clock -name soc_chip_top.tck -domain clk_jtag -period 100 -edge {0 50}
 clock -name soc_chip_top.rmii_ref_clk -domain clk_rmii -period 20 -edge {0 10}
 

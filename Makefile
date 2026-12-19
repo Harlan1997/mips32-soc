@@ -312,7 +312,7 @@ linux-image-identity-test:
 
 irq-contract-audit:
 	@mkdir -p $(BUILD_DIR)/verification_foundation
-	python3 scripts/check_irq_contract.py | tee $(BUILD_DIR)/verification_foundation/irq_contract_audit.log
+	bash -c 'set -o pipefail; python3 scripts/check_irq_contract.py | tee $(BUILD_DIR)/verification_foundation/irq_contract_audit.log'
 
 isa-implementation-audit:
 	@mkdir -p $(BUILD_DIR)/isa_audit
