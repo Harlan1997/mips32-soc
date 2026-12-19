@@ -1247,4 +1247,49 @@ run_u xbar_sched_brom_lin_cov "${XSB_HIER}" "
     grep -q 'REGRESSION_TEST_SUCCESS xbar_sched_brom_cov' sim.log
 "
 
+run_u scu_dcache_cov "+tree tb_scu_dcache_cov.u_br\n+tree tb_scu_dcache_cov.u_scu\n+tree tb_scu_dcache_cov.u_dc" "
+    ${EDA} vcs -j1 -full64 -sverilog -timescale=1ns/1ps ${CM_COMP} -cm_dir \"\${VDB_DIR}\" -cm_hier \"\${HIER_CFG}\" \
+        +incdir+'${ROOT}/rtl/include' \
+        '${ROOT}/rtl/cache/sram_sp_wrapper.v' '${ROOT}/rtl/cache/dcache.v' \
+        '${ROOT}/rtl/cpu/scu_axi_bridge.v' '${ROOT}/rtl/cpu/scu_mesi.v' \
+        '${ROOT}/tb/coverage/unit_benches/tb_scu_dcache_cov.sv' -top tb_scu_dcache_cov -l compile.log &&
+    timeout 120s ${EDA} ./simv -no_save ${CM} -cm_dir \"\${VDB_DIR}\" -cm_name scu_dcache_cov -l sim.log &&
+    grep -q 'REGRESSION_TEST_SUCCESS tb_scu_dcache_cov' sim.log
+"
+
+run_u periph_gap_cov "+tree tb_periph_gap_cov.u_tg\n+tree tb_periph_gap_cov.u_dma" "
+    ${EDA} vcs -j1 -full64 -sverilog -timescale=1ns/1ps ${CM_COMP} -cm_dir \"\${VDB_DIR}\" -cm_hier \"\${HIER_CFG}\" \
+        +incdir+'${ROOT}/rtl/include' \
+        '${ROOT}/rtl/axi/axi_timeout_guard.v' '${ROOT}/rtl/perips/apb_axi_dma.v' \
+        '${ROOT}/tb/coverage/unit_benches/tb_periph_gap_cov.sv' -top tb_periph_gap_cov -l compile.log &&
+    timeout 120s ${EDA} ./simv -no_save ${CM} -cm_dir \"\${VDB_DIR}\" -cm_name periph_gap_cov -l sim.log &&
+    grep -q 'REGRESSION_TEST_SUCCESS tb_periph_gap_cov' sim.log
+"
+
+run_u wave_f_mem_ejtag_cov "+tree tb_wave_f_mem_ejtag_cov.u_sram_banked\n+tree tb_wave_f_mem_ejtag_cov.u_sram_single\n+tree tb_wave_f_mem_ejtag_cov.u_sram_sp\n+tree tb_wave_f_mem_ejtag_cov.u_rom\n+tree tb_wave_f_mem_ejtag_cov.u_ejtag" "
+    ${EDA} vcs -j1 -full64 -sverilog -timescale=1ns/1ps ${CM_COMP} -cm_dir \"\${VDB_DIR}\" -cm_hier \"\${HIER_CFG}\" \
+        +incdir+'${ROOT}/rtl/include' \
+        '${ROOT}/rtl/cache/sram_sp_be_wrapper.v' '${ROOT}/rtl/cache/sram_sp_wrapper.v' \
+        '${ROOT}/rtl/perips/rom_sp_wrapper.v' '${ROOT}/rtl/cpu/mips_ejtag_unit.v' \
+        '${ROOT}/tb/coverage/unit_benches/tb_wave_f_mem_ejtag_cov.sv' -top tb_wave_f_mem_ejtag_cov -l compile.log &&
+    timeout 120s ${EDA} ./simv -no_save ${CM} -cm_dir \"\${VDB_DIR}\" -cm_name wave_f_mem_ejtag_cov -l sim.log &&
+    grep -q 'REGRESSION_TEST_SUCCESS tb_wave_f_mem_ejtag_cov' sim.log
+"
+
+run_u wave_g_toggle_cov "+tree tb_wave_g_toggle_cov.u_mctx\n+tree tb_wave_g_toggle_cov.u_mpt\n+tree tb_wave_g_toggle_cov.u_mpf\n+tree tb_wave_g_toggle_cov.u_ddr4_st\n+tree tb_wave_g_toggle_cov.u_ipi_st\n+tree tb_wave_g_toggle_cov.u_mctx_st\n+tree tb_wave_g_toggle_cov.u_tmr\n+tree tb_wave_g_toggle_cov.u_wdt\n+tree tb_wave_g_toggle_cov.u_boot_st\n+tree tb_wave_g_toggle_cov.u_qspi_st\n+tree tb_wave_g_toggle_cov.u_perf_apb\n+tree tb_wave_g_toggle_cov.u_qpad" "
+    ${EDA} vcs -j1 -full64 -sverilog -timescale=1ns/1ps ${CM_COMP} -cm_dir \"\${VDB_DIR}\" -cm_hier \"\${HIER_CFG}\" \
+        +incdir+'${ROOT}/rtl/include' \
+        '${ROOT}/rtl/cpu/mmu_asid_allocator.v' '${ROOT}/rtl/cpu/mmu_context_allocator.v' \
+        '${ROOT}/rtl/cpu/mmu_page_table_allocator.v' '${ROOT}/rtl/cpu/mmu_page_frame_allocator.v' \
+        '${ROOT}/rtl/cpu/mmu_tlb_shootdown_mailbox.v' '${ROOT}/rtl/cpu/mmu_ipi_shootdown.v' \
+        '${ROOT}/rtl/perips/apb_ddr4_status.v' '${ROOT}/rtl/perips/apb_mmu_ipi_status.v' \
+        '${ROOT}/rtl/perips/apb_mmu_context_status.v' '${ROOT}/rtl/perips/apb_timer.v' \
+        '${ROOT}/rtl/perips/apb_wdt.v' '${ROOT}/rtl/perips/apb_boot_status.v' \
+        '${ROOT}/rtl/perips/apb_qspi_status.v' '${ROOT}/rtl/perips/apb_perf_counters.v' \
+        '${ROOT}/rtl/perips/qspi_cmd_behavioral.v' '${ROOT}/rtl/perips/qspi_pad_wrapper.v' \
+        '${ROOT}/tb/coverage/unit_benches/tb_wave_g_toggle_cov.sv' -top tb_wave_g_toggle_cov -l compile.log &&
+    timeout 120s ${EDA} ./simv -no_save ${CM} -cm_dir \"\${VDB_DIR}\" -cm_name wave_g_toggle_cov -l sim.log &&
+    grep -q 'REGRESSION_TEST_SUCCESS tb_wave_g_toggle_cov' sim.log
+"
+
 }
