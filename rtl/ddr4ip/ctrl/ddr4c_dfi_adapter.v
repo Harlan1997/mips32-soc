@@ -21,9 +21,9 @@ module ddr4c_dfi_adapter #(
     input  wire                      clk,
     input  wire                      rst_n,
 
-    // DFI Timing CSRs
-    input  wire [7:0]                cfg_tphy_wrlat,
-    input  wire [7:0]                cfg_trddata_en,
+    // DFI Timing CSRs (in DFI clock cycles = CK >> 2)
+    input  wire [5:0]                cfg_tphy_wrlat_dfi,
+    input  wire [5:0]                cfg_trddata_en_dfi,
     input  wire [3:0]                cfg_tphy_wrdata,
     input  wire [3:0]                cfg_odt_wr_dur,
     input  wire [3:0]                cfg_odt_rd_dur,
@@ -139,7 +139,7 @@ module ddr4c_dfi_adapter #(
             // Drive CS_n low for target rank(s) except DES-based CKE transitions
             if ((cmd_type != CMD_SRX) && (cmd_type != CMD_PDE) && (cmd_type != CMD_PDX)) begin
                 for (rk_i = 0; rk_i < NUM_RANKS; rk_i = rk_i + 1) begin
-                    if ((NUM_RANKS == 1) || cmd_all_ranks || (cmd_rank == rk_i[0])) begin
+                    if ((NUM_RANKS == 1) || cmd_all_ranks || (cmd_rank ? (rk_i == 1) : (rk_i == 0))) begin
                         p0_cs_n[rk_i] = 1'b0;
                     end
                 end
@@ -267,9 +267,9 @@ module ddr4c_dfi_adapter #(
             end
         end else begin
             for (rk_i = 0; rk_i < NUM_RANKS; rk_i = rk_i + 1) begin
-                if (is_wr_cmd && ((NUM_RANKS == 1) || (cmd_rank == rk_i[0]))) begin
+                if (is_wr_cmd && ((NUM_RANKS == 1) || (cmd_rank ? (rk_i == 1) : (rk_i == 0)))) begin
                     odt_cnt[rk_i] <= odt_wr_dfi;
-                end else if (is_rd_cmd && (NUM_RANKS > 1) && (cmd_rank != rk_i[0])) begin
+                end else if (is_rd_cmd && (NUM_RANKS > 1) && (!cmd_rank ? (rk_i == 1) : (rk_i == 0))) begin
                     odt_cnt[rk_i] <= odt_rd_dfi;
                 end else if (odt_cnt[rk_i] != 4'd0) begin
                     odt_cnt[rk_i] <= odt_cnt[rk_i] - 4'd1;
@@ -281,7 +281,7 @@ module ddr4c_dfi_adapter #(
     always @(*) begin
         for (rk_i = 0; rk_i < NUM_RANKS; rk_i = rk_i + 1) begin
             odt_vec[rk_i] = (odt_cnt[rk_i] != 4'd0) ||
-                            (is_wr_cmd && ((NUM_RANKS == 1) || (cmd_rank == rk_i[0])) && (odt_wr_dfi != 4'd0));
+                            (is_wr_cmd && ((NUM_RANKS == 1) || (cmd_rank ? (rk_i == 1) : (rk_i == 0))) && (odt_wr_dfi != 4'd0));
         end
     end
 
@@ -354,8 +354,7 @@ module ddr4c_dfi_adapter #(
         end
     end
 
-    wire [5:0] wrlat_raw  = cfg_tphy_wrlat[7:2] + {5'd0, |cfg_tphy_wrlat[1:0]};
-    wire [3:0] wrlat_dfi  = (wrlat_raw > 6'd15) ? 4'd15 : wrlat_raw[3:0];
+    wire [3:0] wrlat_dfi  = (cfg_tphy_wrlat_dfi > 6'd15) ? 4'd15 : cfg_tphy_wrlat_dfi[3:0];
     wire [4:0] wrdata_tap = {1'b0, wrlat_dfi} + {1'b0, cfg_tphy_wrdata};
     wire [3:0] wrdata_idx = (wrdata_tap > 5'd15) ? 4'd15 : wrdata_tap[3:0];
 
@@ -395,8 +394,7 @@ module ddr4c_dfi_adapter #(
         end
     end
 
-    wire [5:0] rdlat_raw = cfg_trddata_en[7:2] + {5'd0, |cfg_trddata_en[1:0]};
-    wire [3:0] rdlat_dfi = (rdlat_raw > 6'd15) ? 4'd15 : rdlat_raw[3:0];
+    wire [3:0] rdlat_dfi = (cfg_trddata_en_dfi > 6'd15) ? 4'd15 : cfg_trddata_en_dfi[3:0];
     always @(*) begin
         if (rdlat_dfi == 4'd0) begin
             dfi_rddata_en = cur_rden;

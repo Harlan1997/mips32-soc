@@ -124,6 +124,15 @@ module ddr4c_cmd_queue #(
     assign q_empty    = (e_valid == {CMD_Q_DEPTH{1'b0}});
     assign push_ready = !(&e_valid);
 
+    function [PTR_W-1:0] int_to_ptr;
+        /* verilator lint_off UNUSEDSIGNAL */
+        input [31:0] val;
+        /* verilator lint_on UNUSEDSIGNAL */
+        begin
+            int_to_ptr = val[PTR_W-1:0];
+        end
+    endfunction
+
     // Find lowest free slot for allocation
     reg [PTR_W-1:0] alloc_idx;
     integer a_i;
@@ -131,7 +140,7 @@ module ddr4c_cmd_queue #(
         alloc_idx = {PTR_W{1'b0}};
         for (a_i = CMD_Q_DEPTH - 1; a_i >= 0; a_i = a_i - 1) begin
             if (!e_valid[a_i]) begin
-                alloc_idx = a_i[PTR_W-1:0];
+                alloc_idx = int_to_ptr(a_i & 32'hFFFF_FFFF);
             end
         end
     end
@@ -309,7 +318,7 @@ module ddr4c_cmd_queue #(
             for (k = 0; k < CMD_Q_DEPTH; k = k + 1) begin
                 if (sel_mask[k]) begin
                     if (!have_one || (e_age[k] > best_age)) begin
-                        sel_idx  = k[PTR_W-1:0];
+                        sel_idx  = int_to_ptr(k & 32'hFFFF_FFFF);
                         best_age = e_age[k];
                         have_one = 1'b1;
                     end
@@ -444,9 +453,9 @@ module ddr4c_cmd_queue #(
 
                 // All currently valid entries (except one popped this cycle) are older
                 for (j = 0; j < CMD_Q_DEPTH; j = j + 1) begin
-                    if (j[PTR_W-1:0] == alloc_idx) begin
+                    if ({{(32-PTR_W){1'b0}}, alloc_idx} == (j & 32'hFFFF_FFFF)) begin
                         older[alloc_idx][j] <= 1'b0;
-                    end else if (sel_is_pop && (j[PTR_W-1:0] == sel_idx)) begin
+                    end else if (sel_is_pop && ({{(32-PTR_W){1'b0}}, sel_idx} == (j & 32'hFFFF_FFFF))) begin
                         older[alloc_idx][j] <= 1'b0;
                     end else begin
                         older[alloc_idx][j] <= e_valid[j];

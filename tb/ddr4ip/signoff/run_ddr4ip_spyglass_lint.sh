@@ -11,8 +11,11 @@ if [ -d /tool/module ]; then
 fi
 module load spyglass
 
-mkdir -p "${RUN_ROOT}"
+mkdir -p "${RUN_ROOT}/tmp"
+rm -f "${RUN_ROOT}/lint_summary.rpt" "${RUN_ROOT}/lint_moresimple.rpt"
 export ROOT_DIR RUN_ROOT
+export TMPDIR="${RUN_ROOT}/tmp"
+export SPYGLASS_TMPDIR="${RUN_ROOT}/tmp"
 cd "${RUN_ROOT}"
 
 sg_shell -tcl "${SCRIPT_DIR}/ddr4ip_lint.tcl" </dev/null | tee "${RUN_ROOT}/sg_lint.log"
@@ -24,8 +27,8 @@ if [ ! -f "${RUN_ROOT}/lint_summary.rpt" ]; then
 fi
 cat "${RUN_ROOT}/lint_summary.rpt"
 
-if grep -Eq '^(FATAL|ERROR)[[:space:]]' "${RUN_ROOT}/lint_summary.rpt"; then
-    echo "ERROR: SpyGlass Lint reported FATAL/ERROR in ${RUN_ROOT}/lint_summary.rpt" >&2
-    grep -E '^(FATAL|ERROR)[[:space:]]' "${RUN_ROOT}/lint_summary.rpt" >&2
+if grep -Eq '^(FATAL|ERROR|WARNING)[[:space:]]' "${RUN_ROOT}/lint_summary.rpt"; then
+    echo "ERROR: SpyGlass Lint reported FATAL/ERROR/WARNING in ${RUN_ROOT}/lint_summary.rpt" >&2
+    grep -E '^(FATAL|ERROR|WARNING)[[:space:]]' "${RUN_ROOT}/lint_summary.rpt" >&2
     exit 1
 fi

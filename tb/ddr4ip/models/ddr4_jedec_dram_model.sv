@@ -47,8 +47,10 @@ module ddr4_jedec_dram_model #(
   parameter int T_XS           = 16,
   parameter int T_XP           = 5,
   parameter int T_CKE          = 4,
+  parameter int T_REFI_MAX_CK  = 9360,
 
   parameter int CHECK_TIMING   = 1,
+  parameter int CHECK_REFI     = 1,
   parameter int VERBOSE        = 0
 ) (
   input  logic                  ddr_ck_t,
@@ -61,6 +63,7 @@ module ddr4_jedec_dram_model #(
   input  logic [BG_WIDTH-1:0]   ddr_bg,
   input  logic [NUM_RANKS-1:0]  ddr_odt,
   input  logic                  ddr_reset_n,
+  input  logic                  ddr_par,
   inout  wire  [DQ_WIDTH-1:0]   ddr_dq,
   inout  wire  [DM_WIDTH-1:0]   ddr_dqs_t,
   inout  wire  [DM_WIDTH-1:0]   ddr_dqs_c,
@@ -135,12 +138,19 @@ module ddr4_jedec_dram_model #(
   // ---------------------------------------------------------------------------
   bit [DQ_WIDTH-1:0] mem [longint unsigned];
 
-  int unsigned timing_err_cnt = 0;
-  int unsigned rd_cmd_cnt     = 0;
-  int unsigned wr_cmd_cnt     = 0;
-  int unsigned act_cmd_cnt    = 0;
-  int unsigned ref_cmd_cnt    = 0;
-  longint      ck_cnt         = 64'sd0;
+  int unsigned timing_err_cnt    = 0;
+  int unsigned ca_parity_err_cnt = 0;
+  int unsigned rd_cmd_cnt        = 0;
+  int unsigned wr_cmd_cnt        = 0;
+  int unsigned act_cmd_cnt       = 0;
+  int unsigned ref_cmd_cnt       = 0;
+  longint      ck_cnt            = 64'sd0;
+
+  // CA Parity error-injection & alert pulse control
+  bit          inject_par_err_once  = 1'b0;
+  bit          expect_ca_parity_err = 1'b0;
+  int          alert_pulse_cnt      = 0;
+  int          alert_delay_cnt      = 0;
 
   // ---------------------------------------------------------------------------
   // Per-Rank & Per-Bank State
@@ -185,6 +195,8 @@ module ddr4_jedec_dram_model #(
   bit                  in_self_refresh[NUM_RANKS];
   bit                  in_power_down  [NUM_RANKS];
   bit                  post_reset_wait[NUM_RANKS];
+  bit                  rk_ref_watch_arm[NUM_RANKS];
+  longint              rk_ref_idle_ck [NUM_RANKS];
   logic [NUM_RANKS-1:0] cke_prev;
 
   // Queues for active/pending transfers & auto-precharge events
@@ -295,6 +307,21 @@ module ddr4_jedec_dram_model #(
       default: return 9;
     endcase
   endfunction
+
+  function automatic int get_ca_parity_lat(input int rk);
+    case (mr5[rk][2:0])
+      3'b001:  return 4;
+      3'b010:  return 5;
+      3'b011:  return 6;
+      3'b100:  return 8;
+      default: return 0;
+    endcase
+  endfunction
+
+  task automatic arm_ca_parity_err_injection();
+    inject_par_err_once  = 1'b1;
+    expect_ca_parity_err = 1'b1;
+  endtask
 
   function automatic int get_burst_len(input int rk, input logic a12);
     case (mr0[rk][1:0])
@@ -466,6 +493,9 @@ module ddr4_jedec_dram_model #(
     dqs_c_drv     = '1;
     rd_active_neg = 1'b0;
     wr_active_neg = 1'b0;
+    alert_pulse_cnt = 0;
+    alert_delay_cnt = 0;
+    ddr_alert_n     = 1'b1;
     rd_q.delete();
     wr_q.delete();
     ap_q.delete();
@@ -498,9 +528,11 @@ module ddr4_jedec_dram_model #(
       rk_pdx_ck[rk]       = NEVER;
       rk_cke_chg_ck[rk]   = NEVER;
 
-      in_self_refresh[rk] = 1'b0;
-      in_power_down[rk]   = 1'b0;
-      post_reset_wait[rk] = 1'b1;
+      in_self_refresh[rk]  = 1'b0;
+      in_power_down[rk]    = 1'b0;
+      post_reset_wait[rk]  = 1'b1;
+      rk_ref_watch_arm[rk] = 1'b0;
+      rk_ref_idle_ck[rk]   = 64'sd0;
 
       for (int i = 0; i < 4; i++) begin
         faw_hist[rk][i] = NEVER;
@@ -629,6 +661,34 @@ module ddr4_jedec_dram_model #(
     end else begin
       ck_cnt = ck_cnt + 1;
 
+      // 0. Update DRAM ALERT_n pulse generator (delayed by CA Parity Latency PL, held low 16 CK)
+      if (alert_delay_cnt > 0) begin
+        alert_delay_cnt--;
+        if (alert_delay_cnt == 0) begin
+          alert_pulse_cnt = 16;
+          ddr_alert_n     <= 1'b0;
+        end
+      end else if (alert_pulse_cnt > 0) begin
+        alert_pulse_cnt--;
+        if (alert_pulse_cnt == 0) begin
+          ddr_alert_n <= 1'b1;
+        end else begin
+          ddr_alert_n <= 1'b0;
+        end
+      end
+
+      // 0b. Multi-rank Write Leveling DQ feedback contention check
+      if (NUM_RANKS > 1) begin
+        int wlvl_drv_rks;
+        wlvl_drv_rks = 0;
+        for (int r_w = 0; r_w < NUM_RANKS; r_w++) begin
+          if (mr1[r_w][7] && !mr1[r_w][12]) wlvl_drv_rks++;
+        end
+        if (wlvl_drv_rks > 1) begin
+          report_timing_err("Multi-rank Write Leveling DQ contention: multiple ranks have MR1[7]=1 with Qoff=0");
+        end
+      end
+
       // 1. Execute any scheduled Auto-Precharge events due at this CK
       for (int i = ap_q.size() - 1; i >= 0; i--) begin
         if (ck_cnt >= ap_q[i].exec_ck) begin
@@ -684,6 +744,50 @@ module ddr4_jedec_dram_model #(
         col_i = int'(ddr_addr[COL_WIDTH-1:0]);
         wl_i  = get_cwl(rk) + get_al(rk);
         rl_i  = get_cl(rk)  + get_al(rk);
+
+        // JESD79-4 CA Parity Check (when MR5[2:0] != 0 and CS_n == 0 while CKE == 1)
+        if ((get_ca_parity_lat(rk) > 0) && (cke_prev[rk] === 1'b1) &&
+            (ddr_cke[rk] === 1'b1) && (ddr_cs_n[rk] === 1'b0)) begin
+          logic exp_par;
+          logic obs_par;
+          exp_par = ^{ddr_act_n, ddr_bg, ddr_ba, ddr_addr};
+          obs_par = ddr_par ^ inject_par_err_once;
+          if (inject_par_err_once) begin
+            inject_par_err_once = 1'b0;
+          end
+          if (obs_par !== exp_par) begin
+            ca_parity_err_cnt++;
+            mr5[rk][4] = 1'b1; // Set MR5 CA Parity Error Status
+            if (alert_delay_cnt == 0 && alert_pulse_cnt == 0) begin
+              alert_delay_cnt = get_ca_parity_lat(rk);
+            end
+            if (!expect_ca_parity_err) begin
+              report_timing_err($sformatf("Rank %0d CA parity error: exp=%b got=%b (cmd=%s)",
+                                          rk, exp_par, obs_par, cmd.name()));
+            end else begin
+              expect_ca_parity_err = 1'b0;
+            end
+            // Per JESD79-4, DRAM ignores the command with bad CA parity!
+            cmd = CMD_DES;
+          end
+        end
+
+        // tREFI Refresh Starvation Watchdog (allows up to 9 * T_REFI_MAX_CK per JESD79-4 max 8 postponed)
+        if (!rk_ref_watch_arm[rk] && (rk_last_zqcl_ck[rk] != NEVER) &&
+            ((ck_cnt - rk_last_zqcl_ck[rk]) >= T_ZQINIT)) begin
+          rk_ref_watch_arm[rk] = 1'b1;
+          rk_ref_idle_ck[rk]   = 64'sd0;
+        end
+        if ((cmd == CMD_REF) || in_self_refresh[rk] || mr1[rk][7] || mr3[rk][2] || mr6[rk][7]) begin
+          rk_ref_idle_ck[rk] = 64'sd0;
+        end else if (rk_ref_watch_arm[rk]) begin
+          rk_ref_idle_ck[rk] = rk_ref_idle_ck[rk] + 64'sd1;
+          if ((CHECK_REFI != 0) && (rk_ref_idle_ck[rk] > longint'(9 * T_REFI_MAX_CK))) begin
+            report_timing_err($sformatf("Rank %0d tREFI refresh starvation: %0d CK elapsed without REF (limit %0d CK)",
+                                        rk, rk_ref_idle_ck[rk], 9 * T_REFI_MAX_CK));
+            rk_ref_idle_ck[rk] = 64'sd0;
+          end
+        end
 
         // Global timing guards for active commands (non-DES, non-NOP, non-SRX, non-PDX)
         if (!(cmd inside {CMD_DES, CMD_NOP, CMD_SRX, CMD_PDX, CMD_PDE})) begin
@@ -1012,18 +1116,25 @@ module ddr4_jedec_dram_model #(
         cke_prev[rk] = ddr_cke[rk];
       end
 
-      // 4. Drive Read Data (even beats) & DQS Preamble on posedge CK
+      // 4. Drive Read Data (even beats) & DQS Preamble on posedge CK + Multi-Rank Contention Check
       begin
         bit drove_data;
         bit drove_pream;
+        int active_rd_rk;
         drove_data    = 1'b0;
         drove_pream   = 1'b0;
         rd_active_neg = 1'b0;
+        active_rd_rk  = -1;
 
         for (int i = 0; i < rd_q.size(); i++) begin
           if (ck_cnt >= rd_q[i].start_ck &&
               ck_cnt <  rd_q[i].start_ck + (rd_q[i].burst_len / 2)) begin
             int beat_even;
+            if ((active_rd_rk != -1) && (active_rd_rk != rd_q[i].rk)) begin
+              report_timing_err($sformatf("Multi-rank DQ read bus contention between Rank %0d and Rank %0d",
+                                          active_rd_rk, rd_q[i].rk));
+            end
+            active_rd_rk  = rd_q[i].rk;
             beat_even     = int'(ck_cnt - rd_q[i].start_ck) * 2;
             dq_oe         <= 1'b1;
             dqs_oe        <= 1'b1;
@@ -1035,7 +1146,22 @@ module ddr4_jedec_dram_model #(
             rd_cur_neg    = rd_q[i];
             rd_beat_neg   = beat_even + 1;
           end else if (ck_cnt == rd_q[i].pream_ck) begin
-            drove_pream = 1'b1;
+            if ((active_rd_rk != -1) && (active_rd_rk != rd_q[i].rk)) begin
+              report_timing_err($sformatf("Multi-rank DQS preamble contention between Rank %0d and Rank %0d",
+                                          active_rd_rk, rd_q[i].rk));
+            end
+            active_rd_rk = rd_q[i].rk;
+            drove_pream  = 1'b1;
+          end
+        end
+
+        if (drove_data || drove_pream) begin
+          for (int w = 0; w < wr_q.size(); w++) begin
+            if (ck_cnt >= wr_q[w].start_ck &&
+                ck_cnt <  wr_q[w].start_ck + (wr_q[w].burst_len / 2)) begin
+              report_timing_err($sformatf("DQ/DQS Read/Write bus contention (RD rk=%0d vs WR rk=%0d)",
+                                          active_rd_rk, wr_q[w].rk));
+            end
           end
         end
 

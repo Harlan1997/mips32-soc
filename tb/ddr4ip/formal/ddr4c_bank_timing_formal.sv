@@ -62,7 +62,9 @@ module ddr4c_bank_timing_formal #(
     localparam [3:0] CMD_ACT  = 4'd1;
     localparam [3:0] CMD_PRE  = 4'd2;
     localparam [3:0] CMD_PREA = 4'd3;
+    localparam [3:0] CMD_RD   = 4'd4;
     localparam [3:0] CMD_RDA  = 4'd5;
+    localparam [3:0] CMD_WR   = 4'd6;
     localparam [3:0] CMD_WRA  = 4'd7;
     localparam [3:0] CMD_REF  = 4'd8;
 
@@ -175,6 +177,117 @@ module ddr4c_bank_timing_formal #(
 
     wire [7:0] expected_popcount = ref_popcount(bank_open);
 
+    //==========================================================================
+    // Dual-Rank (NUM_RANKS=2) Instance for Cross-Rank tRTRS & Multi-Rank Proofs
+    //==========================================================================
+    localparam NUM_RANKS_2R = 2;
+    localparam BANKS_PER_RK = (1 << BG_WIDTH) * (1 << BA_WIDTH);
+    localparam TOT_BANKS_2R = NUM_RANKS_2R * BANKS_PER_RK;
+
+    wire [TOT_BANKS_2R-1:0]           bank_open_2r;
+    wire [TOT_BANKS_2R*ROW_WIDTH-1:0] open_row_2r;
+    wire                              any_bank_open_2r;
+    wire [7:0]                        active_banks_cnt_2r;
+
+    wire [TOT_BANKS_2R-1:0]           can_act_2r;
+    wire [TOT_BANKS_2R-1:0]           can_pre_2r;
+    wire [TOT_BANKS_2R-1:0]           can_rd_2r;
+    wire [TOT_BANKS_2R-1:0]           can_wr_2r;
+    wire [TOT_BANKS_2R-1:0]           can_auto_pre_2r;
+    wire                              can_prea_2r;
+    wire                              can_ref_2r;
+    wire                              can_mrs_2r;
+    wire                              can_zq_2r;
+    wire                              can_sre_2r;
+    wire                              can_srx_2r;
+    wire                              can_pde_2r;
+    wire                              can_pdx_2r;
+    wire                              all_idle_2r;
+
+    ddr4c_bank_fsm #(
+        .NUM_RANKS (NUM_RANKS_2R),
+        .BG_WIDTH  (BG_WIDTH),
+        .BA_WIDTH  (BA_WIDTH),
+        .ROW_WIDTH (ROW_WIDTH)
+    ) u_bank_fsm_2r (
+        .clk              (clk),
+        .rst_n            (rst_n),
+        .cmd_type         (cmd_type),
+        .cmd_rank         (cmd_rank),
+        .cmd_all_ranks    (cmd_all_ranks),
+        .cmd_bg           (cmd_bg),
+        .cmd_bank         (cmd_bank),
+        .cmd_row          (cmd_row),
+        .bank_open        (bank_open_2r),
+        .open_row         (open_row_2r),
+        .any_bank_open    (any_bank_open_2r),
+        .active_banks_cnt (active_banks_cnt_2r)
+    );
+
+    ddr4c_timing_engine #(
+        .NUM_RANKS (NUM_RANKS_2R),
+        .BG_WIDTH  (BG_WIDTH),
+        .BA_WIDTH  (BA_WIDTH)
+    ) u_timing_2r (
+        .clk           (clk),
+        .rst_n         (rst_n),
+        .cfg_trcd      (cfg_trcd),
+        .cfg_trp       (cfg_trp),
+        .cfg_tras      (cfg_tras),
+        .cfg_trc       (cfg_trc),
+        .cfg_trrd_s    (cfg_trrd_s),
+        .cfg_trrd_l    (cfg_trrd_l),
+        .cfg_tfaw      (cfg_tfaw),
+        .cfg_tccd_s    (cfg_tccd_s),
+        .cfg_tccd_l    (cfg_tccd_l),
+        .cfg_twtr_s    (cfg_twtr_s),
+        .cfg_twtr_l    (cfg_twtr_l),
+        .cfg_trtw      (cfg_trtw),
+        .cfg_trtp      (cfg_trtp),
+        .cfg_twr       (cfg_twr),
+        .cfg_cl        (cfg_cl),
+        .cfg_cwl       (cfg_cwl),
+        .cfg_trfc      (cfg_trfc),
+        .cfg_tmrd      (cfg_tmrd),
+        .cfg_tmod      (cfg_tmod),
+        .cfg_txp       (cfg_txp),
+        .cfg_tcke      (cfg_tcke),
+        .cfg_tzqinit   (cfg_tzqinit),
+        .cfg_tzqcs     (cfg_tzqcs),
+        .cfg_txs       (cfg_txs),
+        .cmd_type      (cmd_type),
+        .cmd_rank      (cmd_rank),
+        .cmd_all_ranks (cmd_all_ranks),
+        .cmd_bg        (cmd_bg),
+        .cmd_bank      (cmd_bank),
+        .can_act       (can_act_2r),
+        .can_pre       (can_pre_2r),
+        .can_rd        (can_rd_2r),
+        .can_wr        (can_wr_2r),
+        .can_auto_pre  (can_auto_pre_2r),
+        .can_prea      (can_prea_2r),
+        .can_ref       (can_ref_2r),
+        .can_mrs       (can_mrs_2r),
+        .can_zq        (can_zq_2r),
+        .can_sre       (can_sre_2r),
+        .can_srx       (can_srx_2r),
+        .can_pde       (can_pde_2r),
+        .can_pdx       (can_pdx_2r),
+        .all_idle      (all_idle_2r)
+    );
+
+    function automatic [7:0] ref_popcount_2r(input [TOT_BANKS_2R-1:0] vec);
+        integer idx;
+        begin
+            ref_popcount_2r = 8'd0;
+            for (idx = 0; idx < TOT_BANKS_2R; idx = idx + 1) begin
+                ref_popcount_2r = ref_popcount_2r + {7'd0, vec[idx]};
+            end
+        end
+    endfunction
+
+    wire [7:0] expected_popcount_2r = ref_popcount_2r(bank_open_2r);
+
 `ifdef FORMAL
     //==========================================================================
     // 1. Bank FSM Global Invariants
@@ -265,6 +378,84 @@ module ddr4c_bank_timing_formal #(
     cover_ref_trfc_block: cover property (@(posedge clk) disable iff (!rst_n)
         (cmd_type == CMD_REF && cfg_trfc > 16'd8)
         ##1 (u_timing.rk_trfc[0] > 16'd0 && (can_act == {TOT_BANKS{1'b0}})));
+
+    //==========================================================================
+    // 5. Dual-Rank Bank Isolation & Cross-Rank tRTRS Turnaround Proofs
+    //==========================================================================
+    assert_2r_active_banks_popcount: assert property (@(posedge clk) disable iff (!rst_n)
+        active_banks_cnt_2r == expected_popcount_2r);
+
+    assert_2r_any_bank_open_or: assert property (@(posedge clk) disable iff (!rst_n)
+        any_bank_open_2r == (|bank_open_2r));
+
+    // Rank 0 ACT never disturbs Rank 1 open-bank state
+    assert_2r_act_rk0_isolates_rk1: assert property (@(posedge clk) disable iff (!rst_n)
+        (cmd_type == CMD_ACT && cmd_rank == 1'b0) |=>
+        (bank_open_2r[$past(cmd_bank_idx)] == 1'b1 &&
+         bank_open_2r[TOT_BANKS_2R-1:BANKS_PER_RK] == $past(bank_open_2r[TOT_BANKS_2R-1:BANKS_PER_RK])));
+
+    // Rank 1 ACT never disturbs Rank 0 open-bank state
+    assert_2r_act_rk1_isolates_rk0: assert property (@(posedge clk) disable iff (!rst_n)
+        (cmd_type == CMD_ACT && cmd_rank == 1'b1) |=>
+        (bank_open_2r[BANKS_PER_RK + $past(cmd_bank_idx)] == 1'b1 &&
+         bank_open_2r[BANKS_PER_RK-1:0] == $past(bank_open_2r[BANKS_PER_RK-1:0])));
+
+    // Invariant: while last CAS was on Rank 0 and g_trtrs_rd > 0, ALL Rank 1 reads are strictly blocked
+    assert_2r_trtrs_rd_window_blocks_rk1_rd: assert property (@(posedge clk) disable iff (!rst_n)
+        (u_timing_2r.gen_rtrs.last_cas_rank == 1'b0 && u_timing_2r.gen_rtrs.g_trtrs_rd > 9'd0) |->
+        (can_rd_2r[TOT_BANKS_2R-1:BANKS_PER_RK] == {BANKS_PER_RK{1'b0}}));
+
+    // Invariant: while last CAS was on Rank 0 and g_trtrs_wr > 0, ALL Rank 1 writes are strictly blocked
+    assert_2r_trtrs_wr_window_blocks_rk1_wr: assert property (@(posedge clk) disable iff (!rst_n)
+        (u_timing_2r.gen_rtrs.last_cas_rank == 1'b0 && u_timing_2r.gen_rtrs.g_trtrs_wr > 9'd0) |->
+        (can_wr_2r[TOT_BANKS_2R-1:BANKS_PER_RK] == {BANKS_PER_RK{1'b0}}));
+
+    // Symmetric Invariant: while last CAS was on Rank 1 and g_trtrs_rd/wr > 0, ALL Rank 0 reads/writes are blocked
+    assert_2r_trtrs_rd_window_blocks_rk0_rd: assert property (@(posedge clk) disable iff (!rst_n)
+        (u_timing_2r.gen_rtrs.last_cas_rank == 1'b1 && u_timing_2r.gen_rtrs.g_trtrs_rd > 9'd0) |->
+        (can_rd_2r[BANKS_PER_RK-1:0] == {BANKS_PER_RK{1'b0}}));
+
+    assert_2r_trtrs_wr_window_blocks_rk0_wr: assert property (@(posedge clk) disable iff (!rst_n)
+        (u_timing_2r.gen_rtrs.last_cas_rank == 1'b1 && u_timing_2r.gen_rtrs.g_trtrs_wr > 9'd0) |->
+        (can_wr_2r[BANKS_PER_RK-1:0] == {BANKS_PER_RK{1'b0}}));
+
+    // After RD or RDA on Rank 0: tRTRS windows load (> 0) and strictly block can_rd & can_wr on Rank 1
+    assert_2r_rd_rk0_loads_trtrs_blocks_rk1: assert property (@(posedge clk) disable iff (!rst_n)
+        ((cmd_type == CMD_RD || cmd_type == CMD_RDA) && cmd_rank == 1'b0) |=>
+        (u_timing_2r.gen_rtrs.last_cas_rank == 1'b0 &&
+         u_timing_2r.gen_rtrs.g_trtrs_rd == 9'd2 &&
+         u_timing_2r.gen_rtrs.g_trtrs_wr >= 9'd2 &&
+         can_rd_2r[TOT_BANKS_2R-1:BANKS_PER_RK] == {BANKS_PER_RK{1'b0}} &&
+         can_wr_2r[TOT_BANKS_2R-1:BANKS_PER_RK] == {BANKS_PER_RK{1'b0}}));
+
+    // After WR or WRA on Rank 0: tRTRS windows load (> 0) and strictly block can_rd & can_wr on Rank 1
+    assert_2r_wr_rk0_loads_trtrs_blocks_rk1: assert property (@(posedge clk) disable iff (!rst_n)
+        ((cmd_type == CMD_WR || cmd_type == CMD_WRA) && cmd_rank == 1'b0) |=>
+        (u_timing_2r.gen_rtrs.last_cas_rank == 1'b0 &&
+         u_timing_2r.gen_rtrs.g_trtrs_rd == ($past({1'b0, cfg_cwl}) + 9'd2) &&
+         u_timing_2r.gen_rtrs.g_trtrs_wr == 9'd2 &&
+         can_rd_2r[TOT_BANKS_2R-1:BANKS_PER_RK] == {BANKS_PER_RK{1'b0}} &&
+         can_wr_2r[TOT_BANKS_2R-1:BANKS_PER_RK] == {BANKS_PER_RK{1'b0}}));
+
+    // Multi-cycle WR(rank0) -> RD(rank1) turnaround: with CWL=12 (14 CK left -> 4 DFI cycles),
+    // while no new CAS command reloads the turnaround tracker, Rank 1 can_rd remains 0 for all 4 DFI cycles!
+    assert_2r_wr_rk0_multicycle_blocks_rk1_rd: assert property (@(posedge clk) disable iff (!rst_n)
+        (cmd_type == CMD_WR && cmd_rank == 1'b0 && cfg_cwl == 8'd12)
+        ##1 (!(cmd_type == CMD_RD || cmd_type == CMD_RDA || cmd_type == CMD_WR || cmd_type == CMD_WRA) &&
+             can_rd_2r[TOT_BANKS_2R-1:BANKS_PER_RK] == {BANKS_PER_RK{1'b0}})[*3]
+        |=> (can_rd_2r[TOT_BANKS_2R-1:BANKS_PER_RK] == {BANKS_PER_RK{1'b0}}));
+
+    // Non-vacuity covers for 2-rank tRTRS blocking & expiry
+    cover_2r_rd_rk0_trtrs_block_and_unblock: cover property (@(posedge clk) disable iff (!rst_n)
+        (cmd_type == CMD_RD && cmd_rank == 1'b0)
+        ##1 (can_rd_2r[TOT_BANKS_2R-1:BANKS_PER_RK] == {BANKS_PER_RK{1'b0}})
+        ##[1:8] (|can_rd_2r[TOT_BANKS_2R-1:BANKS_PER_RK]));
+
+    cover_2r_wr_rk0_trtrs_block_and_unblock: cover property (@(posedge clk) disable iff (!rst_n)
+        (cmd_type == CMD_WR && cmd_rank == 1'b0 && cfg_cwl == 8'd12)
+        ##1 (can_rd_2r[TOT_BANKS_2R-1:BANKS_PER_RK] == {BANKS_PER_RK{1'b0}} &&
+             can_wr_2r[TOT_BANKS_2R-1:BANKS_PER_RK] == {BANKS_PER_RK{1'b0}})
+        ##[2:8] (|can_rd_2r[TOT_BANKS_2R-1:BANKS_PER_RK]));
 `endif
 
 endmodule

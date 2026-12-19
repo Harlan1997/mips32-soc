@@ -8,14 +8,15 @@
 // Standard: Pure Synthesizable Verilog-2001
 //==============================================================================
 module ddr4c_axi_frontend #(
-    parameter NUM_PORTS   = 2,
-    parameter AXI_ID_W    = 4,
-    parameter AXI_ADDR_W  = 32,
-    parameter AXI_DATA_W  = 64,
-    parameter DQ_WIDTH    = 32,
-    parameter CMD_Q_DEPTH = 8,
-    parameter TAG_W       = 4,
-    parameter LINE_ADDR_W = AXI_ADDR_W - ((DQ_WIDTH == 64) ? 6 : 5)
+    parameter NUM_PORTS      = 2,
+    parameter AXI_ID_W       = 4,
+    parameter AXI_ADDR_W     = 32,
+    parameter AXI_DATA_W     = 64,
+    parameter DQ_WIDTH       = 32,
+    parameter CMD_Q_DEPTH    = 8,
+    parameter TAG_W          = 4,
+    parameter USED_ADDR_BITS = 32,
+    parameter LINE_ADDR_W    = AXI_ADDR_W - ((DQ_WIDTH == 64) ? 6 : 5)
 ) (
     input  wire                                  clk,
     input  wire                                  rst_n,
@@ -27,10 +28,6 @@ module ddr4c_axi_frontend #(
     input  wire [7:0]                            cfg_p0_weight,
     input  wire [7:0]                            cfg_p1_weight,
     input  wire [7:0]                            cfg_age_limit,
-    input  wire                                  aw_addr_oob,
-    input  wire                                  ar_addr_oob,
-    output wire [AXI_ADDR_W-1:0]                 aw_check_addr,
-    output wire [AXI_ADDR_W-1:0]                 ar_check_addr,
 
     // Multi-Port AXI4 Slave Interface (packed buses)
     input  wire [NUM_PORTS*AXI_ID_W-1:0]         s_axi_awid,
@@ -44,9 +41,7 @@ module ddr4c_axi_frontend #(
 
     input  wire [NUM_PORTS*AXI_DATA_W-1:0]       s_axi_wdata,
     input  wire [NUM_PORTS*(AXI_DATA_W/8)-1:0]   s_axi_wstrb,
-    /* verilator lint_off UNUSEDSIGNAL */
     input  wire [NUM_PORTS-1:0]                  s_axi_wlast,
-    /* verilator lint_on UNUSEDSIGNAL */
     input  wire [NUM_PORTS-1:0]                  s_axi_wvalid,
     output reg  [NUM_PORTS-1:0]                  s_axi_wready,
 
@@ -169,6 +164,24 @@ module ddr4c_axi_frontend #(
     reg [7:0] cand_weight;
     reg [8:0] cand_score;
 
+    function [1:0] int_to_2b;
+        /* verilator lint_off UNUSEDSIGNAL */
+        input [31:0] val;
+        /* verilator lint_on UNUSEDSIGNAL */
+        begin
+            int_to_2b = val[1:0];
+        end
+    endfunction
+
+    function [SLOT_W-1:0] int_to_slot;
+        /* verilator lint_off UNUSEDSIGNAL */
+        input [31:0] val;
+        /* verilator lint_on UNUSEDSIGNAL */
+        begin
+            int_to_slot = val[SLOT_W-1:0];
+        end
+    endfunction
+
     always @(*) begin
         aw_arb_valid  = 1'b0;
         aw_arb_port   = 2'd0;
@@ -177,7 +190,7 @@ module ddr4c_axi_frontend #(
 
         for (p = 0; p < NUM_PORTS; p = p + 1) begin
             idx_p       = (p + {30'd0, aw_rr_ptr}) % NUM_PORTS;
-            cand_p      = idx_p[1:0];
+            cand_p      = int_to_2b(idx_p & 32'hFFFF_FFFF);
             cand_urg    = (aw_age[idx_p] >= cfg_age_limit);
             cand_weight = (cand_p == 2'd0) ? cfg_p0_weight : ((cand_p == 2'd1) ? cfg_p1_weight : 8'd4);
             cand_score  = {5'd0, s_axi_awqos[idx_p*4 +: 4]} + {1'b0, cand_weight};
@@ -200,7 +213,7 @@ module ddr4c_axi_frontend #(
 
         for (p = 0; p < NUM_PORTS; p = p + 1) begin
             idx_p       = (p + {30'd0, ar_rr_ptr}) % NUM_PORTS;
-            cand_p      = idx_p[1:0];
+            cand_p      = int_to_2b(idx_p & 32'hFFFF_FFFF);
             cand_urg    = (ar_age[idx_p] >= cfg_age_limit);
             cand_weight = (cand_p == 2'd0) ? cfg_p0_weight : ((cand_p == 2'd1) ? cfg_p1_weight : 8'd4);
             cand_score  = {5'd0, s_axi_arqos[idx_p*4 +: 4]} + {1'b0, cand_weight};
@@ -217,8 +230,17 @@ module ddr4c_axi_frontend #(
         end
     end
 
-    assign aw_check_addr = s_axi_awaddr[aw_arb_port*AXI_ADDR_W +: AXI_ADDR_W];
-    assign ar_check_addr = s_axi_araddr[ar_arb_port*AXI_ADDR_W +: AXI_ADDR_W];
+    wire aw_addr_oob;
+    wire ar_addr_oob;
+    generate
+        if (AXI_ADDR_W > USED_ADDR_BITS) begin : gen_oob_chk
+            assign aw_addr_oob = |s_axi_awaddr[aw_arb_port*AXI_ADDR_W + USED_ADDR_BITS +: (AXI_ADDR_W - USED_ADDR_BITS)];
+            assign ar_addr_oob = |s_axi_araddr[ar_arb_port*AXI_ADDR_W + USED_ADDR_BITS +: (AXI_ADDR_W - USED_ADDR_BITS)];
+        end else begin : gen_no_oob_chk
+            assign aw_addr_oob = 1'b0;
+            assign ar_addr_oob = 1'b0;
+        end
+    endgenerate
 
     //--------------------------------------------------------------------------
     // Write Path FSM (with Atomic ECC RMW)
@@ -246,6 +268,7 @@ module ddr4c_axi_frontend #(
     wire [AXI_DATA_W-1:0] cur_wdata = s_axi_wdata[wr_port*AXI_DATA_W +: AXI_DATA_W];
     wire [AXI_STRB_W-1:0] cur_wstrb = s_axi_wstrb[wr_port*AXI_STRB_W +: AXI_STRB_W];
     wire                  cur_wval  = s_axi_wvalid[wr_port[PORT_W-1:0]];
+    wire                  cur_wlast = s_axi_wlast[wr_port[PORT_W-1:0]];
 
     // Merge incoming AXI W beat into BL8 line buffer
     reg [BL8_BITS-1:0]  merged_wdata;
@@ -316,7 +339,7 @@ module ddr4c_axi_frontend #(
         rb_free_idx = {SLOT_W{1'b0}};
         for (s_i = RD_SLOTS - 1; s_i >= 0; s_i = s_i - 1) begin
             if (!rb_alloc[s_i]) begin
-                rb_free_idx = s_i[SLOT_W-1:0];
+                rb_free_idx = int_to_slot(s_i & 32'hFFFF_FFFF);
             end
         end
     end
@@ -598,6 +621,9 @@ module ddr4c_axi_frontend #(
                         wr_bl8_data <= merged_wdata;
                         wr_bl8_strb <= merged_wstrb;
                         wr_cur_addr <= wr_next_addr;
+                        if (cur_wlast != wr_last_beat) begin
+                            wr_resp <= RESP_SLVERR;
+                        end
                         if (!wr_last_beat) begin
                             wr_rem_beats <= wr_rem_beats - 8'd1;
                         end

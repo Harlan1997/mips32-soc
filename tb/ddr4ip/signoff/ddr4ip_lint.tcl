@@ -36,6 +36,7 @@ foreach f [lsort [glob -nocomplain "${root_dir}/rtl/ddr4ip/phy/*.v"]] {
     read_file -type verilog "${f}"
 }
 read_file -type verilog "${root_dir}/rtl/ddr4ip/ddr4_subsys_top.v"
+read_file -type waiver "${root_dir}/tb/ddr4ip/signoff/ddr4ip_lint.swl"
 
 current_goal lint/lint_rtl
 run_goal

@@ -22,15 +22,12 @@ module ddr4c_addr_map #(
     output reg  [BG_WIDTH-1:0]   bg,
     output reg  [BA_WIDTH-1:0]   bank,
     output reg  [ROW_WIDTH-1:0]  row,
-    output reg  [COL_WIDTH-1:0]  col,
-    output wire                  addr_oob
+    output reg  [COL_WIDTH-1:0]  col
 );
 
     // Byte offset within a single DDR beat: 2 bits for x32 (4B), 3 bits for x64 (8B)
     localparam BYTE_OFF_W = (DQ_WIDTH == 64) ? 3 : 2;
-    localparam RANK_BITS  = (NUM_RANKS > 1)  ? 1 : 0;
     localparam COL_HI_W   = COL_WIDTH - 3;
-    localparam USED_BITS  = BYTE_OFF_W + COL_WIDTH + BA_WIDTH + BG_WIDTH + ROW_WIDTH + RANK_BITS;
 
     // Bit offsets for each mapping mode
     localparam P_COL_LO   = BYTE_OFF_W;
@@ -81,14 +78,6 @@ module ddr4c_addr_map #(
                     end
                 endcase
             end
-        end
-    endgenerate
-
-    generate
-        if (AXI_ADDR_W > USED_BITS) begin : gen_oob
-            assign addr_oob = |addr[AXI_ADDR_W-1:USED_BITS];
-        end else begin : gen_no_oob
-            assign addr_oob = 1'b0;
         end
     endgenerate
 

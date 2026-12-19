@@ -47,6 +47,7 @@ ALL_TESTS=(
   ecc_all_bits_and_scrub
   phy_train_corners
   maint_fsm_corners
+  speed_bins_parity
 )
 
 compile_and_run_cfg() {
@@ -56,13 +57,17 @@ compile_and_run_cfg() {
   local tests=("$@")
 
   local cfg_dir="${WORK_DIR}/${cfg_name}"
-  mkdir -p "${cfg_dir}"
+  local bld_dir="${ROOT_DIR}/build/ddr4ip/reg_build/${cfg_name}"
+  if [[ "${SINGLE_MODE:-0}" == "0" ]]; then
+    rm -rf "${cfg_dir}" "${bld_dir}"
+  fi
+  mkdir -p "${cfg_dir}" "${bld_dir}"
   echo "====================================================================="
   echo "[REG] Compiling config: ${cfg_name} (${pvalues})"
   echo "====================================================================="
 
   (
-    cd "${cfg_dir}"
+    cd "${bld_dir}"
     # shellcheck disable=SC2086
     "${VCS_BIN}" -full64 -sverilog -timescale=1ns/1ps \
       -assert svaext \
@@ -70,8 +75,8 @@ compile_and_run_cfg() {
       -cm_hier "${ROOT_DIR}/tb/ddr4ip/ddr4ip_cm_hier.cfg" \
       -cm_fsmresetfilter "${ROOT_DIR}/tb/ddr4ip/ddr4ip_fsm_rst.cfg" \
       -cm_dir "${cfg_dir}/simv.vdb" \
-      -Mdir="${cfg_dir}/csrc" \
-      -o "${cfg_dir}/simv" \
+      -Mdir="${bld_dir}/csrc" \
+      -o "${bld_dir}/simv" \
       ${pvalues} \
       "${RTL_FILES[@]}" "${TB_FILES[@]}" \
       -l "${cfg_dir}/compile.log"
@@ -84,7 +89,7 @@ compile_and_run_cfg() {
     local log_file="${cfg_dir}/${t}.log"
     (
       cd "${cfg_dir}"
-      ./simv +TEST="${t}" \
+      "${bld_dir}/simv" -no_save +TEST="${t}" \
         -cm line+cond+fsm+tgl+branch+assert \
         -cm_dir "${cfg_dir}/simv.vdb" \
         -cm_name "${cfg_name}_${t}" \
@@ -101,6 +106,7 @@ compile_and_run_cfg() {
 
 # Support optional single-test quick mode: ./run_ddr4ip_regression.sh --single <test>
 if [[ "${1:-}" == "--single" ]]; then
+  SINGLE_MODE=1
   SINGLE_TEST="${2:-smoke_init_rw}"
   compile_and_run_cfg "x32_ecc_1r_2p" \
     "-pvalue+tb_ddr4_subsys.NUM_PORTS=2 -pvalue+tb_ddr4_subsys.DQ_WIDTH=32 -pvalue+tb_ddr4_subsys.ECC_ENABLE=1 -pvalue+tb_ddr4_subsys.NUM_RANKS=1" \
@@ -126,6 +132,7 @@ compile_and_run_cfg "x64_ecc_2r_4p" \
 echo "====================================================================="
 echo "[REG] Merging Coverage with URG"
 echo "====================================================================="
+rm -rf "${WORK_DIR}/merged.vdb" "${WORK_DIR}/urgReport"
 "${URG_BIN}" -full64 \
   -dir "${WORK_DIR}/x64_ecc_2r_4p/simv.vdb" \
   -dir "${WORK_DIR}/x32_ecc_1r_2p/simv.vdb" \

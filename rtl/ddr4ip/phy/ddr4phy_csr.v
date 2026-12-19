@@ -102,13 +102,15 @@ module ddr4phy_csr #(
     localparam [31:0] PHY_ID_VAL          = 32'h5048_0100; // "PH" v1.0
 
     //-------------------------------------------------------------------------
-    // APB3 Handshake
+    // APB3 Handshake & Strict Offset/Alignment Decode (0x200..0x224, 4B-aligned)
     //-------------------------------------------------------------------------
-    wire apb_wr = psel & penable & pwrite;
-    wire apb_rd = psel & (~pwrite);
+    wire valid_phy_offset = (paddr[1:0] == 2'b00) &&
+                            (paddr >= 12'h200) &&
+                            (paddr <= 12'h224);
+    wire apb_wr = psel & penable & pwrite & valid_phy_offset;
 
     assign pready  = 1'b1;
-    assign pslverr = 1'b0;
+    assign pslverr = psel && penable && !valid_phy_offset;
 
     //-------------------------------------------------------------------------
     // Internal Registers
@@ -168,44 +170,44 @@ module ddr4phy_csr #(
                 ovr_wr_eye_dly[i] <= 8'd0;
             end
         end else begin
-            // Self-clearing trigger
-            cfg_train_start_pulse <= 1'b0;
+            // Self-clearing trigger (set only on APB write to ADDR_PHY_CTRL)
+            if (apb_wr && (paddr == ADDR_PHY_CTRL)) begin
+                cfg_train_en           <= pwdata[0];
+                cfg_train_start_pulse  <= pwdata[1];
+                cfg_wlvl_en            <= pwdata[2];
+                cfg_gate_en            <= pwdata[3];
+                cfg_rdeye_en           <= pwdata[4];
+                cfg_wreye_en           <= pwdata[5];
+                cfg_vref_en            <= pwdata[6];
+                cfg_vt_track_en        <= pwdata[7];
+                cfg_bist_en            <= pwdata[8];
+                cfg_bist_loopback      <= pwdata[9];
+                cfg_csr_delay_override <= pwdata[10];
+            end else begin
+                cfg_train_start_pulse  <= 1'b0;
+            end
 
-            // Training engine updates VREF registers unless overridden
-            if (train_vref_upd && !cfg_csr_delay_override) begin
+            // VREF configuration (APB write has priority over training update)
+            if (apb_wr && (paddr == ADDR_PHY_VREF_CFG)) begin
+                cfg_rx_vref_val   <= pwdata[6:0];
+                cfg_dram_vref_val <= pwdata[14:8];
+            end else if (train_vref_upd && !cfg_csr_delay_override) begin
                 cfg_rx_vref_val   <= train_rx_vref_val;
                 cfg_dram_vref_val <= train_dram_vref_val;
             end
 
             if (apb_wr) begin
                 case (paddr)
-                    ADDR_PHY_CTRL: begin
-                        cfg_train_en           <= pwdata[0];
-                        cfg_train_start_pulse  <= pwdata[1];
-                        cfg_wlvl_en            <= pwdata[2];
-                        cfg_gate_en            <= pwdata[3];
-                        cfg_rdeye_en           <= pwdata[4];
-                        cfg_wreye_en           <= pwdata[5];
-                        cfg_vref_en            <= pwdata[6];
-                        cfg_vt_track_en        <= pwdata[7];
-                        cfg_bist_en            <= pwdata[8];
-                        cfg_bist_loopback      <= pwdata[9];
-                        cfg_csr_delay_override <= pwdata[10];
-                    end
                     ADDR_PHY_BIST_CFG: begin
                         cfg_bist_len  <= pwdata[15:0];
                         cfg_bist_seed <= pwdata[31:16];
-                    end
-                    ADDR_PHY_VREF_CFG: begin
-                        cfg_rx_vref_val   <= pwdata[6:0];
-                        cfg_dram_vref_val <= pwdata[14:8];
                     end
                     ADDR_PHY_LANE_SEL: begin
                         lane_sel <= pwdata[3:0];
                     end
                     ADDR_PHY_LANE_DLY: begin
                         for (i = 0; i < PHY_DM_W; i = i + 1) begin
-                            if (lane_sel == i[3:0]) begin
+                            if ({28'd0, lane_sel} == (i & 32'hFFFF_FFFF)) begin
                                 ovr_wlvl_dly[i]   <= pwdata[7:0];
                                 ovr_gate_dly[i]   <= pwdata[15:8];
                                 ovr_rd_eye_dly[i] <= pwdata[23:16];
@@ -218,7 +220,7 @@ module ddr4phy_csr #(
                         cfg_vt_step_limit <= pwdata[23:16];
                     end
                     default: begin
-                        // RO or unmapped registers ignored
+                        // Handled above or read-only
                     end
                 endcase
             end
@@ -240,7 +242,7 @@ module ddr4phy_csr #(
         sel_wr_eye_dly   = 8'd0;
 
         for (i = 0; i < PHY_DM_W; i = i + 1) begin
-            if (lane_sel == i[3:0]) begin
+            if ({28'd0, lane_sel} == (i & 32'hFFFF_FFFF)) begin
                 sel_wlvl_dly     = cfg_csr_delay_override ? ovr_wlvl_dly[i]   : act_wlvl_dly[i*8 +: 8];
                 sel_gate_dly     = cfg_csr_delay_override ? ovr_gate_dly[i]   : act_gate_dly[i*8 +: 8];
                 sel_rd_eye_dly   = cfg_csr_delay_override ? ovr_rd_eye_dly[i] : act_rd_eye_dly[i*8 +: 8];
@@ -253,74 +255,71 @@ module ddr4phy_csr #(
     // APB Read Logic
     //-------------------------------------------------------------------------
     always @(*) begin
-        prdata = 32'd0;
-        if (apb_rd) begin
-            case (paddr)
-                ADDR_PHY_ID: begin
-                    prdata = PHY_ID_VAL;
-                end
-                ADDR_PHY_CTRL: begin
-                    prdata = {21'd0,
-                              cfg_csr_delay_override,
-                              cfg_bist_loopback,
-                              cfg_bist_en,
-                              cfg_vt_track_en,
-                              cfg_vref_en,
-                              cfg_wreye_en,
-                              cfg_rdeye_en,
-                              cfg_gate_en,
-                              cfg_wlvl_en,
-                              1'b0,
-                              cfg_train_en};
-                end
-                ADDR_PHY_STATUS: begin
-                    prdata = {22'd0,
-                              sts_bist_pass,
-                              sts_bist_done,
-                              sts_train_stage,
-                              sts_train_err,
-                              sts_train_done,
-                              sts_dll_lock,
-                              sts_zq_cal_done,
-                              sts_pll_lock};
-                end
-                ADDR_PHY_BIST_CFG: begin
-                    prdata = {cfg_bist_seed, cfg_bist_len};
-                end
-                ADDR_PHY_BIST_ERR: begin
-                    prdata = {16'd0, sts_bist_err_cnt};
-                end
-                ADDR_PHY_VREF_CFG: begin
-                    prdata = {sts_zq_pd_code,
-                              sts_zq_pu_code,
-                              1'b0, cfg_dram_vref_val,
-                              1'b0, cfg_rx_vref_val};
-                end
-                ADDR_PHY_LANE_SEL: begin
-                    prdata = {28'd0, lane_sel};
-                end
-                ADDR_PHY_LANE_DLY: begin
-                    prdata = {sel_wr_eye_dly,
-                              sel_rd_eye_dly,
-                              sel_gate_dly,
-                              sel_wlvl_dly};
-                end
-                ADDR_PHY_EYE_MARGIN: begin
-                    prdata = {3'd0, sts_wr_eye_right,
-                              3'd0, sts_wr_eye_left,
-                              3'd0, sts_rd_eye_right,
-                              3'd0, sts_rd_eye_left};
-                end
-                ADDR_PHY_VT_CFG: begin
-                    prdata = {sts_vt_drift_status,
-                              cfg_vt_step_limit,
-                              cfg_vt_interval};
-                end
-                default: begin
-                    prdata = 32'd0;
-                end
-            endcase
-        end
+        case (paddr)
+            ADDR_PHY_ID: begin
+                prdata = PHY_ID_VAL;
+            end
+            ADDR_PHY_CTRL: begin
+                prdata = {21'd0,
+                          cfg_csr_delay_override,
+                          cfg_bist_loopback,
+                          cfg_bist_en,
+                          cfg_vt_track_en,
+                          cfg_vref_en,
+                          cfg_wreye_en,
+                          cfg_rdeye_en,
+                          cfg_gate_en,
+                          cfg_wlvl_en,
+                          1'b0,
+                          cfg_train_en};
+            end
+            ADDR_PHY_STATUS: begin
+                prdata = {22'd0,
+                          sts_bist_pass,
+                          sts_bist_done,
+                          sts_train_stage,
+                          sts_train_err,
+                          sts_train_done,
+                          sts_dll_lock,
+                          sts_zq_cal_done,
+                          sts_pll_lock};
+            end
+            ADDR_PHY_BIST_CFG: begin
+                prdata = {cfg_bist_seed, cfg_bist_len};
+            end
+            ADDR_PHY_BIST_ERR: begin
+                prdata = {16'd0, sts_bist_err_cnt};
+            end
+            ADDR_PHY_VREF_CFG: begin
+                prdata = {sts_zq_pd_code,
+                          sts_zq_pu_code,
+                          1'b0, cfg_dram_vref_val,
+                          1'b0, cfg_rx_vref_val};
+            end
+            ADDR_PHY_LANE_SEL: begin
+                prdata = {28'd0, lane_sel};
+            end
+            ADDR_PHY_LANE_DLY: begin
+                prdata = {sel_wr_eye_dly,
+                          sel_rd_eye_dly,
+                          sel_gate_dly,
+                          sel_wlvl_dly};
+            end
+            ADDR_PHY_EYE_MARGIN: begin
+                prdata = {3'd0, sts_wr_eye_right,
+                          3'd0, sts_wr_eye_left,
+                          3'd0, sts_rd_eye_right,
+                          3'd0, sts_rd_eye_left};
+            end
+            ADDR_PHY_VT_CFG: begin
+                prdata = {sts_vt_drift_status,
+                          cfg_vt_step_limit,
+                          cfg_vt_interval};
+            end
+            default: begin
+                prdata = 32'd0;
+            end
+        endcase
     end
 
 endmodule

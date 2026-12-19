@@ -1,0 +1,192 @@
+# ==============================================================================
+# File Name: constraints/ddr4_subsys_top.upf
+# Design:    Commercial DDR4 Controller + Digital PHY IP (ddr4_subsys_top)
+# Standard:  IEEE 1801-2015 (UPF 2.1)
+# Target:    TSMC N28 HPC+ Multi-Voltage & Self-Refresh Power-Gating Intent
+#
+# Power Rails:
+#   - VDD        : 0.90 V Always-On Digital Core Supply
+#   - VDD_PHY_SW : 0.90 V Header-Switched Digital PHY Supply
+#   - VDDQ       : 1.20 V JEDEC POD12 DDR4 IO Supply
+#   - VAA        : 1.80 V Low-Noise Analog PLL / Master DLL / VREF DAC Supply
+#   - VSS        : 0.00 V Common Ground
+#
+# Power Domains:
+#   - PD_CTRL_AON : Top wrapper + Controller (u_ctrl) & CSRs. Remains powered
+#                   during DRAM Self-Refresh to track sr_req/SRX, DFI LP state,
+#                   and retention sequencing.
+#   - PD_PHY_DIG  : Digital PHY (u_phy: AC lane, DBYTE lanes, training/BIST FSM,
+#                   and retained CSR delay bank u_phy/u_csr). Power-gated in
+#                   SELF_REFRESH_LP while retaining trained delay taps.
+#   - PD_PHY_IO   : TSMC N28 Analog/IO Hard Macro (u_phy/u_io_macro) multi-rail
+#                   domain (1.20V VDDQ + 1.80V VAA + 0.90V VDD pre-driver).
+# ==============================================================================
+
+upf_version 2.1
+set_design_top ddr4_subsys_top
+
+# ------------------------------------------------------------------------------
+# 1. Supply Ports & Supply Nets
+# ------------------------------------------------------------------------------
+create_supply_port VDD
+create_supply_port VDDQ
+create_supply_port VAA
+create_supply_port VSS
+
+create_supply_net VDD
+create_supply_net VDD_PHY_SW
+create_supply_net VDDQ
+create_supply_net VAA
+create_supply_net VSS
+
+connect_supply_net VDD  -ports VDD
+connect_supply_net VDDQ -ports VDDQ
+connect_supply_net VAA  -ports VAA
+connect_supply_net VSS  -ports VSS
+
+# ------------------------------------------------------------------------------
+# 2. Power Domains
+# ------------------------------------------------------------------------------
+create_power_domain PD_CTRL_AON \
+    -include_scope
+
+create_power_domain PD_PHY_DIG \
+    -elements {u_phy}
+
+create_power_domain PD_PHY_IO \
+    -elements {u_phy/u_io_macro}
+
+# Primary Domain Supply Associations
+set_domain_supply_net PD_CTRL_AON \
+    -primary_power_net  VDD \
+    -primary_ground_net VSS
+
+set_domain_supply_net PD_PHY_DIG \
+    -primary_power_net  VDD_PHY_SW \
+    -primary_ground_net VSS
+
+set_domain_supply_net PD_PHY_IO \
+    -primary_power_net  VDDQ \
+    -primary_ground_net VSS
+
+# Explicit multi-rail supply connections for the TSMC N28 Analog/IO Hard Macro
+connect_supply_net VDDQ -pins {u_phy/u_io_macro/VDDQ}
+connect_supply_net VAA  -pins {u_phy/u_io_macro/VAA}
+connect_supply_net VDD  -pins {u_phy/u_io_macro/VDD}
+connect_supply_net VSS  -pins {u_phy/u_io_macro/VSS}
+
+# ------------------------------------------------------------------------------
+# 3. Header MTCMOS Power Switch for PD_PHY_DIG (TSMC N28 HDR28 Cell Mapping)
+# ------------------------------------------------------------------------------
+# Controlled by Controller Self-Refresh active state (u_ctrl/st_sr_active):
+#   - Normal operation (st_sr_active == 0): SW_PHY_DIG ON  (VDD_PHY_SW = 0.90V)
+#   - Deep Self-Refresh (st_sr_active == 1): SW_PHY_DIG OFF (VDD_PHY_SW gated)
+create_power_switch SW_PHY_DIG \
+    -domain             PD_PHY_DIG \
+    -input_supply_port  {in  VDD} \
+    -output_supply_port {out VDD_PHY_SW} \
+    -control_port       {sr_pg_en u_ctrl/st_sr_active} \
+    -on_state           {ON_0P9 in {!sr_pg_en}} \
+    -off_state          {OFF       {sr_pg_en}}
+
+# ------------------------------------------------------------------------------
+# 4. Isolation Strategies (DFI 4.0 & Hard-Macro Boundary Clamping)
+# ------------------------------------------------------------------------------
+# 4.1 Clamp active-high DFI read/status/APB outputs from PD_PHY_DIG -> PD_CTRL_AON to 0
+set_isolation ISO_PHY_TO_CTRL_LO \
+    -domain               PD_PHY_DIG \
+    -isolation_power_net  VDD \
+    -isolation_ground_net VSS \
+    -isolation_signal     u_ctrl/st_sr_active \
+    -isolation_sense      high \
+    -clamp_value          0 \
+    -applies_to           outputs \
+    -location             parent
+
+# 4.2 Override clamp value to 1 for active-low DFI alert (dfi_alert_n) so power-gating
+#     PD_PHY_DIG never triggers a false parity/CRC alert interrupt in PD_CTRL_AON
+set_isolation ISO_PHY_ALERT_HI \
+    -domain               PD_PHY_DIG \
+    -isolation_power_net  VDD \
+    -isolation_ground_net VSS \
+    -isolation_signal     u_ctrl/st_sr_active \
+    -isolation_sense      high \
+    -clamp_value          1 \
+    -elements             {u_phy/dfi_alert_n} \
+    -location             parent
+
+# 4.3 Clamp PD_PHY_DIG -> PD_PHY_IO digital inputs during Self-Refresh so DRAM
+#     CKE remains 0, CS_n remains deasserted (1), and RESET_n remains high (1)
+set_isolation ISO_PHY_TO_IO_LO \
+    -domain               PD_PHY_DIG \
+    -isolation_power_net  VDD \
+    -isolation_ground_net VSS \
+    -isolation_signal     u_ctrl/st_sr_active \
+    -isolation_sense      high \
+    -clamp_value          0 \
+    -elements             {u_phy/io_ac_cke u_phy/io_ac_odt u_phy/io_tx_wr_en u_phy/io_rx_gate_en} \
+    -location             fanout
+
+set_isolation ISO_PHY_TO_IO_HI \
+    -domain               PD_PHY_DIG \
+    -isolation_power_net  VDD \
+    -isolation_ground_net VSS \
+    -isolation_signal     u_ctrl/st_sr_active \
+    -isolation_sense      high \
+    -clamp_value          1 \
+    -elements             {u_phy/io_ac_cs_n u_phy/io_ac_act_n u_phy/io_ac_reset_n} \
+    -location             fanout
+
+# ------------------------------------------------------------------------------
+# 5. Level-Shifter Strategies (0.90V Core <-> 1.20V POD12 Hard Macro)
+# ------------------------------------------------------------------------------
+set_level_shifter LS_PHY_DIG_TO_IO \
+    -domain     PD_PHY_IO \
+    -applies_to inputs \
+    -rule       low_to_high \
+    -location   self
+
+set_level_shifter LS_PHY_IO_TO_DIG \
+    -domain     PD_PHY_IO \
+    -applies_to outputs \
+    -rule       high_to_low \
+    -location   self
+
+# ------------------------------------------------------------------------------
+# 6. State Retention Strategy for Trained Delay & VREF State (u_csr + u_train_engine)
+# ------------------------------------------------------------------------------
+# Balloon retention flops preserve both CSR VREF/override fields (u_phy/u_csr)
+# and hardware-calibrated per-lane wlvl/gate/rd_eye/wr_eye delay taps
+# (u_phy/u_train_engine) across SELF_REFRESH_LP so SRX resumes within tXS without
+# re-running full 5-stage DRAM training.
+set_retention RET_PHY_TRAINED_CSR \
+    -domain                PD_PHY_DIG \
+    -elements              {u_phy/u_csr u_phy/u_train_engine} \
+    -retention_power_net   VDD \
+    -retention_ground_net  VSS \
+    -save_signal           {u_ctrl/dfi_lp_data_req posedge} \
+    -restore_signal        {u_ctrl/dfi_lp_data_req negedge}
+
+# ------------------------------------------------------------------------------
+# 7. Port Supply States & Power State Table (PST)
+# ------------------------------------------------------------------------------
+add_port_state VDD             -state {ON_0P9  0.90} -state {OFF off}
+add_port_state SW_PHY_DIG/out  -state {ON_0P9  0.90} -state {OFF off}
+add_port_state VDDQ            -state {ON_1P2  1.20} -state {OFF off}
+add_port_state VAA             -state {ON_1P8  1.80} -state {LP_1P8 1.80} -state {OFF off}
+add_port_state VSS             -state {GND     0.00}
+
+create_pst PST_DDR4_SUBSYS \
+    -supplies          {VDD     SW_PHY_DIG/out  VDDQ    VAA     VSS}
+
+add_pst_state FULL_ON \
+    -pst               PST_DDR4_SUBSYS \
+    -state             {ON_0P9  ON_0P9          ON_1P2  ON_1P8  GND}
+
+add_pst_state SELF_REFRESH_LP \
+    -pst               PST_DDR4_SUBSYS \
+    -state             {ON_0P9  OFF             ON_1P2  LP_1P8  GND}
+
+add_pst_state OFF \
+    -pst               PST_DDR4_SUBSYS \
+    -state             {OFF     OFF             OFF     OFF     GND}

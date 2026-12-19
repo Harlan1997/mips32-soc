@@ -11,8 +11,11 @@ if [ -d /tool/module ]; then
 fi
 module load spyglass
 
-mkdir -p "${RUN_ROOT}"
+mkdir -p "${RUN_ROOT}/tmp"
+rm -f "${RUN_ROOT}"/*_summary.rpt "${RUN_ROOT}"/*_moresimple.rpt
 export ROOT_DIR RUN_ROOT
+export TMPDIR="${RUN_ROOT}/tmp"
+export SPYGLASS_TMPDIR="${RUN_ROOT}/tmp"
 cd "${RUN_ROOT}"
 
 GOALS=(
@@ -42,9 +45,9 @@ for entry in "${GOALS[@]}"; do
         continue
     fi
     cat "${rpt}"
-    if grep -Eq '^(FATAL|ERROR)[[:space:]]' "${rpt}"; then
-        echo "ERROR: SpyGlass ${goal} reported FATAL/ERROR in ${rpt}" >&2
-        grep -E '^(FATAL|ERROR)[[:space:]]' "${rpt}" >&2
+    if grep -Eq '^(FATAL|ERROR|WARNING)[[:space:]]' "${rpt}"; then
+        echo "ERROR: SpyGlass ${goal} reported FATAL/ERROR/WARNING in ${rpt}" >&2
+        grep -E '^(FATAL|ERROR|WARNING)[[:space:]]' "${rpt}" >&2
         FAIL=1
     fi
 done

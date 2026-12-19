@@ -1,6 +1,9 @@
 //-----------------------------------------------------------------------------
 // Module: ddr4phy_train_engine
 // Description: Commercial DDR4 PHY Hardware Training & BIST Engine
+//   - Dynamic Multi-Speed-Bin CL/CWL/AL & MR1/MR3/MR6 Preservation
+//   - Sequential Per-Rank Training (NUM_RANKS=1..2) with Multi-Rank Window
+//     Intersection and Zero Multi-Rank DQ Bus Contention
 //   - 5-stage hardware training FSM:
 //       Stage 1: Write Leveling (MR1[7]=1, DQS sweep 0..31, DQ 0->1 edge)
 //       Stage 2: Read Gate Training (MR3[2]=1, gate sweep 0..31, window center)
@@ -24,7 +27,7 @@ module ddr4phy_train_engine #(
     // DFI Init & PhyUpd Handshakes
     input  wire                   dfi_init_start,
     output reg                    dfi_init_complete,
-    output reg                    dfi_phyupd_req,
+    output wire                   dfi_phyupd_req,
     output wire [1:0]             dfi_phyupd_type,
     input  wire                   dfi_phyupd_ack,
 
@@ -33,6 +36,14 @@ module ddr4phy_train_engine #(
     input  wire                   zq_cal_done,
     input  wire                   dll_lock,
     input  wire [1:0]             io_vt_drift_dir, // 2'b01=+1, 2'b10=-1, 2'b00=0
+
+    // Speed-Bin & Mode Register Configuration from Controller
+    input  wire [7:0]             ctrl_cfg_cl,
+    input  wire [7:0]             ctrl_cfg_cwl,
+    input  wire [13:0]            ctrl_cfg_mr1,
+    input  wire [13:0]            ctrl_cfg_mr3,
+    input  wire [13:0]            ctrl_cfg_mr6,
+    output wire [1:0]             tx_ck_phase,
 
     // CSR Controls
     input  wire                   cfg_train_en,
@@ -44,7 +55,6 @@ module ddr4phy_train_engine #(
     input  wire                   cfg_vref_en,
     input  wire                   cfg_vt_track_en,
     input  wire                   cfg_bist_en,
-    input  wire                   cfg_bist_loopback,
     input  wire                   cfg_csr_delay_override,
 
     input  wire [15:0]            cfg_bist_len,
@@ -127,6 +137,7 @@ module ddr4phy_train_engine #(
     localparam [63:0] MPR0_SERIAL_LSB  = 64'h00FF_00FF_00FF_00FF;
     localparam [63:0] MPR0_PARALLEL    = 64'h5555_5555_5555_5555;
 
+    // Note: Preserve exact numeric state encodings 0..50 for TB observability
     localparam [5:0] ST_IDLE           = 6'd0;
     localparam [5:0] ST_WAIT_LOCK      = 6'd1;
     localparam [5:0] ST_WLVL_MR1_ON    = 6'd2;
@@ -185,10 +196,49 @@ module ddr4phy_train_engine #(
     localparam [5:0] ST_WREYE_PRE      = 6'd48;
     localparam [5:0] ST_WREYE_WAIT_PRE = 6'd49;
     localparam [5:0] ST_DONE           = 6'd50;
+    localparam [5:0] ST_GATE_MR3_OFF   = 6'd51;
+    localparam [5:0] ST_GATE_WAIT_OFF  = 6'd52;
+    localparam [5:0] ST_QUIESCE_BUS    = 6'd53;
 
-    assign dfi_phyupd_type = 2'b00;
+    reg vt_phyupd_req;
+    reg train_phyupd_req;
+
+    assign dfi_phyupd_req  = vt_phyupd_req | train_phyupd_req;
+    assign dfi_phyupd_type = train_phyupd_req ? 2'b01 : 2'b00;
 
     wire analog_ready = pll_lock & zq_cal_done & dll_lock;
+
+    //-------------------------------------------------------------------------
+    // Dynamic Multi-Speed-Bin CL / CWL / AL Timing Calculation
+    //-------------------------------------------------------------------------
+    function [5:0] sum_div4;
+        /* verilator lint_off UNUSEDSIGNAL */
+        input [7:0] a;
+        input [7:0] b;
+        reg   [7:0] s;
+        /* verilator lint_on UNUSEDSIGNAL */
+        begin
+            s = a + b;
+            sum_div4 = s[7:2];
+        end
+    endfunction
+
+    wire [7:0] base_cl    = (ctrl_cfg_cl  == 8'd0) ? 8'd16 : ctrl_cfg_cl;
+    wire [7:0] base_cwl   = (ctrl_cfg_cwl == 8'd0) ? 8'd12 : ctrl_cfg_cwl;
+    wire [7:0] eff_al     = ((ctrl_cfg_mr1[4:3] == 2'b01) && (base_cl > 8'd1)) ? (base_cl - 8'd1) :
+                            ((ctrl_cfg_mr1[4:3] == 2'b10) && (base_cl > 8'd2)) ? (base_cl - 8'd2) : 8'd0;
+    wire [5:0] eff_rl_dfi = sum_div4(base_cl, eff_al);
+    wire [7:0] eff_wl     = base_cwl + eff_al;
+    assign tx_ck_phase    = eff_wl[1:0];
+
+    // Command-to-enable wait counts in DFI cycles:
+    //   CL=16 -> rd_cmd_to_en_wait = (16>>2)-2 = 2
+    //   CL=12 -> rd_cmd_to_en_wait = (12>>2)-2 = 1
+    //   CWL=12 -> wr_cmd_to_en_wait = (12>>2)-1 = 2 (phase=0 -> 12 CK)
+    //   CWL=11 -> wr_cmd_to_en_wait = (11>>2)-1 = 1 (phase=3 -> 11 CK)
+    //   CWL=9  -> wr_cmd_to_en_wait = (9>>2)-1  = 1 (phase=1 -> 9 CK)
+    wire [5:0] rd_cmd_to_en_wait = (eff_rl_dfi > 6'd2) ? (eff_rl_dfi - 6'd2) : 6'd0;
+    wire [5:0] wr_cmd_to_en_wait = (eff_wl[7:2] > 6'd1) ? (eff_wl[7:2] - 6'd1) : 6'd0;
 
     //-------------------------------------------------------------------------
     // Per-Lane Delay & Eye Storage
@@ -219,6 +269,16 @@ module ddr4phy_train_engine #(
     reg [7:0]          win_best_right[0:PHY_DM_W-1];
     reg [7:0]          win_best_w    [0:PHY_DM_W-1];
 
+    // Sequential multi-rank accumulator storage (when NUM_RANKS > 1)
+    reg                train_rank_idx;
+    reg                rdeye_rank_loop;
+    wire               is_last_rank = (NUM_RANKS <= 1) ? 1'b1 : train_rank_idx;
+
+    reg [7:0]          acc_wlvl_dly  [0:PHY_DM_W-1];
+    reg [PHY_DM_W-1:0] acc_win_pass;
+    reg [7:0]          acc_win_left  [0:PHY_DM_W-1];
+    reg [7:0]          acc_win_right [0:PHY_DM_W-1];
+
     // Vref sweep tracking
     reg       vref_in_pass;
     reg       vref_any_pass;
@@ -237,7 +297,7 @@ module ddr4phy_train_engine #(
 
     assign train_wr_data = (tap_cnt[0] ^ cur_dram_vref[2]) ? ~WR_EYE_PAT : WR_EYE_PAT;
 
-    integer i;
+    integer i, w_i, a_i;
     genvar g;
 
     generate
@@ -255,7 +315,7 @@ module ddr4phy_train_engine #(
         sts_wr_eye_left  = 5'd0;
         sts_wr_eye_right = 5'd0;
         for (i = 0; i < PHY_DM_W; i = i + 1) begin
-            if (cfg_lane_sel == i[3:0]) begin
+            if ({28'd0, cfg_lane_sel} == (i & 32'hFFFF_FFFF)) begin
                 sts_rd_eye_left  = reg_rd_eye_left[i];
                 sts_rd_eye_right = reg_rd_eye_right[i];
                 sts_wr_eye_left  = reg_wr_eye_left[i];
@@ -294,140 +354,6 @@ module ddr4phy_train_engine #(
     wire all_lanes_wr_ok   = &lane_wreye_match;
 
     //-------------------------------------------------------------------------
-    // AC Command Helper Task (drives Phase 0 command, Phases 1..3 DESELECT)
-    //-------------------------------------------------------------------------
-    task set_ac_nop;
-        begin
-            train_address <= 17'd0;
-            train_bank    <= {BA_WIDTH{1'b0}};
-            train_bg      <= {BG_WIDTH{1'b0}};
-            train_act_n   <= 1'b1;
-            train_ras_n   <= 1'b1;
-            train_cas_n   <= 1'b1;
-            train_we_n    <= 1'b1;
-            train_cs_n    <= {NUM_RANKS{1'b1}};
-            train_cke     <= {NUM_RANKS{1'b1}};
-            train_odt     <= {NUM_RANKS{1'b0}};
-            train_reset_n <= 1'b1;
-        end
-    endtask
-
-    task issue_mrs;
-        input [BA_WIDTH-1:0] ba_val;
-        input [BG_WIDTH-1:0] bg_val;
-        input [13:0]         mr_val;
-        begin
-            set_ac_nop;
-            train_cs_n    <= {NUM_RANKS{1'b0}};
-            train_act_n   <= 1'b1;
-            train_ras_n   <= 1'b0;
-            train_cas_n   <= 1'b0;
-            train_we_n    <= 1'b0;
-            train_bank    <= ba_val;
-            train_bg      <= bg_val;
-            train_address <= {3'b000, mr_val};
-        end
-    endtask
-
-    task issue_act_row0;
-        begin
-            set_ac_nop;
-            train_cs_n    <= {NUM_RANKS{1'b0}};
-            train_act_n   <= 1'b0;
-            train_bank    <= {BA_WIDTH{1'b0}};
-            train_bg      <= {BG_WIDTH{1'b0}};
-            train_address <= 17'd0;
-        end
-    endtask
-
-    task issue_pre_b0;
-        begin
-            set_ac_nop;
-            train_cs_n    <= {NUM_RANKS{1'b0}};
-            train_act_n   <= 1'b1;
-            train_ras_n   <= 1'b0;
-            train_cas_n   <= 1'b1;
-            train_we_n    <= 1'b0;
-            train_bank    <= {BA_WIDTH{1'b0}};
-            train_bg      <= {BG_WIDTH{1'b0}};
-            train_address <= 17'd0;
-        end
-    endtask
-
-    task issue_rd_col0;
-        begin
-            set_ac_nop;
-            train_cs_n    <= {NUM_RANKS{1'b0}};
-            train_act_n   <= 1'b1;
-            train_ras_n   <= 1'b1;
-            train_cas_n   <= 1'b0;
-            train_we_n    <= 1'b1;
-            train_bank    <= {BA_WIDTH{1'b0}};
-            train_bg      <= {BG_WIDTH{1'b0}};
-            train_address <= 17'h01000; // A12=1: BL8 in OTF mode
-        end
-    endtask
-
-    task issue_wr_col0;
-        begin
-            set_ac_nop;
-            train_cs_n    <= {NUM_RANKS{1'b0}};
-            train_act_n   <= 1'b1;
-            train_ras_n   <= 1'b1;
-            train_cas_n   <= 1'b0;
-            train_we_n    <= 1'b0;
-            train_bank    <= {BA_WIDTH{1'b0}};
-            train_bg      <= {BG_WIDTH{1'b0}};
-            train_address <= 17'h01000; // A12=1: BL8 in OTF mode
-        end
-    endtask
-
-    //-------------------------------------------------------------------------
-    // Window Update Helper (tracks widest contiguous passing tap window)
-    //-------------------------------------------------------------------------
-    task clear_win_trackers;
-        begin
-            win_in_pass  <= {PHY_DM_W{1'b0}};
-            win_any_pass <= {PHY_DM_W{1'b0}};
-            for (i = 0; i < PHY_DM_W; i = i + 1) begin
-                win_cur_left[i]   <= 8'd0;
-                win_best_left[i]  <= 8'd0;
-                win_best_right[i] <= 8'd0;
-                win_best_w[i]     <= 8'd0;
-            end
-        end
-    endtask
-
-    task update_win_trackers;
-        input [PHY_DM_W-1:0] pass_vec;
-        input [7:0]          cur_tap;
-        begin
-            for (i = 0; i < PHY_DM_W; i = i + 1) begin
-                if (pass_vec[i]) begin
-                    win_any_pass[i] <= 1'b1;
-                    if (!win_in_pass[i]) begin
-                        win_in_pass[i]  <= 1'b1;
-                        win_cur_left[i] <= cur_tap;
-                        if (win_best_w[i] == 8'd0) begin
-                            win_best_left[i]  <= cur_tap;
-                            win_best_right[i] <= cur_tap;
-                            win_best_w[i]     <= 8'd1;
-                        end
-                    end else begin
-                        if ((cur_tap - win_cur_left[i] + 8'd1) > win_best_w[i]) begin
-                            win_best_left[i]  <= win_cur_left[i];
-                            win_best_right[i] <= cur_tap;
-                            win_best_w[i]     <= cur_tap - win_cur_left[i] + 8'd1;
-                        end
-                    end
-                end else begin
-                    win_in_pass[i] <= 1'b0;
-                end
-            end
-        end
-    endtask
-
-    //-------------------------------------------------------------------------
     // Periodic VT Tracking State Machine (Stage 5)
     //-------------------------------------------------------------------------
     localparam [1:0] VT_IDLE     = 2'd0;
@@ -447,7 +373,7 @@ module ddr4phy_train_engine #(
             vt_state            <= VT_IDLE;
             vt_timer            <= 16'd0;
             vt_hold             <= 3'd0;
-            dfi_phyupd_req      <= 1'b0;
+            vt_phyupd_req       <= 1'b0;
             vt_step_up          <= 1'b0;
             vt_step_dn          <= 1'b0;
             vt_net_offset       <= 8'd0;
@@ -458,13 +384,13 @@ module ddr4phy_train_engine #(
 
             case (vt_state)
                 default: begin // VT_IDLE
-                    dfi_phyupd_req <= 1'b0;
+                    vt_phyupd_req <= 1'b0;
                     if (sts_train_done && cfg_vt_track_en &&
-                        (cfg_vt_interval != 16'd0) && !bist_active) begin
+                        (cfg_vt_interval != 16'd0) && !bist_active && !cfg_train_start_pulse) begin
                         if (vt_timer >= cfg_vt_interval) begin
-                            vt_timer       <= 16'd0;
-                            dfi_phyupd_req <= 1'b1;
-                            vt_state       <= VT_REQ;
+                            vt_timer      <= 16'd0;
+                            vt_phyupd_req <= 1'b1;
+                            vt_state      <= VT_REQ;
                         end else begin
                             vt_timer <= vt_timer + 16'd1;
                         end
@@ -492,17 +418,268 @@ module ddr4phy_train_engine #(
                         sts_vt_drift_status <= vt_net_offset;
                     end
                     if (vt_hold == 3'd0) begin
-                        dfi_phyupd_req <= 1'b0;
-                        vt_state       <= VT_RELEASE;
+                        vt_phyupd_req <= 1'b0;
+                        vt_state      <= VT_RELEASE;
                     end else begin
                         vt_hold <= vt_hold - 3'd1;
                     end
                 end
 
                 VT_RELEASE: begin
-                    if (!dfi_phyupd_ack) begin
-                        vt_state <= VT_IDLE;
+                    vt_state <= VT_IDLE;
+                end
+            endcase
+        end
+    end
+
+    //-------------------------------------------------------------------------
+    // Window Tracker Sequential Block (widest contiguous passing tap window)
+    //-------------------------------------------------------------------------
+    wire [7:0] tap_ext       = {2'b00, tap_cnt};
+    wire [6:0] vref_step_val = {tap_cnt[4:0], 2'b00}; // 0, 4, 8, ...
+    wire [BG_WIDTH-1:0] bg_mr6 = (BG_WIDTH >= 2) ? {{(BG_WIDTH-1){1'b0}}, 1'b1} : {BG_WIDTH{1'b1}};
+
+    wire win_do_clear = (state == ST_GATE_MR3_ON)  ||
+                        (state == ST_RDEYE_MR3_ON) ||
+                        (state == ST_WREYE_ACT);
+
+    wire win_do_sample = ((state == ST_GATE_RD_WAIT)  ||
+                          (state == ST_RDEYE_RD_WAIT) ||
+                          (state == ST_WREYE_RD_WAIT)) &&
+                         (any_lane_rx_valid || (wait_cnt == 6'd0));
+
+    wire [PHY_DM_W-1:0] win_sample_vec = !any_lane_rx_valid         ? {PHY_DM_W{1'b0}} :
+                                         (state == ST_GATE_RD_WAIT)  ? lane_gate_match  :
+                                         (state == ST_RDEYE_RD_WAIT) ? lane_mpr_match   :
+                                                                       lane_wreye_match;
+
+    always @(posedge dfi_clk) begin
+        if (!dfi_rst_n || win_do_clear) begin
+            win_in_pass  <= {PHY_DM_W{1'b0}};
+            win_any_pass <= {PHY_DM_W{1'b0}};
+            for (w_i = 0; w_i < PHY_DM_W; w_i = w_i + 1) begin
+                win_cur_left[w_i]   <= 8'd0;
+                win_best_left[w_i]  <= 8'd0;
+                win_best_right[w_i] <= 8'd0;
+                win_best_w[w_i]     <= 8'd0;
+            end
+        end else if (win_do_sample) begin
+            for (w_i = 0; w_i < PHY_DM_W; w_i = w_i + 1) begin
+                if (win_sample_vec[w_i]) begin
+                    win_any_pass[w_i] <= 1'b1;
+                    if (!win_in_pass[w_i]) begin
+                        win_in_pass[w_i]  <= 1'b1;
+                        win_cur_left[w_i] <= tap_ext;
+                        if (win_best_w[w_i] == 8'd0) begin
+                            win_best_left[w_i]  <= tap_ext;
+                            win_best_right[w_i] <= tap_ext;
+                            win_best_w[w_i]     <= 8'd1;
+                        end
+                    end else if ((tap_ext - win_cur_left[w_i] + 8'd1) > win_best_w[w_i]) begin
+                        win_best_left[w_i]  <= win_cur_left[w_i];
+                        win_best_right[w_i] <= tap_ext;
+                        win_best_w[w_i]     <= tap_ext - win_cur_left[w_i] + 8'd1;
                     end
+                end else begin
+                    win_in_pass[w_i] <= 1'b0;
+                end
+            end
+        end
+    end
+
+    //-------------------------------------------------------------------------
+    // Single-Rank Active-Low Chip-Select & AC Command Register Block
+    //-------------------------------------------------------------------------
+    reg [NUM_RANKS-1:0] cur_rank_cs_n;
+    always @(*) begin
+        cur_rank_cs_n = {NUM_RANKS{1'b1}};
+        for (a_i = 0; a_i < NUM_RANKS; a_i = a_i + 1) begin
+            if ((NUM_RANKS == 1) || (train_rank_idx ? (a_i == 1) : (a_i == 0))) begin
+                cur_rank_cs_n[a_i] = 1'b0;
+            end
+        end
+    end
+
+    wire [13:0] mr1_wlvl_on  = {ctrl_cfg_mr1[13:8], 1'b1, ctrl_cfg_mr1[6:0]};
+    wire [13:0] mr1_wlvl_off = {ctrl_cfg_mr1[13:8], 1'b0, ctrl_cfg_mr1[6:0]};
+    wire [13:0] mr3_mpr_on   = {ctrl_cfg_mr3[13:3], 1'b1, 2'b00};
+    wire [13:0] mr3_mpr_off  = {ctrl_cfg_mr3[13:3], 1'b0, ctrl_cfg_mr3[1:0]};
+    wire [13:0] mr6_vref_set = {ctrl_cfg_mr6[13:8], 1'b1, ctrl_cfg_mr6[6], vref_step_val[5:0]};
+    wire [13:0] mr6_vref_end = {ctrl_cfg_mr6[13:8], 1'b1, ctrl_cfg_mr6[6], cur_dram_vref[5:0]};
+    wire [13:0] mr6_vref_off = {ctrl_cfg_mr6[13:8], 1'b0, ctrl_cfg_mr6[6], cur_dram_vref[5:0]};
+
+    always @(posedge dfi_clk) begin
+        if (!dfi_rst_n) begin
+            train_address <= 17'd0;
+            train_bank    <= {BA_WIDTH{1'b0}};
+            train_bg      <= {BG_WIDTH{1'b0}};
+            train_act_n   <= 1'b1;
+            train_ras_n   <= 1'b1;
+            train_cas_n   <= 1'b1;
+            train_we_n    <= 1'b1;
+            train_cs_n    <= {NUM_RANKS{1'b1}};
+            train_cke     <= {NUM_RANKS{1'b1}};
+            train_odt     <= {NUM_RANKS{1'b0}};
+            train_reset_n <= 1'b1;
+        end else begin
+            train_cke     <= {NUM_RANKS{1'b1}};
+            train_odt     <= {NUM_RANKS{1'b0}};
+            train_reset_n <= 1'b1;
+
+            case (state)
+                ST_WLVL_MR1_ON: begin
+                    train_cs_n    <= cur_rank_cs_n;
+                    train_act_n   <= 1'b1;
+                    train_ras_n   <= 1'b0;
+                    train_cas_n   <= 1'b0;
+                    train_we_n    <= 1'b0;
+                    train_bank    <= {{(BA_WIDTH-1){1'b0}}, 1'b1};
+                    train_bg      <= {BG_WIDTH{1'b0}};
+                    train_address <= {3'b000, mr1_wlvl_on};
+                end
+
+                ST_WLVL_MR1_OFF: begin
+                    train_cs_n    <= cur_rank_cs_n;
+                    train_act_n   <= 1'b1;
+                    train_ras_n   <= 1'b0;
+                    train_cas_n   <= 1'b0;
+                    train_we_n    <= 1'b0;
+                    train_bank    <= {{(BA_WIDTH-1){1'b0}}, 1'b1};
+                    train_bg      <= {BG_WIDTH{1'b0}};
+                    train_address <= {3'b000, mr1_wlvl_off};
+                end
+
+                ST_GATE_MR3_ON: begin
+                    train_cs_n    <= cur_rank_cs_n;
+                    train_act_n   <= 1'b1;
+                    train_ras_n   <= 1'b0;
+                    train_cas_n   <= 1'b0;
+                    train_we_n    <= 1'b0;
+                    train_bank    <= {BA_WIDTH{1'b1}};
+                    train_bg      <= {BG_WIDTH{1'b0}};
+                    train_address <= {3'b000, mr3_mpr_on};
+                end
+
+                ST_RDEYE_MR3_ON: begin
+                    if (!mpr_is_enabled) begin
+                        train_cs_n    <= cur_rank_cs_n;
+                        train_act_n   <= 1'b1;
+                        train_ras_n   <= 1'b0;
+                        train_cas_n   <= 1'b0;
+                        train_we_n    <= 1'b0;
+                        train_bank    <= {BA_WIDTH{1'b1}};
+                        train_bg      <= {BG_WIDTH{1'b0}};
+                        train_address <= {3'b000, mr3_mpr_on};
+                    end else begin
+                        train_cs_n    <= {NUM_RANKS{1'b1}};
+                        train_act_n   <= 1'b1;
+                        train_ras_n   <= 1'b1;
+                        train_cas_n   <= 1'b1;
+                        train_we_n    <= 1'b1;
+                        train_bank    <= {BA_WIDTH{1'b0}};
+                        train_bg      <= {BG_WIDTH{1'b0}};
+                        train_address <= 17'd0;
+                    end
+                end
+
+                ST_GATE_MR3_OFF, ST_MPR_MR3_OFF: begin
+                    train_cs_n    <= cur_rank_cs_n;
+                    train_act_n   <= 1'b1;
+                    train_ras_n   <= 1'b0;
+                    train_cas_n   <= 1'b0;
+                    train_we_n    <= 1'b0;
+                    train_bank    <= {BA_WIDTH{1'b1}};
+                    train_bg      <= {BG_WIDTH{1'b0}};
+                    train_address <= {3'b000, mr3_mpr_off};
+                end
+
+                ST_TXVREF_MR6_SET: begin
+                    train_cs_n    <= cur_rank_cs_n;
+                    train_act_n   <= 1'b1;
+                    train_ras_n   <= 1'b0;
+                    train_cas_n   <= 1'b0;
+                    train_we_n    <= 1'b0;
+                    train_bank    <= 2'b10;
+                    train_bg      <= bg_mr6;
+                    train_address <= {3'b000, mr6_vref_set};
+                end
+
+                ST_TXVREF_MR6_END: begin
+                    train_cs_n    <= cur_rank_cs_n;
+                    train_act_n   <= 1'b1;
+                    train_ras_n   <= 1'b0;
+                    train_cas_n   <= 1'b0;
+                    train_we_n    <= 1'b0;
+                    train_bank    <= 2'b10;
+                    train_bg      <= bg_mr6;
+                    train_address <= {3'b000, mr6_vref_end};
+                end
+
+                ST_TXVREF_MR6_OFF: begin
+                    train_cs_n    <= cur_rank_cs_n;
+                    train_act_n   <= 1'b1;
+                    train_ras_n   <= 1'b0;
+                    train_cas_n   <= 1'b0;
+                    train_we_n    <= 1'b0;
+                    train_bank    <= 2'b10;
+                    train_bg      <= bg_mr6;
+                    train_address <= {3'b000, mr6_vref_off};
+                end
+
+                ST_WREYE_ACT: begin
+                    train_cs_n    <= cur_rank_cs_n;
+                    train_act_n   <= 1'b0;
+                    train_ras_n   <= 1'b1;
+                    train_cas_n   <= 1'b1;
+                    train_we_n    <= 1'b1;
+                    train_bank    <= {BA_WIDTH{1'b0}};
+                    train_bg      <= {BG_WIDTH{1'b0}};
+                    train_address <= 17'd0;
+                end
+
+                ST_WREYE_PRE: begin
+                    train_cs_n    <= cur_rank_cs_n;
+                    train_act_n   <= 1'b1;
+                    train_ras_n   <= 1'b0;
+                    train_cas_n   <= 1'b1;
+                    train_we_n    <= 1'b0;
+                    train_bank    <= {BA_WIDTH{1'b0}};
+                    train_bg      <= {BG_WIDTH{1'b0}};
+                    train_address <= 17'd0;
+                end
+
+                ST_GATE_RD_CMD, ST_RDEYE_RD_CMD, ST_RXVREF_RD_CMD,
+                ST_WREYE_RD_CMD, ST_TXVREF_RD_CMD: begin
+                    train_cs_n    <= cur_rank_cs_n;
+                    train_act_n   <= 1'b1;
+                    train_ras_n   <= 1'b1;
+                    train_cas_n   <= 1'b0;
+                    train_we_n    <= 1'b1;
+                    train_bank    <= {BA_WIDTH{1'b0}};
+                    train_bg      <= {BG_WIDTH{1'b0}};
+                    train_address <= 17'h01000; // A12=1: BL8 in OTF mode
+                end
+
+                ST_WREYE_WR_CMD, ST_TXVREF_WR_CMD: begin
+                    train_cs_n    <= cur_rank_cs_n;
+                    train_act_n   <= 1'b1;
+                    train_ras_n   <= 1'b1;
+                    train_cas_n   <= 1'b0;
+                    train_we_n    <= 1'b0;
+                    train_bank    <= {BA_WIDTH{1'b0}};
+                    train_bg      <= {BG_WIDTH{1'b0}};
+                    train_address <= 17'h01000; // A12=1: BL8 in OTF mode
+                end
+
+                default: begin
+                    train_cs_n    <= {NUM_RANKS{1'b1}};
+                    train_act_n   <= 1'b1;
+                    train_ras_n   <= 1'b1;
+                    train_cas_n   <= 1'b1;
+                    train_we_n    <= 1'b1;
+                    train_bank    <= {BA_WIDTH{1'b0}};
+                    train_bg      <= {BG_WIDTH{1'b0}};
+                    train_address <= 17'd0;
                 end
             endcase
         end
@@ -511,11 +688,7 @@ module ddr4phy_train_engine #(
     //-------------------------------------------------------------------------
     // Main Training FSM (Stages 1..4)
     //-------------------------------------------------------------------------
-    wire [7:0] tap_ext = {2'b00, tap_cnt};
-    wire [6:0] vref_step_val = {tap_cnt[4:0], 2'b00}; // 0, 4, 8, ...
-    wire [BG_WIDTH-1:0] bg_mr6 = (BG_WIDTH >= 2) ? {{(BG_WIDTH-1){1'b0}}, 1'b1} : {BG_WIDTH{1'b1}};
-
-    function automatic [7:0] avg8;
+    function [7:0] avg8;
         input [7:0] a;
         input [7:0] b;
         begin
@@ -523,13 +696,47 @@ module ddr4phy_train_engine #(
         end
     endfunction
 
-    function automatic [6:0] avg7;
+    function [6:0] avg7;
         input [6:0] a;
         input [6:0] b;
         begin
             avg7 = {1'b0, a[6:1]} + {1'b0, b[6:1]} + {6'd0, a[0] & b[0]};
         end
     endfunction
+
+    function [7:0] max8;
+        input [7:0] a;
+        input [7:0] b;
+        begin
+            max8 = (a >= b) ? a : b;
+        end
+    endfunction
+
+    function [7:0] min8;
+        input [7:0] a;
+        input [7:0] b;
+        begin
+            min8 = (a <= b) ? a : b;
+        end
+    endfunction
+
+    function [4:0] max5;
+        input [4:0] a;
+        input [4:0] b;
+        begin
+            max5 = (a >= b) ? a : b;
+        end
+    endfunction
+
+    function [4:0] min5;
+        input [4:0] a;
+        input [4:0] b;
+        begin
+            min5 = (a <= b) ? a : b;
+        end
+    endfunction
+
+    wire [6:0] init_dram_vref = ctrl_cfg_mr6[7] ? {1'b0, ctrl_cfg_mr6[5:0]} : cfg_dram_vref_val;
 
     always @(posedge dfi_clk) begin
         if (!dfi_rst_n) begin
@@ -541,6 +748,7 @@ module ddr4phy_train_engine #(
             train_ac_sel        <= 1'b0;
             train_active        <= 1'b0;
             train_wlvl_mode     <= 1'b0;
+            train_phyupd_req    <= 1'b0;
             train_wlvl_pulse    <= 1'b0;
             train_wr_en         <= 4'b0000;
             train_rddata_en     <= 4'b0000;
@@ -550,6 +758,9 @@ module ddr4phy_train_engine #(
             cur_rx_vref         <= 7'd36;
             cur_dram_vref       <= 7'd36;
             mpr_is_enabled      <= 1'b0;
+            train_rank_idx      <= 1'b0;
+            rdeye_rank_loop     <= 1'b0;
+            acc_win_pass        <= {PHY_DM_W{1'b0}};
             tap_cnt             <= 6'd0;
             wait_cnt            <= 6'd0;
             wlvl_prev_fb        <= {PHY_DM_W{1'b0}};
@@ -560,9 +771,6 @@ module ddr4phy_train_engine #(
             vref_best_left      <= 7'd0;
             vref_best_right     <= 7'd0;
             vref_best_w         <= 7'd0;
-
-            set_ac_nop;
-            clear_win_trackers;
 
             for (i = 0; i < PHY_DM_W; i = i + 1) begin
                 reg_wlvl_dly[i]     <= 8'd0;
@@ -576,10 +784,12 @@ module ddr4phy_train_engine #(
                 reg_wr_eye_left[i]  <= 5'd0;
                 reg_wr_eye_right[i] <= 5'd0;
                 wlvl_locked[i]      <= 8'd0;
+                acc_wlvl_dly[i]     <= 8'd0;
+                acc_win_left[i]     <= 8'd0;
+                acc_win_right[i]    <= 8'd0;
             end
         end else begin
             // Default single-cycle pulses
-            set_ac_nop;
             train_wlvl_pulse <= 1'b0;
             train_wr_en      <= 4'b0000;
             train_rddata_en  <= 4'b0000;
@@ -626,52 +836,62 @@ module ddr4phy_train_engine #(
                             if (dfi_init_start) begin
                                 dfi_init_complete <= 1'b0;
                             end
-                            sts_train_done    <= 1'b0;
-                            sts_train_err     <= 1'b0;
+                            sts_train_done      <= 1'b0;
+                            sts_train_err       <= 1'b0;
+                            train_rank_idx      <= 1'b0;
+                            rdeye_rank_loop     <= 1'b0;
                             cur_rx_vref         <= cfg_rx_vref_val;
-                            cur_dram_vref       <= cfg_dram_vref_val;
+                            cur_dram_vref       <= init_dram_vref;
                             train_rx_vref_val   <= cfg_rx_vref_val;
-                            train_dram_vref_val <= cfg_dram_vref_val;
+                            train_dram_vref_val <= init_dram_vref;
                             for (i = 0; i < PHY_DM_W; i = i + 1) begin
                                 reg_rd_eye_left[i]  <= 5'd0;
                                 reg_rd_eye_right[i] <= 5'd0;
                                 reg_wr_eye_left[i]  <= 5'd0;
                                 reg_wr_eye_right[i] <= 5'd0;
                             end
-                            state             <= ST_WAIT_LOCK;
+                            state <= ST_WAIT_LOCK;
                         end
                     end
                 end
 
                 ST_WAIT_LOCK: begin
-                    if (analog_ready) begin
-                        mpr_is_enabled <= 1'b0;
-                        if (cfg_wlvl_en || cfg_gate_en || cfg_rdeye_en || cfg_wreye_en) begin
-                            train_ac_sel <= 1'b1;
-                            train_active <= 1'b1;
-                        end
-                        if (cfg_wlvl_en) begin
-                            state <= ST_WLVL_MR1_ON;
-                        end else if (cfg_gate_en) begin
-                            state <= ST_GATE_MR3_ON;
-                        end else if (cfg_rdeye_en) begin
-                            state <= ST_RDEYE_MR3_ON;
-                        end else if (cfg_wreye_en) begin
-                            state <= ST_WREYE_ACT;
+                    if (analog_ready && (vt_state == VT_IDLE)) begin
+                        mpr_is_enabled  <= ctrl_cfg_mr3[2];
+                        train_rank_idx  <= 1'b0;
+                        rdeye_rank_loop <= 1'b0;
+                        train_active    <= 1'b1;
+                        if (!dfi_init_start && (cfg_wlvl_en || cfg_gate_en || cfg_rdeye_en || cfg_wreye_en)) begin
+                            train_phyupd_req <= 1'b1;
+                            state            <= ST_QUIESCE_BUS;
                         end else begin
                             state <= ST_DONE;
                         end
                     end
                 end
 
+                ST_QUIESCE_BUS: begin
+                    if (dfi_phyupd_ack) begin
+                        train_ac_sel <= 1'b1;
+                        if (cfg_wlvl_en) begin
+                            state <= ST_WLVL_MR1_ON;
+                        end else if (cfg_gate_en) begin
+                            state <= ST_GATE_MR3_ON;
+                        end else if (cfg_rdeye_en) begin
+                            state <= ST_RDEYE_MR3_ON;
+                        end else begin
+                            state <= ST_WREYE_ACT;
+                        end
+                    end
+                end
+
                 //-------------------------------------------------------------
-                // Stage 1: Write Leveling (MR1[7]=1)
+                // Stage 1: Sequential Per-Rank Write Leveling (MR1[7]=1)
                 //-------------------------------------------------------------
                 ST_WLVL_MR1_ON: begin
                     sts_train_stage <= 3'd1;
                     train_wlvl_mode <= 1'b1;
-                    issue_mrs(2'b01, {BG_WIDTH{1'b0}}, 14'h0081); // MR1[7]=1, MR1[0]=1 (DLL en)
-                    wait_cnt        <= 6'd6;
+                    wait_cnt        <= ctrl_cfg_mr1[7] ? 6'd6 : 6'd7;
                     tap_cnt         <= 6'd0;
                     wlvl_prev_fb    <= {PHY_DM_W{1'b0}};
                     wlvl_found      <= {PHY_DM_W{1'b0}};
@@ -726,26 +946,36 @@ module ddr4phy_train_engine #(
                     train_wlvl_mode <= 1'b0;
                     for (i = 0; i < PHY_DM_W; i = i + 1) begin
                         if (wlvl_found[i]) begin
-                            reg_wlvl_dly[i] <= wlvl_locked[i];
+                            if (!train_rank_idx) begin
+                                acc_wlvl_dly[i] <= wlvl_locked[i];
+                                reg_wlvl_dly[i] <= wlvl_locked[i];
+                            end else begin
+                                reg_wlvl_dly[i] <= avg8(acc_wlvl_dly[i], wlvl_locked[i]);
+                            end
                         end else begin
                             sts_train_err <= 1'b1;
                         end
                     end
-                    issue_mrs(2'b01, {BG_WIDTH{1'b0}}, 14'h0001); // MR1[7]=0
                     wait_cnt <= 6'd6;
                     state    <= ST_WLVL_WAIT_OFF;
                 end
 
                 ST_WLVL_WAIT_OFF: begin
                     if (wait_cnt == 6'd0) begin
-                        if (cfg_gate_en) begin
-                            state <= ST_GATE_MR3_ON;
-                        end else if (cfg_rdeye_en) begin
-                            state <= ST_RDEYE_MR3_ON;
-                        end else if (cfg_wreye_en) begin
-                            state <= ST_WREYE_ACT;
+                        if (!is_last_rank) begin
+                            train_rank_idx <= 1'b1;
+                            state          <= ST_WLVL_MR1_ON;
                         end else begin
-                            state <= ST_DONE;
+                            train_rank_idx <= 1'b0;
+                            if (cfg_gate_en) begin
+                                state <= ST_GATE_MR3_ON;
+                            end else if (cfg_rdeye_en) begin
+                                state <= ST_RDEYE_MR3_ON;
+                            end else if (cfg_wreye_en) begin
+                                state <= ST_WREYE_ACT;
+                            end else begin
+                                state <= ST_DONE;
+                            end
                         end
                     end else begin
                         wait_cnt <= wait_cnt - 6'd1;
@@ -753,15 +983,13 @@ module ddr4phy_train_engine #(
                 end
 
                 //-------------------------------------------------------------
-                // Stage 2: Read Gate Training (MR3[2]=1)
+                // Stage 2: Sequential Per-Rank Read Gate Training (MR3[2]=1)
                 //-------------------------------------------------------------
                 ST_GATE_MR3_ON: begin
                     sts_train_stage <= 3'd2;
-                    issue_mrs(2'b11, {BG_WIDTH{1'b0}}, 14'h0004); // MR3[2]=1 (MPR enable)
                     mpr_is_enabled  <= 1'b1;
                     wait_cnt        <= 6'd6;
                     tap_cnt         <= 6'd0;
-                    clear_win_trackers;
                     state           <= ST_GATE_WAIT_ON;
                 end
 
@@ -777,9 +1005,8 @@ module ddr4phy_train_engine #(
                     for (i = 0; i < PHY_DM_W; i = i + 1) begin
                         reg_gate_dly[i] <= tap_ext;
                     end
-                    issue_rd_col0;
-                    wait_cnt      <= 6'd2;
-                    state         <= ST_GATE_RD_EN;
+                    wait_cnt <= rd_cmd_to_en_wait;
+                    state    <= ST_GATE_RD_EN;
                 end
 
                 ST_GATE_RD_EN: begin
@@ -794,7 +1021,6 @@ module ddr4phy_train_engine #(
 
                 ST_GATE_RD_WAIT: begin
                     if (any_lane_rx_valid || (wait_cnt == 6'd0)) begin
-                        update_win_trackers(any_lane_rx_valid ? lane_gate_match : {PHY_DM_W{1'b0}}, tap_ext);
                         if (tap_cnt == 6'd31) begin
                             state <= ST_GATE_CALC;
                         end else begin
@@ -808,29 +1034,67 @@ module ddr4phy_train_engine #(
 
                 ST_GATE_CALC: begin
                     for (i = 0; i < PHY_DM_W; i = i + 1) begin
-                        if (win_any_pass[i]) begin
-                            reg_gate_dly[i]  <= avg8(win_best_left[i], win_best_right[i]);
-                            base_gate_dly[i] <= avg8(win_best_left[i], win_best_right[i]);
+                        if (!train_rank_idx) begin
+                            acc_win_pass[i]  <= win_any_pass[i];
+                            acc_win_left[i]  <= win_best_left[i];
+                            acc_win_right[i] <= win_best_right[i];
+                            if (win_any_pass[i]) begin
+                                reg_gate_dly[i]  <= avg8(win_best_left[i], win_best_right[i]);
+                                base_gate_dly[i] <= avg8(win_best_left[i], win_best_right[i]);
+                            end else begin
+                                sts_train_err <= 1'b1;
+                            end
                         end else begin
-                            sts_train_err <= 1'b1;
+                            if (acc_win_pass[i] && win_any_pass[i] &&
+                                (max8(acc_win_left[i], win_best_left[i]) <= min8(acc_win_right[i], win_best_right[i]))) begin
+                                acc_win_left[i]  <= max8(acc_win_left[i], win_best_left[i]);
+                                acc_win_right[i] <= min8(acc_win_right[i], win_best_right[i]);
+                                reg_gate_dly[i]  <= avg8(max8(acc_win_left[i], win_best_left[i]),
+                                                         min8(acc_win_right[i], win_best_right[i]));
+                                base_gate_dly[i] <= avg8(max8(acc_win_left[i], win_best_left[i]),
+                                                         min8(acc_win_right[i], win_best_right[i]));
+                            end else begin
+                                acc_win_pass[i] <= 1'b0;
+                                sts_train_err   <= 1'b1;
+                            end
                         end
                     end
-                    if (cfg_rdeye_en) begin
-                        state <= ST_RDEYE_MR3_ON;
+                    state <= ST_GATE_MR3_OFF;
+                end
+
+                ST_GATE_MR3_OFF: begin
+                    mpr_is_enabled <= 1'b0;
+                    wait_cnt       <= 6'd6;
+                    state          <= ST_GATE_WAIT_OFF;
+                end
+
+                ST_GATE_WAIT_OFF: begin
+                    if (wait_cnt == 6'd0) begin
+                        if (!is_last_rank) begin
+                            train_rank_idx <= 1'b1;
+                            state          <= ST_GATE_MR3_ON;
+                        end else begin
+                            train_rank_idx <= 1'b0;
+                            if (cfg_rdeye_en) begin
+                                state <= ST_RDEYE_MR3_ON;
+                            end else if (cfg_wreye_en) begin
+                                state <= ST_WREYE_ACT;
+                            end else begin
+                                state <= ST_DONE;
+                            end
+                        end
                     end else begin
-                        state <= ST_MPR_MR3_OFF;
+                        wait_cnt <= wait_cnt - 6'd1;
                     end
                 end
 
                 //-------------------------------------------------------------
-                // Stage 3: Read Eye Deskew & PHY Vref Training (MPR 0x55)
+                // Stage 3: Sequential Per-Rank Read Eye Deskew & PHY Vref
                 //-------------------------------------------------------------
                 ST_RDEYE_MR3_ON: begin
                     sts_train_stage <= 3'd3;
                     tap_cnt         <= 6'd0;
-                    clear_win_trackers;
                     if (!mpr_is_enabled) begin
-                        issue_mrs(2'b11, {BG_WIDTH{1'b0}}, 14'h0004);
                         mpr_is_enabled <= 1'b1;
                         wait_cnt       <= 6'd6;
                         state          <= ST_RDEYE_WAIT_ON;
@@ -851,9 +1115,8 @@ module ddr4phy_train_engine #(
                     for (i = 0; i < PHY_DM_W; i = i + 1) begin
                         reg_rd_eye_dly[i] <= tap_ext;
                     end
-                    issue_rd_col0;
-                    wait_cnt      <= 6'd2;
-                    state         <= ST_RDEYE_RD_EN;
+                    wait_cnt <= rd_cmd_to_en_wait;
+                    state    <= ST_RDEYE_RD_EN;
                 end
 
                 ST_RDEYE_RD_EN: begin
@@ -867,16 +1130,7 @@ module ddr4phy_train_engine #(
                 end
 
                 ST_RDEYE_RD_WAIT: begin
-                    if (any_lane_rx_valid) begin
-                        update_win_trackers(lane_mpr_match, tap_ext);
-                        if (tap_cnt == 6'd31) begin
-                            state <= ST_RDEYE_CALC;
-                        end else begin
-                            tap_cnt <= tap_cnt + 6'd1;
-                            state   <= ST_RDEYE_RD_CMD;
-                        end
-                    end else if (wait_cnt == 6'd0) begin
-                        update_win_trackers({PHY_DM_W{1'b0}}, tap_ext);
+                    if (any_lane_rx_valid || (wait_cnt == 6'd0)) begin
                         if (tap_cnt == 6'd31) begin
                             state <= ST_RDEYE_CALC;
                         end else begin
@@ -890,35 +1144,61 @@ module ddr4phy_train_engine #(
 
                 ST_RDEYE_CALC: begin
                     for (i = 0; i < PHY_DM_W; i = i + 1) begin
-                        if (win_any_pass[i]) begin
-                            reg_rd_eye_left[i]  <= win_best_left[i][4:0];
-                            reg_rd_eye_right[i] <= win_best_right[i][4:0];
-                            reg_rd_eye_dly[i]   <= avg8(win_best_left[i], win_best_right[i]);
-                            base_rd_eye_dly[i]  <= avg8(win_best_left[i], win_best_right[i]);
+                        if (!train_rank_idx) begin
+                            acc_win_pass[i]  <= win_any_pass[i];
+                            acc_win_left[i]  <= win_best_left[i];
+                            acc_win_right[i] <= win_best_right[i];
+                            if (win_any_pass[i]) begin
+                                reg_rd_eye_left[i]  <= win_best_left[i][4:0];
+                                reg_rd_eye_right[i] <= win_best_right[i][4:0];
+                                reg_rd_eye_dly[i]   <= avg8(win_best_left[i], win_best_right[i]);
+                                base_rd_eye_dly[i]  <= avg8(win_best_left[i], win_best_right[i]);
+                            end else begin
+                                sts_train_err <= 1'b1;
+                            end
                         end else begin
-                            sts_train_err <= 1'b1;
+                            if (acc_win_pass[i] && win_any_pass[i] &&
+                                (max8(acc_win_left[i], win_best_left[i]) <= min8(acc_win_right[i], win_best_right[i]))) begin
+                                acc_win_left[i]     <= max8(acc_win_left[i], win_best_left[i]);
+                                acc_win_right[i]    <= min8(acc_win_right[i], win_best_right[i]);
+                                reg_rd_eye_left[i]  <= max5(acc_win_left[i][4:0], win_best_left[i][4:0]);
+                                reg_rd_eye_right[i] <= min5(acc_win_right[i][4:0], win_best_right[i][4:0]);
+                                reg_rd_eye_dly[i]   <= avg8(max8(acc_win_left[i], win_best_left[i]),
+                                                            min8(acc_win_right[i], win_best_right[i]));
+                                base_rd_eye_dly[i]  <= avg8(max8(acc_win_left[i], win_best_left[i]),
+                                                            min8(acc_win_right[i], win_best_right[i]));
+                            end else begin
+                                acc_win_pass[i] <= 1'b0;
+                                sts_train_err   <= 1'b1;
+                            end
                         end
                     end
-                    if (cfg_vref_en) begin
-                        tap_cnt         <= 6'd0;
-                        vref_in_pass    <= 1'b0;
-                        vref_any_pass   <= 1'b0;
-                        vref_cur_left   <= 7'd0;
-                        vref_best_left  <= 7'd0;
-                        vref_best_right <= 7'd0;
-                        vref_best_w     <= 7'd0;
-                        state           <= ST_RXVREF_RD_CMD;
+
+                    if (!is_last_rank) begin
+                        rdeye_rank_loop <= 1'b1;
+                        state           <= ST_MPR_MR3_OFF;
                     end else begin
-                        state <= ST_MPR_MR3_OFF;
+                        rdeye_rank_loop <= 1'b0;
+                        if (cfg_vref_en) begin
+                            tap_cnt         <= 6'd0;
+                            vref_in_pass    <= 1'b0;
+                            vref_any_pass   <= 1'b0;
+                            vref_cur_left   <= 7'd0;
+                            vref_best_left  <= 7'd0;
+                            vref_best_right <= 7'd0;
+                            vref_best_w     <= 7'd0;
+                            state           <= ST_RXVREF_RD_CMD;
+                        end else begin
+                            state <= ST_MPR_MR3_OFF;
+                        end
                     end
                 end
 
                 // RX Vref sweep (0..60 in steps of 4)
                 ST_RXVREF_RD_CMD: begin
-                    cur_rx_vref   <= vref_step_val;
-                    issue_rd_col0;
-                    wait_cnt      <= 6'd2;
-                    state         <= ST_RXVREF_RD_EN;
+                    cur_rx_vref <= vref_step_val;
+                    wait_cnt    <= rd_cmd_to_en_wait;
+                    state       <= ST_RXVREF_RD_EN;
                 end
 
                 ST_RXVREF_RD_EN: begin
@@ -943,12 +1223,10 @@ module ddr4phy_train_engine #(
                                     vref_best_right <= vref_step_val;
                                     vref_best_w     <= 7'd1;
                                 end
-                            end else begin
-                                if ((vref_step_val - vref_cur_left + 7'd1) > vref_best_w) begin
-                                    vref_best_left  <= vref_cur_left;
-                                    vref_best_right <= vref_step_val;
-                                    vref_best_w     <= vref_step_val - vref_cur_left + 7'd1;
-                                end
+                            end else if ((vref_step_val - vref_cur_left + 7'd1) > vref_best_w) begin
+                                vref_best_left  <= vref_cur_left;
+                                vref_best_right <= vref_step_val;
+                                vref_best_w     <= vref_step_val - vref_cur_left + 7'd1;
                             end
                         end else begin
                             vref_in_pass <= 1'b0;
@@ -975,7 +1253,6 @@ module ddr4phy_train_engine #(
                 end
 
                 ST_MPR_MR3_OFF: begin
-                    issue_mrs(2'b11, {BG_WIDTH{1'b0}}, 14'h0000); // MR3[2]=0
                     mpr_is_enabled <= 1'b0;
                     wait_cnt       <= 6'd6;
                     state          <= ST_MPR_WAIT_OFF;
@@ -983,10 +1260,17 @@ module ddr4phy_train_engine #(
 
                 ST_MPR_WAIT_OFF: begin
                     if (wait_cnt == 6'd0) begin
-                        if (cfg_wreye_en) begin
-                            state <= ST_WREYE_ACT;
+                        if (rdeye_rank_loop) begin
+                            rdeye_rank_loop <= 1'b0;
+                            train_rank_idx  <= 1'b1;
+                            state           <= ST_RDEYE_MR3_ON;
                         end else begin
-                            state <= ST_DONE;
+                            train_rank_idx <= 1'b0;
+                            if (cfg_wreye_en) begin
+                                state <= ST_WREYE_ACT;
+                            end else begin
+                                state <= ST_DONE;
+                            end
                         end
                     end else begin
                         wait_cnt <= wait_cnt - 6'd1;
@@ -994,14 +1278,12 @@ module ddr4phy_train_engine #(
                 end
 
                 //-------------------------------------------------------------
-                // Stage 4: Write Eye Deskew & DRAM VrefDQ Training
+                // Stage 4: Sequential Per-Rank Write Eye & DRAM VrefDQ Training
                 //-------------------------------------------------------------
                 ST_WREYE_ACT: begin
                     sts_train_stage <= 3'd4;
-                    issue_act_row0;
                     wait_cnt        <= 6'd6;
                     tap_cnt         <= 6'd0;
-                    clear_win_trackers;
                     state           <= ST_WREYE_WAIT_ACT;
                 end
 
@@ -1017,8 +1299,7 @@ module ddr4phy_train_engine #(
                     for (i = 0; i < PHY_DM_W; i = i + 1) begin
                         reg_wr_eye_dly[i] <= tap_ext;
                     end
-                    issue_wr_col0;
-                    wait_cnt <= 6'd2;
+                    wait_cnt <= wr_cmd_to_en_wait;
                     state    <= ST_WREYE_WR_DATA;
                 end
 
@@ -1041,9 +1322,8 @@ module ddr4phy_train_engine #(
                 end
 
                 ST_WREYE_RD_CMD: begin
-                    issue_rd_col0;
-                    wait_cnt      <= 6'd2;
-                    state         <= ST_WREYE_RD_EN;
+                    wait_cnt <= rd_cmd_to_en_wait;
+                    state    <= ST_WREYE_RD_EN;
                 end
 
                 ST_WREYE_RD_EN: begin
@@ -1057,16 +1337,7 @@ module ddr4phy_train_engine #(
                 end
 
                 ST_WREYE_RD_WAIT: begin
-                    if (any_lane_rx_valid) begin
-                        update_win_trackers(lane_wreye_match, tap_ext);
-                        if (tap_cnt == 6'd31) begin
-                            state <= ST_WREYE_CALC;
-                        end else begin
-                            tap_cnt <= tap_cnt + 6'd1;
-                            state   <= ST_WREYE_WR_CMD;
-                        end
-                    end else if (wait_cnt == 6'd0) begin
-                        update_win_trackers({PHY_DM_W{1'b0}}, tap_ext);
+                    if (any_lane_rx_valid || (wait_cnt == 6'd0)) begin
                         if (tap_cnt == 6'd31) begin
                             state <= ST_WREYE_CALC;
                         end else begin
@@ -1080,14 +1351,33 @@ module ddr4phy_train_engine #(
 
                 ST_WREYE_CALC: begin
                     for (i = 0; i < PHY_DM_W; i = i + 1) begin
-                        if (win_any_pass[i]) begin
-                            reg_wr_eye_left[i]  <= win_best_left[i][4:0];
-                            reg_wr_eye_right[i] <= win_best_right[i][4:0];
-                            reg_wr_eye_dly[i]   <= avg8(win_best_left[i], win_best_right[i]);
+                        if (!train_rank_idx) begin
+                            acc_win_pass[i]  <= win_any_pass[i];
+                            acc_win_left[i]  <= win_best_left[i];
+                            acc_win_right[i] <= win_best_right[i];
+                            if (win_any_pass[i]) begin
+                                reg_wr_eye_left[i]  <= win_best_left[i][4:0];
+                                reg_wr_eye_right[i] <= win_best_right[i][4:0];
+                                reg_wr_eye_dly[i]   <= avg8(win_best_left[i], win_best_right[i]);
+                            end else begin
+                                sts_train_err <= 1'b1;
+                            end
                         end else begin
-                            sts_train_err <= 1'b1;
+                            if (acc_win_pass[i] && win_any_pass[i] &&
+                                (max8(acc_win_left[i], win_best_left[i]) <= min8(acc_win_right[i], win_best_right[i]))) begin
+                                acc_win_left[i]     <= max8(acc_win_left[i], win_best_left[i]);
+                                acc_win_right[i]    <= min8(acc_win_right[i], win_best_right[i]);
+                                reg_wr_eye_left[i]  <= max5(acc_win_left[i][4:0], win_best_left[i][4:0]);
+                                reg_wr_eye_right[i] <= min5(acc_win_right[i][4:0], win_best_right[i][4:0]);
+                                reg_wr_eye_dly[i]   <= avg8(max8(acc_win_left[i], win_best_left[i]),
+                                                            min8(acc_win_right[i], win_best_right[i]));
+                            end else begin
+                                acc_win_pass[i] <= 1'b0;
+                                sts_train_err   <= 1'b1;
+                            end
                         end
                     end
+
                     if (cfg_vref_en) begin
                         tap_cnt         <= 6'd0;
                         vref_in_pass    <= 1'b0;
@@ -1105,7 +1395,6 @@ module ddr4phy_train_engine #(
                 // DRAM VrefDQ sweep via MR6[7]=1 (0..48 in steps of 4)
                 ST_TXVREF_MR6_SET: begin
                     cur_dram_vref <= vref_step_val;
-                    issue_mrs(2'b10, bg_mr6, {6'b000000, 1'b1, 1'b0, vref_step_val[5:0]}); // MR6[7]=1
                     wait_cnt      <= 6'd6;
                     state         <= ST_TXVREF_MR6_WT;
                 end
@@ -1119,8 +1408,7 @@ module ddr4phy_train_engine #(
                 end
 
                 ST_TXVREF_WR_CMD: begin
-                    issue_wr_col0;
-                    wait_cnt <= 6'd2;
+                    wait_cnt <= wr_cmd_to_en_wait;
                     state    <= ST_TXVREF_WR_DATA;
                 end
 
@@ -1143,9 +1431,8 @@ module ddr4phy_train_engine #(
                 end
 
                 ST_TXVREF_RD_CMD: begin
-                    issue_rd_col0;
-                    wait_cnt      <= 6'd2;
-                    state         <= ST_TXVREF_RD_EN;
+                    wait_cnt <= rd_cmd_to_en_wait;
+                    state    <= ST_TXVREF_RD_EN;
                 end
 
                 ST_TXVREF_RD_EN: begin
@@ -1170,12 +1457,10 @@ module ddr4phy_train_engine #(
                                     vref_best_right <= vref_step_val;
                                     vref_best_w     <= 7'd1;
                                 end
-                            end else begin
-                                if ((vref_step_val - vref_cur_left + 7'd1) > vref_best_w) begin
-                                    vref_best_left  <= vref_cur_left;
-                                    vref_best_right <= vref_step_val;
-                                    vref_best_w     <= vref_step_val - vref_cur_left + 7'd1;
-                                end
+                            end else if ((vref_step_val - vref_cur_left + 7'd1) > vref_best_w) begin
+                                vref_best_left  <= vref_cur_left;
+                                vref_best_right <= vref_step_val;
+                                vref_best_w     <= vref_step_val - vref_cur_left + 7'd1;
                             end
                         end else begin
                             vref_in_pass <= 1'b0;
@@ -1197,12 +1482,13 @@ module ddr4phy_train_engine #(
                         cur_dram_vref       <= avg7(vref_best_left, vref_best_right);
                         train_dram_vref_val <= avg7(vref_best_left, vref_best_right);
                         train_vref_upd      <= 1'b1;
+                    end else begin
+                        cur_dram_vref       <= init_dram_vref;
                     end
                     state <= ST_TXVREF_MR6_END;
                 end
 
                 ST_TXVREF_MR6_END: begin
-                    issue_mrs(2'b10, bg_mr6, {6'b000000, 1'b1, 1'b0, cur_dram_vref[5:0]});
                     wait_cnt <= 6'd6;
                     state    <= ST_TXVREF_END_WT;
                 end
@@ -1216,7 +1502,6 @@ module ddr4phy_train_engine #(
                 end
 
                 ST_TXVREF_MR6_OFF: begin
-                    issue_mrs(2'b10, bg_mr6, {6'b000000, 1'b0, 1'b0, cur_dram_vref[5:0]}); // MR6[7]=0
                     wait_cnt <= 6'd6;
                     state    <= ST_TXVREF_OFF_WT;
                 end
@@ -1230,14 +1515,19 @@ module ddr4phy_train_engine #(
                 end
 
                 ST_WREYE_PRE: begin
-                    issue_pre_b0;
                     wait_cnt <= 6'd6;
                     state    <= ST_WREYE_WAIT_PRE;
                 end
 
                 ST_WREYE_WAIT_PRE: begin
                     if (wait_cnt == 6'd0) begin
-                        state <= ST_DONE;
+                        if (!is_last_rank) begin
+                            train_rank_idx <= 1'b1;
+                            state          <= ST_WREYE_ACT;
+                        end else begin
+                            train_rank_idx <= 1'b0;
+                            state          <= ST_DONE;
+                        end
                     end else begin
                         wait_cnt <= wait_cnt - 6'd1;
                     end
@@ -1247,6 +1537,7 @@ module ddr4phy_train_engine #(
                     train_ac_sel      <= 1'b0;
                     train_active      <= 1'b0;
                     train_wlvl_mode   <= 1'b0;
+                    train_phyupd_req  <= 1'b0;
                     sts_train_done    <= 1'b1;
                     sts_train_stage   <= 3'd0;
                     dfi_init_complete <= 1'b1;
@@ -1276,7 +1567,7 @@ module ddr4phy_train_engine #(
     reg [2:0]  bist_exp_wr;
     reg [2:0]  bist_exp_rd;
 
-    wire       lfsr_fb    = bist_lfsr[15] ^ bist_lfsr[13] ^ bist_lfsr[12] ^ bist_lfsr[10];
+    wire        lfsr_fb   = bist_lfsr[15] ^ bist_lfsr[13] ^ bist_lfsr[12] ^ bist_lfsr[10];
     wire [15:0] lfsr_next = {bist_lfsr[14:0], lfsr_fb};
     wire [63:0] bist_word = {bist_lfsr, ~bist_lfsr, bist_lfsr ^ 16'h5A5A, (~bist_lfsr) ^ 16'hA5A5};
 
@@ -1290,8 +1581,6 @@ module ddr4phy_train_engine #(
             end
         end
     end
-
-    wire _unused_bist_lb = cfg_bist_loopback;
 
     always @(posedge dfi_clk) begin
         if (!dfi_rst_n) begin

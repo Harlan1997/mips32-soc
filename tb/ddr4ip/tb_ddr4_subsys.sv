@@ -84,10 +84,13 @@ module tb_ddr4_subsys;
   localparam logic [11:0] ADDR_PHY_VT_CFG     = 12'h224;
 
   // ---------------------------------------------------------------------------
-  // Clock & Reset (dfi_clk = 312.5 MHz -> 3.2ns period -> ddr_ck = 800ps)
+  // Clock, Reset & DFT Collar (dfi_clk = 312.5 MHz -> 3.2ns period -> ddr_ck = 800ps)
   // ---------------------------------------------------------------------------
-  logic dfi_clk = 1'b0;
-  logic dfi_rst_n = 1'b0;
+  logic dfi_clk       = 1'b0;
+  logic dfi_rst_n     = 1'b0;
+  logic dft_scan_mode = 1'b0;
+  logic dft_scan_en   = 1'b0;
+  logic dft_rst_n     = 1'b1;
 
   always #1.6 dfi_clk = ~dfi_clk;
 
@@ -182,6 +185,9 @@ module tb_ddr4_subsys;
   ) u_dut (
     .dfi_clk        (dfi_clk),
     .dfi_rst_n      (dfi_rst_n),
+    .dft_scan_mode  (dft_scan_mode),
+    .dft_scan_en    (dft_scan_en),
+    .dft_rst_n      (dft_rst_n),
     .psel           (psel),
     .penable        (penable),
     .pwrite         (pwrite),
@@ -266,6 +272,7 @@ module tb_ddr4_subsys;
     .ddr_bg      (ddr_bg),
     .ddr_odt     (ddr_odt),
     .ddr_reset_n (ddr_reset_n),
+    .ddr_par     (ddr_par),
     .ddr_dq      (ddr_dq),
     .ddr_dqs_t   (ddr_dqs_t),
     .ddr_dqs_c   (ddr_dqs_c),
@@ -305,7 +312,7 @@ module tb_ddr4_subsys;
     .BA_WIDTH  (BA_WIDTH)
   ) u_dfi_sva (
     .dfi_clk              (dfi_clk),
-    .dfi_rst_n            (dfi_rst_n),
+    .dfi_rst_n            (u_dut.sys_rst_n),
     .dfi_address          (u_dut.dfi_address),
     .dfi_bank             (u_dut.dfi_bank),
     .dfi_bg               (u_dut.dfi_bg),
@@ -357,7 +364,7 @@ module tb_ddr4_subsys;
     .ROW_WIDTH  (ROW_WIDTH)
   ) u_cov (
     .dfi_clk             (dfi_clk),
-    .dfi_rst_n           (dfi_rst_n),
+    .dfi_rst_n           (u_dut.sys_rst_n),
     .ddr_ck_t            (ddr_ck_t[0]),
     .ddr_cke             (ddr_cke),
     .ddr_cs_n            (ddr_cs_n),
@@ -1046,6 +1053,98 @@ module tb_ddr4_subsys;
     axi_rd_word_chk(0, AXI_ADDR_W'('h000));
     apb_read_ok(ADDR_CTRL_ECC_STAT, ecc_stat);
     if (ecc_stat[0]) fail_msg("Scrubber did not write back corrected data to DRAM!");
+
+    // 6. Queue-full contention on SCRUB_RD_REQ, SCRUB_WR_REQ, WR_RMW_RD_REQ, and rt_has_space==0
+    begin
+      int tmo;
+      int r_cnt;
+      // Pre-populate block 0x000 with mixed SBE (col 0) + DBE (col 2) in same BL8 burst,
+      // and block 0x040 with SBE so scrubber exercises both (sbe && dbe -> skip WB) and SCRUB_WR_REQ!
+      axi_wr_word(0, AXI_ADDR_W'('h000), AXI_DATA_W'(64'hCAFE_F00D_DEAD_BEEF));
+      apb_write_ok(ADDR_CTRL_ECC_INJ, {12'd0, 8'd0, 8'd3, 2'd1, 1'b1, 1'b1});
+      axi_wr_word(0, AXI_ADDR_W'('h040), AXI_DATA_W'(64'h1357_9BDF_2468_ACE0));
+      repeat (40) @(posedge dfi_clk);
+      u_dram.inject_bit_flip(0, 0, 0, 0, 0, 5);
+      u_dram.inject_bit_flip(0, 0, 0, 0, 2, 1);
+      u_dram.inject_bit_flip(0, 0, 0, 0, 2, 9);
+
+      // Slow tRCD so 8 reads to 8 banks fill both RD_SLOTS (8) and CMD_Q (8)
+      apb_write_ok(ADDR_CTRL_TIMING0, {8'd200, 8'd180, 8'd60, 8'd160});
+      s_axi_rready[0] <= 1'b0;
+      for (int i = 0; i < 8; i++) begin
+        @(posedge dfi_clk);
+        s_axi_arid[0 +: AXI_ID_W]     <= AXI_ID_W'(i);
+        s_axi_araddr[0 +: AXI_ADDR_W] <= AXI_ADDR_W'('h1000 + i * 4096);
+        s_axi_arlen[0 +: 8]           <= 8'd0;
+        s_axi_arsize[0 +: 3]          <= 3'(FULL_SIZE);
+        s_axi_arburst[0 +: 2]         <= 2'b01;
+        s_axi_arqos[0 +: 4]           <= 4'd4;
+        s_axi_arvalid[0]              <= 1'b1;
+        do @(posedge dfi_clk); while (!s_axi_arready[0]);
+        s_axi_arvalid[0]              <= 1'b0;
+      end
+
+      // Assert 9th AR while rt_cnt==8 (covers rt_has_space == 0!), then drop arvalid
+      @(posedge dfi_clk);
+      s_axi_araddr[0 +: AXI_ADDR_W] <= AXI_ADDR_W'('h9000);
+      s_axi_arvalid[0]              <= 1'b1;
+      repeat (3) @(posedge dfi_clk);
+      s_axi_arvalid[0]              <= 1'b0;
+
+      // Enable scrubber (interval=1, max_blks=4) while q_full==1 -> stalls SCRUB_RD_REQ!
+      apb_write_ok(ADDR_CTRL_SCRUB_CFG, {16'd4, 16'd1});
+      apb_write_ok(ADDR_CTRL_CFG, {19'd0, 1'b1, 1'b0, 1'b0, 2'd0, 1'b1, 2'd0, 1'b0, 1'b0, 1'b1, 1'b1, 1'b1});
+
+      // Also push 1 partial-strobe write -> enters WR_RMW_RD_REQ while q_full==1 (!wr_req_grant)!
+      @(posedge dfi_clk);
+      s_axi_awid[0 +: AXI_ID_W]     <= 4'hA;
+      s_axi_awaddr[0 +: AXI_ADDR_W] <= AXI_ADDR_W'('h200);
+      s_axi_awlen[0 +: 8]           <= 8'd0;
+      s_axi_awsize[0 +: 3]          <= 3'(FULL_SIZE);
+      s_axi_awburst[0 +: 2]         <= 2'b01;
+      s_axi_awqos[0 +: 4]           <= 4'd4;
+      s_axi_awvalid[0]              <= 1'b1;
+      do @(posedge dfi_clk); while (!s_axi_awready[0]);
+      s_axi_awvalid[0]              <= 1'b0;
+
+      s_axi_wdata[0 +: AXI_DATA_W]  <= AXI_DATA_W'(64'h5555_6666_7777_8888);
+      s_axi_wstrb[0 +: AXI_STRB_W]  <= AXI_STRB_W'(8'h0F);
+      s_axi_wlast[0]                <= 1'b1;
+      s_axi_wvalid[0]               <= 1'b1;
+      do @(posedge dfi_clk); while (!s_axi_wready[0]);
+      s_axi_wvalid[0]               <= 1'b0;
+      s_axi_wlast[0]                <= 1'b0;
+
+      repeat (6) @(posedge dfi_clk);
+      // Restore fast timings and drain all 8 reads + RMW write
+      apb_write_ok(ADDR_CTRL_TIMING0, {8'd55, 8'd39, 8'd16, 8'd16});
+      s_axi_bready[0] <= 1'b1;
+      s_axi_rready[0] <= 1'b1;
+      r_cnt = 0; tmo = 0;
+      while (r_cnt < 8 && tmo < 2000) begin
+        @(posedge dfi_clk);
+        if (s_axi_rvalid[0] && s_axi_rready[0]) r_cnt++;
+        tmo++;
+      end
+      tmo = 0;
+      while (!s_axi_bvalid[0] && tmo < 1000) begin @(posedge dfi_clk); tmo++; end
+      @(posedge dfi_clk);
+      s_axi_bready[0] <= 1'b0;
+      s_axi_rready[0] <= 1'b0;
+
+      // Also stall SCRUB_WR_REQ for 2 cycles when scrubber hits SBE at block 1 (0x040)
+      tmo = 0;
+      while (u_dut.u_ctrl.u_maint.scrub_state != 2'd2 && tmo < 500) begin @(posedge dfi_clk); tmo++; end
+      force u_dut.u_ctrl.u_maint.scrub_req_ready = 1'b0;
+      tmo = 0;
+      while (u_dut.u_ctrl.u_maint.scrub_state != 2'd3 && tmo < 500) begin @(posedge dfi_clk); tmo++; end
+      repeat (3) @(posedge dfi_clk);
+      release u_dut.u_ctrl.u_maint.scrub_req_ready;
+      repeat (60) @(posedge dfi_clk);
+      apb_write_ok(ADDR_CTRL_CFG, {19'd0, 1'b1, 1'b0, 1'b0, 2'd0, 1'b1, 2'd0, 1'b0, 1'b0, 1'b0, 1'b1, 1'b1});
+      apb_write_ok(ADDR_CTRL_ECC_STAT, 32'h0000_0003);
+      apb_write_ok(ADDR_CTRL_IRQ_STAT, 32'h0000_001F);
+    end
   endtask
 
   // ---------------------------------------------------------------------------
@@ -1534,8 +1633,14 @@ module tb_ddr4_subsys;
       apb_write_ok(ADDR_CTRL_TIMING1,   p); apb_read_ok(ADDR_CTRL_TIMING1, rval); if (rval !== p) fail_msg("TIMING1 walk mismatch");
       apb_write_ok(ADDR_CTRL_TIMING2,   p); apb_read_ok(ADDR_CTRL_TIMING2, rval); if (rval !== p) fail_msg("TIMING2 walk mismatch");
       apb_write_ok(ADDR_CTRL_TIMING3,   p); apb_read_ok(ADDR_CTRL_TIMING3, rval); if (rval !== p) fail_msg("TIMING3 walk mismatch");
-      // Also exercise CWL > CL+6 corner briefly so timing_engine rd_to_wr_ck false branch is covered
-      if (pi == 0) apb_write_ok(ADDR_CTRL_TIMING3, {8'd20, 8'd10, 8'd18, 8'd9});
+      // Also exercise CWL > CL+6 corner and low CL/CWL boundary corners briefly
+      if (pi == 0) begin
+        apb_write_ok(ADDR_CTRL_TIMING3, {8'd20, 8'd10, 8'd18, 8'd9});
+        apb_write_ok(ADDR_CTRL_MR01,    {16'h0109, 16'h0935}); // MR1[4:3]=2'b01
+        apb_write_ok(ADDR_CTRL_TIMING3, {8'd4,  8'd1,  8'd18, 8'd9});
+        apb_write_ok(ADDR_CTRL_MR01,    {16'h0111, 16'h0935}); // MR1[4:3]=2'b10
+        apb_write_ok(ADDR_CTRL_TIMING3, {8'd4,  8'd2,  8'd18, 8'd9});
+      end
       apb_write_ok(ADDR_CTRL_TIMING4,   p); apb_read_ok(ADDR_CTRL_TIMING4, rval); if (rval !== p) fail_msg("TIMING4 walk mismatch");
       apb_write_ok(ADDR_CTRL_TIMING5,   p); apb_read_ok(ADDR_CTRL_TIMING5, rval); if (rval !== p) fail_msg("TIMING5 walk mismatch");
       apb_write_ok(ADDR_CTRL_TIMING6,   p); apb_read_ok(ADDR_CTRL_TIMING6, rval); if (rval !== p) fail_msg("TIMING6 walk mismatch");
@@ -1593,21 +1698,66 @@ module tb_ddr4_subsys;
     apb_read_ok (ADDR_PHY_STATUS, rval);
     apb_read_ok (ADDR_PHY_BIST_ERR, rval);
 
-    // 3. Unimplemented CSR offsets (RAZ/WI) and invalid APB addresses (>= 0x400 -> pslverr)
+    // 3. Strict APB3 unmapped & unaligned decode error checks (pslverr == 1)
     begin
-      logic [11:0] raz_addrs[2] = '{12'h1FC, 12'h3FC};
-      logic [11:0] bad_addrs[3] = '{12'h400, 12'h800, 12'hC00};
-      for (int i = 0; i < 2; i++) begin
-        apb_write_ok(raz_addrs[i], 32'h1234_5678);
-        apb_read_ok (raz_addrs[i], rval);
-        if (rval !== 32'd0) fail_msg($sformatf("Expected RAZ=0 on 0x%03h, got 0x%08h", raz_addrs[i], rval));
-      end
-      for (int i = 0; i < 3; i++) begin
+      logic [11:0] bad_addrs[13] = '{
+        12'h070, 12'h1FC, 12'h001, 12'h002, 12'h003,
+        12'h228, 12'h3FC, 12'h201, 12'h202, 12'h203,
+        12'h400, 12'h800, 12'hC00
+      };
+      for (int i = 0; i < 13; i++) begin
         apb_read(bad_addrs[i], rval, se);
         if (!se) fail_msg($sformatf("Expected pslverr on APB read 0x%03h", bad_addrs[i]));
         apb_write(bad_addrs[i], 32'h1234_5678, se);
         if (!se) fail_msg($sformatf("Expected pslverr on APB write 0x%03h", bad_addrs[i]));
       end
+      // Shared-bus unselected APB cycle (psel=0 while penable=1 & pwrite=1) must be ignored cleanly
+      @(posedge dfi_clk);
+      psel <= 1'b0; penable <= 1'b1; pwrite <= 1'b1; paddr <= ADDR_CTRL_CFG; pwdata <= 32'hDEAD_BEEF;
+      @(posedge dfi_clk);
+      paddr <= ADDR_PHY_CTRL;
+      @(posedge dfi_clk);
+      paddr <= 12'h400;
+      @(posedge dfi_clk);
+      penable <= 1'b0; pwrite <= 1'b0; paddr <= 12'd0; pwdata <= 32'd0;
+      @(posedge dfi_clk);
+    end
+
+    // 3b. DFT Collar test: scan reset mux bypass & scan_en observability
+    begin
+      // Toggle dft_scan_en while dft_scan_mode==0 -> dft_scan_obs must stay 0
+      dft_scan_en <= 1'b1;
+      @(posedge dfi_clk);
+      dft_scan_en <= 1'b0;
+      @(posedge dfi_clk);
+      apb_write_ok(ADDR_CTRL_QOS_CFG, 32'h1234_5678);
+      dft_scan_mode <= 1'b1;
+      dft_rst_n     <= 1'b1;
+      @(posedge dfi_clk);
+      // Pulse functional dfi_rst_n low while dft_scan_mode=1 -> must be bypassed!
+      dfi_rst_n <= 1'b0;
+      repeat (4) @(posedge dfi_clk);
+      dfi_rst_n <= 1'b1;
+      @(posedge dfi_clk);
+      apb_read_ok(ADDR_CTRL_QOS_CFG, rval);
+      if (rval !== 32'h1234_5678) fail_msg($sformatf("DFT scan_mode failed to bypass dfi_rst_n: got 0x%08h", rval));
+
+      // Toggle dft_scan_en 0->1->0 and check scan observability on unmapped prdata[0]
+      dft_scan_en <= 1'b1;
+      apb_read(12'h400, rval, se);
+      if (rval[0] !== 1'b1) fail_msg("Expected dft_scan_obs=1 on prdata[0] when dft_scan_mode=1 & dft_scan_en=1");
+      dft_scan_en <= 1'b0;
+      apb_read(12'h400, rval, se);
+      if (rval[0] !== 1'b0) fail_msg("Expected dft_scan_obs=0 on prdata[0] when dft_scan_en=0");
+
+      // Pulse dft_rst_n low while dft_scan_mode=1 -> must reset controller CSRs!
+      dft_rst_n <= 1'b0;
+      repeat (4) @(posedge dfi_clk);
+      dft_rst_n <= 1'b1;
+      dft_scan_mode <= 1'b0;
+      repeat (2) @(posedge dfi_clk);
+      apb_read_ok(ADDR_CTRL_QOS_CFG, rval);
+      if (rval !== 32'h0820_0404) fail_msg($sformatf("DFT dft_rst_n failed to reset CSRs: got 0x%08h", rval));
     end
 
     // 4. Clean reset + init, verify IRQ & ddr_alert_n propagation and W1C
@@ -1629,6 +1779,42 @@ module tb_ddr4_subsys;
     apb_write_ok(ADDR_CTRL_IRQ_STAT, 32'h0000_0010);
     repeat (2) @(posedge dfi_clk);
     if (irq) fail_msg("Expected irq=0 after alert_n W1C clear");
+
+    // 5. Malformed AXI WLAST protocol error check (awlen=1 2-beat burst with early wlast on beat 0 -> SLVERR)
+    begin
+      int tmo;
+      @(posedge dfi_clk);
+      s_axi_awid[0 +: AXI_ID_W]     <= 4'hE;
+      s_axi_awaddr[0 +: AXI_ADDR_W] <= AXI_ADDR_W'('h400);
+      s_axi_awlen[0 +: 8]           <= 8'd1;
+      s_axi_awsize[0 +: 3]          <= 3'(FULL_SIZE);
+      s_axi_awburst[0 +: 2]         <= 2'b01;
+      s_axi_awqos[0 +: 4]           <= 4'd2;
+      s_axi_awvalid[0]              <= 1'b1;
+      do @(posedge dfi_clk); while (!s_axi_awready[0]);
+      s_axi_awvalid[0]              <= 1'b0;
+
+      // Beat 0: early wlast=1 (mismatch with wr_last_beat=0)
+      s_axi_wdata[0 +: AXI_DATA_W]  <= AXI_DATA_W'(64'h1111_1111_1111_1111);
+      s_axi_wstrb[0 +: AXI_STRB_W]  <= {AXI_STRB_W{1'b1}};
+      s_axi_wlast[0]                <= 1'b1;
+      s_axi_wvalid[0]               <= 1'b1;
+      do @(posedge dfi_clk); while (!s_axi_wready[0]);
+      // Beat 1: missing wlast=0 (mismatch with wr_last_beat=1)
+      s_axi_wdata[0 +: AXI_DATA_W]  <= AXI_DATA_W'(64'h2222_2222_2222_2222);
+      s_axi_wlast[0]                <= 1'b0;
+      do @(posedge dfi_clk); while (!s_axi_wready[0]);
+      s_axi_wvalid[0]               <= 1'b0;
+
+      s_axi_bready[0]               <= 1'b1;
+      tmo = 0;
+      while (!s_axi_bvalid[0] && tmo < 1000) begin @(posedge dfi_clk); tmo++; end
+      if (s_axi_bresp[0 +: 2] !== 2'b10) begin
+        fail_msg($sformatf("Expected SLVERR (2'b10) on malformed WLAST, got %b", s_axi_bresp[0 +: 2]));
+      end
+      @(posedge dfi_clk);
+      s_axi_bready[0]               <= 1'b0;
+    end
   endtask
 
   // ---------------------------------------------------------------------------
@@ -2183,9 +2369,9 @@ module tb_ddr4_subsys;
     // 1. Exercise all training stage enable combinations to cover every FSM branch
     begin
       // Bits [6:2] = {vref, wreye, rdeye, gate, wlvl}
-      logic [4:0] combos[8] = '{5'b00000, 5'b00001, 5'b00010, 5'b00100,
-                                5'b01000, 5'b00101, 5'b01001, 5'b11111};
-      for (int c = 0; c < 8; c++) begin
+      logic [4:0] combos[9] = '{5'b00000, 5'b00001, 5'b00010, 5'b00100,
+                                5'b01000, 5'b00101, 5'b01001, 5'b01010, 5'b11111};
+      for (int c = 0; c < 9; c++) begin
         apb_write_ok(ADDR_PHY_CTRL, {25'd0, combos[c], 1'b1, 1'b1}); // train_en=1, train_start=1
         timeout = 0;
         do begin
@@ -2201,6 +2387,111 @@ module tb_ddr4_subsys;
         apb_write_ok(ADDR_PHY_CTRL, {25'd0, combos[c], 1'b0, 1'b1});
         repeat (4) @(posedge dfi_clk);
       end
+    end
+
+    // 1b. Post-init APB re-training while DRAM banks are OPEN & tRAS active (verifies ST_PHYUPD CMD_PREA quiesce!)
+    apb_write_ok(ADDR_CTRL_TIMING0, {8'd120, 8'd100, 8'd16, 8'd16});
+    axi_wr_word(0, AXI_ADDR_W'('h2000), AXI_DATA_W'(64'hCAFE_BABE_1234_5678));
+    apb_write_ok(ADDR_PHY_CTRL, {25'd0, 5'b00001, 1'b1, 1'b1}); // wlvl re-train with open bank!
+    timeout = 0;
+    do begin
+      apb_read_ok(ADDR_PHY_STATUS, rval); timeout++;
+      if (timeout > 15000) begin fail_msg("Open-bank PHY re-train timeout"); return; end
+    end while (!rval[3]);
+    if (rval[4]) fail_msg("Unexpected train_err on open-bank re-train");
+    apb_write_ok(ADDR_PHY_CTRL, 32'h0000_0001);
+    apb_write_ok(ADDR_CTRL_TIMING0, {8'd55, 8'd39, 8'd16, 8'd16});
+    axi_rd_word_chk(0, AXI_ADDR_W'('h2000));
+
+    // 1c. Read-Eye training when MR3[2]=1 (MPR already enabled via SW_CMD -> ST_RDEYE_MR3_ON -> ST_RDEYE_RD_CMD!)
+    for (int rk = 0; rk < NUM_RANKS; rk++) begin
+      apb_write_ok(ADDR_CTRL_SW_CMD, {7'd0, 3'd0, 14'h0004, rk[0], 3'd3, 3'd0, 1'b1});
+      timeout = 0; do begin apb_read_ok(ADDR_CTRL_SW_CMD, rval); timeout++; end while (rval[0] && timeout < 1000);
+    end
+    apb_write_ok(ADDR_CTRL_MR23, {16'h0004, 16'h0218});
+    apb_write_ok(ADDR_PHY_CTRL, {25'd0, 5'b00100, 1'b1, 1'b1}); // rdeye with mpr_is_enabled=1
+    timeout = 0;
+    do begin
+      apb_read_ok(ADDR_PHY_STATUS, rval); timeout++;
+      if (timeout > 15000) begin fail_msg("Pre-enabled MPR rdeye timeout"); return; end
+    end while (!rval[3]);
+    if (rval[4]) fail_msg("Unexpected train_err on pre-enabled MPR rdeye");
+    apb_write_ok(ADDR_CTRL_MR23, {16'h0000, 16'h0218});
+    apb_write_ok(ADDR_PHY_CTRL, 32'h0000_0001);
+    repeat (4) @(posedge dfi_clk);
+
+    // 1d. Write-leveling no-edge error corner (wlvl_found == 0 -> sts_train_err = 1, with MR1[7]=1)
+    apb_write_ok(ADDR_CTRL_MR01, {16'h0181, 16'h0935});
+    force u_dut.u_phy.u_io_macro.io_wlvl_dq_fb = '0;
+    apb_write_ok(ADDR_PHY_CTRL, {25'd0, 5'b00001, 1'b1, 1'b1});
+    timeout = 0;
+    do begin
+      apb_read_ok(ADDR_PHY_STATUS, rval); timeout++;
+      if (timeout > 15000) begin fail_msg("PHY wlvl err corner timeout"); return; end
+    end while (!rval[3]);
+    release u_dut.u_phy.u_io_macro.io_wlvl_dq_fb;
+    apb_write_ok(ADDR_CTRL_MR01, {16'h0101, 16'h0935});
+    if (!rval[4]) fail_msg("Expected sts_train_err=1 when io_wlvl_dq_fb stuck at 0");
+    apb_write_ok(ADDR_PHY_CTRL, 32'h0000_0001);
+    repeat (4) @(posedge dfi_clk);
+
+    // 1e. Multi-rank asymmetric window intersection & disjoint-rank error check (when NUM_RANKS > 1)
+    if (NUM_RANKS > 1) begin
+      // Rank 1 narrower window [12..15] on lane 0 -> acc_win_left < win_best_left & acc_win_right > win_best_right
+      apb_write_ok(ADDR_PHY_CTRL, {25'd0, 5'b01110, 1'b1, 1'b1}); // gate + rdeye + wreye
+      fork
+        begin
+          repeat (3) @(posedge dfi_clk);
+          while (!u_dut.u_phy.u_train_engine.sts_train_done) begin
+            @(posedge dfi_clk);
+            if (u_dut.u_phy.u_train_engine.train_rank_idx == 1'b1 &&
+                (u_dut.u_phy.u_train_engine.tap_cnt <= 6'd11 || u_dut.u_phy.u_train_engine.tap_cnt >= 6'd16)) begin
+              force u_dut.u_phy.u_io_macro.io_rx_valid[3:0] = 4'b0000;
+            end else begin
+              release u_dut.u_phy.u_io_macro.io_rx_valid[3:0];
+            end
+          end
+          release u_dut.u_phy.u_io_macro.io_rx_valid[3:0];
+        end
+        begin
+          timeout = 0;
+          do begin
+            apb_read_ok(ADDR_PHY_STATUS, rval); timeout++;
+            if (timeout > 20000) begin fail_msg("2-rank asymmetric window train timeout"); break; end
+          end while (!rval[3]);
+        end
+      join
+      release u_dut.u_phy.u_io_macro.io_rx_valid[3:0];
+      if (rval[4]) fail_msg("Unexpected train_err on 2-rank overlapping asymmetric window");
+      apb_write_ok(ADDR_PHY_CTRL, 32'h0000_0001);
+      repeat (4) @(posedge dfi_clk);
+
+      // Rank 1 completely blocked on lane 0 -> disjoint rank window error
+      apb_write_ok(ADDR_PHY_CTRL, {25'd0, 5'b01110, 1'b1, 1'b1});
+      fork
+        begin
+          repeat (3) @(posedge dfi_clk);
+          while (!u_dut.u_phy.u_train_engine.sts_train_done) begin
+            @(posedge dfi_clk);
+            if (u_dut.u_phy.u_train_engine.train_rank_idx == 1'b1)
+              force u_dut.u_phy.u_io_macro.io_rx_valid[3:0] = 4'b0000;
+            else
+              release u_dut.u_phy.u_io_macro.io_rx_valid[3:0];
+          end
+          release u_dut.u_phy.u_io_macro.io_rx_valid[3:0];
+        end
+        begin
+          timeout = 0;
+          do begin
+            apb_read_ok(ADDR_PHY_STATUS, rval); timeout++;
+            if (timeout > 20000) begin fail_msg("2-rank disjoint window train timeout"); break; end
+          end while (!rval[3]);
+        end
+      join
+      release u_dut.u_phy.u_io_macro.io_rx_valid[3:0];
+      if (!rval[4]) fail_msg("Expected sts_train_err=1 on 2-rank disjoint window");
+      apb_write_ok(ADDR_PHY_CTRL, 32'h0000_0001);
+      repeat (4) @(posedge dfi_clk);
     end
 
     // 2. train_err corner: force impossible Vref (0, outside [20..52]) with vref_en=0 (both RDEYE and WREYE)
@@ -2464,7 +2755,9 @@ module tb_ddr4_subsys;
       if (timeout > 2000) begin fail_msg("SR closed exit timeout"); break; end
     end while (rval[2]);
 
-    // 1b. Power-Down immediate exit (hits !cfg_pd_req && !can_pdx)
+    // 1b. Power-Down entry while ZQCS busy (!can_pde -> waits in ST_PD_ENTER), then immediate exit (!can_pdx)
+    apb_write_ok(ADDR_CTRL_SW_CMD, {7'd0, 17'd0, 1'b0, 3'd0, 3'd2, 1'b1}); // ZQCS loads g_tzq=200 CK
+    timeout = 0; do begin apb_read_ok(ADDR_CTRL_SW_CMD, rval); timeout++; end while (rval[0] && timeout < 1000);
     apb_write_ok(ADDR_CTRL_CFG, {19'd0, 1'b1, 1'b1, 1'b0, 2'd0, 1'b1, 2'd0, 1'b0, 1'b0, 1'b0, (ECC_ENABLE != 0), 1'b1});
     timeout = 0;
     do begin
@@ -2477,6 +2770,31 @@ module tb_ddr4_subsys;
       apb_read_ok(ADDR_CTRL_STATUS, rval); timeout++;
       if (timeout > 2000) begin fail_msg("PD exit timeout"); break; end
     end while (rval[3]);
+
+    // 1b2. Self-Refresh entry while PHY BIST active (sr_clk_cnt reaches 0 while !dfi_lp_ack), then release BIST & exit SR
+    apb_write_ok(ADDR_PHY_BIST_CFG, {16'h1234, 16'd64});
+    apb_write_ok(ADDR_PHY_CTRL, 32'h0000_0300); // internal BIST holds dfi_lp_ack=0
+    apb_write_ok(ADDR_CTRL_CFG, {19'd0, 1'b1, 1'b0, 1'b1, 2'd0, 1'b1, 2'd0, 1'b0, 1'b0, 1'b0, (ECC_ENABLE != 0), 1'b1});
+    repeat (30) @(posedge dfi_clk);
+    apb_write_ok(ADDR_PHY_CTRL, 32'h0000_0000);
+    repeat (10) @(posedge dfi_clk);
+    apb_write_ok(ADDR_CTRL_CFG, {19'd0, 1'b1, 1'b0, 1'b0, 2'd0, 1'b1, 2'd0, 1'b0, 1'b0, 1'b0, (ECC_ENABLE != 0), 1'b1});
+    timeout = 0; do begin apb_read_ok(ADDR_CTRL_STATUS, rval); timeout++; end while (rval[2] && timeout < 2000);
+
+    // 1b3. Open bank with tRAS=200 then immediately issue SW_CMD PREA (waits in ST_SW_CMD 3'd4 while !can_prea),
+    //      and auto-precharge WRA followed immediately by SW_CMD PREA (hits max_8(b_trp, cfg_trp) a >= b!)
+    axi_wr_word(0, AXI_ADDR_W'('h300), 64'h1122_3344_5566_7788);
+    apb_write_ok(ADDR_CTRL_SW_CMD, {7'd0, 17'd0, 1'b0, 3'd0, 3'd4, 1'b1}); // PREA waits for tRAS
+    timeout = 0; do begin apb_read_ok(ADDR_CTRL_SW_CMD, rval); timeout++; end while (rval[0] && timeout < 1000);
+    // Enable auto_precharge (bit 4) so write issues CMD_WRA (loads b_trp = CWL+4+tWR+tRP = 176 CK),
+    // then lower cfg_trp to 16 so when PREA fires after b_twr==0, b_trp[0] (~76 CK) > cfg_trp (16 CK) -> hits max_8 a >= b!
+    apb_write_ok(ADDR_CTRL_CFG, {19'd0, 1'b1, 1'b0, 1'b0, 2'd0, 1'b1, 2'd0, 1'b1, 1'b0, 1'b0, (ECC_ENABLE != 0), 1'b1});
+    axi_wr_word(0, AXI_ADDR_W'('h300), 64'h99AA_BBCC_DDEE_FF00);
+    apb_write_ok(ADDR_CTRL_TIMING0, {8'd200, 8'd200, 8'd16, 8'd80}); // cfg_trp=16 while b_trp[0] still ~76
+    apb_write_ok(ADDR_CTRL_SW_CMD, {7'd0, 17'd0, 1'b0, 3'd0, 3'd4, 1'b1}); // PREA waits for b_twr==0 then hits max_8 a>=b!
+    timeout = 0; do begin apb_read_ok(ADDR_CTRL_SW_CMD, rval); timeout++; end while (rval[0] && timeout < 1000);
+    apb_write_ok(ADDR_CTRL_TIMING0, {8'd200, 8'd200, 8'd80, 8'd80});
+    apb_write_ok(ADDR_CTRL_CFG, {19'd0, 1'b1, 1'b0, 1'b0, 2'd0, 1'b1, 2'd0, 1'b0, 1'b0, 1'b0, (ECC_ENABLE != 0), 1'b1});
 
     // Issue MRS (MR5 with 0x2AAA / 0x1555 / 0x0400 to toggle all 14 bits of maint_cmd_addr & cmd_mr_addr) & ZQCS
     apb_write_ok(ADDR_CTRL_SW_CMD, {7'd0, 3'd0, 14'h2AAA, 1'b0, 3'd5, 3'd0, 1'b1}); // MRS MR5=0x2AAA
@@ -2542,7 +2860,9 @@ module tb_ddr4_subsys;
       if (timeout > 2000) begin fail_msg("SW_CMD default timeout"); break; end
     end while (rval[0]);
 
-    // 3. Postponed refreshes reaching urgent threshold (ref_credit == 8 -> toggles all 4 bits!)
+    // 3. Postponed refreshes reaching urgent threshold & saturating ref_credit == 8
+    apb_write_ok(ADDR_CTRL_TIMING4, {16'd4, 16'd420}); // tREFI=4 DFI while tRFC=420 CK -> saturates ref_credit to 8!
+    repeat (80) @(posedge dfi_clk);
     apb_write_ok(ADDR_CTRL_TIMING4, {16'd8, 16'd128}); // very short tREFI=8 DFI, tRFC=128 CK
     for (int i = 0; i < 16; i++) begin
       axi_wr_word(0, AXI_ADDR_W'('h400 + i * 64), 64'h1234_0000_5678_0000 + i);
@@ -2594,6 +2914,294 @@ module tb_ddr4_subsys;
   endtask
 
   // ---------------------------------------------------------------------------
+  // TEST 12: speed_bins_parity (DFT Collar + DDR4-1600/2133/2400 + Sequential
+  //          Per-Rank PHY Training + CA Parity & ALERT_n IRQ End-to-End)
+  // ---------------------------------------------------------------------------
+  task automatic run_single_speed_bin(
+    input string       bin_name,
+    input logic [7:0]  cl_ck,
+    input logic [7:0]  cwl_ck,
+    input logic [7:0]  trcd_ck,
+    input logic [7:0]  trp_ck,
+    input logic [7:0]  tras_ck,
+    input logic [7:0]  trc_ck,
+    input logic [7:0]  tccd_l_ck,
+    input logic [7:0]  twtr_l_ck,
+    input logic [7:0]  trtw_ck,
+    input logic [7:0]  trtp_ck,
+    input logic [7:0]  twr_ck,
+    input logic [7:0]  trddata_en_ck,
+    input logic [15:0] mr0_val,
+    input logic [15:0] mr1_val,
+    input logic [15:0] mr2_val,
+    input logic [15:0] mr3_val,
+    input logic [15:0] mr5_val,
+    input logic [15:0] mr6_val
+  );
+    logic [31:0] rval, eye_val;
+    int timeout;
+    int rk_shift;
+    rk_shift = BYTE_OFF_W + COL_WIDTH + BA_WIDTH + BG_WIDTH;
+
+    $display("[TB] --- Speed Bin: %s (CL=%0d, CWL=%0d, MR5=0x%04h) ---", bin_name, cl_ck, cwl_ck, mr5_val);
+
+    golden_mem.delete();
+    u_dram.mem_clear();
+
+    dfi_rst_n <= 1'b0;
+    repeat (10) @(posedge dfi_clk);
+    dfi_rst_n <= 1'b1;
+    repeat (5) @(posedge dfi_clk);
+
+    // Program speed-bin timings & mode registers (with CA Parity enabled in MR5!)
+    apb_write_ok(ADDR_CTRL_TIMING0, {trc_ck, tras_ck, trp_ck, trcd_ck});
+    apb_write_ok(ADDR_CTRL_TIMING2, {trtw_ck, twtr_l_ck, 8'd4, tccd_l_ck});
+    apb_write_ok(ADDR_CTRL_TIMING3, {cwl_ck, cl_ck, twr_ck, trtp_ck});
+    apb_write_ok(ADDR_CTRL_DFI_TIM, {4'd0, 4'd6, 4'd6, 4'd0, trddata_en_ck, cwl_ck});
+    apb_write_ok(ADDR_CTRL_MR01,    {mr1_val, mr0_val});
+    apb_write_ok(ADDR_CTRL_MR23,    {mr3_val, mr2_val});
+    apb_write_ok(ADDR_CTRL_MR45,    {mr5_val, 16'h0000});
+    apb_write_ok(ADDR_CTRL_MR6,     {16'd0, mr6_val});
+    apb_write_ok(ADDR_CTRL_IRQ_EN,  32'h0000_001F);
+
+    // Start fast init
+    apb_write_ok(ADDR_CTRL_CFG, {19'd0, 1'b1, 1'b0, 1'b0, 2'd0, 1'b1, 2'd0, 1'b0, 1'b0, 1'b0, (ECC_ENABLE != 0), 1'b1});
+    timeout = 0;
+    do begin
+      apb_read_ok(ADDR_CTRL_STATUS, rval);
+      timeout++;
+      if (timeout > 5000) begin
+        fail_msg($sformatf("%s init timeout! STATUS=0x%08h", bin_name, rval));
+        return;
+      end
+    end while (!rval[0]);
+
+    // Run full 5-stage PHY Hardware Training (sequential per-rank + dynamic CL/CWL + CA parity active!)
+    apb_write_ok(ADDR_PHY_CTRL, 32'h0000_007F);
+    timeout = 0;
+    do begin
+      apb_read_ok(ADDR_PHY_STATUS, rval);
+      timeout++;
+      if (timeout > 15000) begin
+        fail_msg($sformatf("%s PHY training timeout! PHY_STATUS=0x%08h", bin_name, rval));
+        return;
+      end
+    end while (!rval[3]);
+    if (rval[4]) fail_msg($sformatf("%s PHY training reported sts_train_err=1!", bin_name));
+
+    for (int l = 0; l < PHY_DM_W; l++) begin
+      apb_write_ok(ADDR_PHY_LANE_SEL, 32'(l));
+      apb_read_ok(ADDR_PHY_EYE_MARGIN, eye_val);
+      if (eye_val[15:8] <= eye_val[7:0]) fail_msg($sformatf("%s lane %0d bad RD eye", bin_name, l));
+      if (eye_val[31:24] <= eye_val[23:16]) fail_msg($sformatf("%s lane %0d bad WR eye", bin_name, l));
+    end
+
+    // Verify MR1/MR3/MR6 fields were preserved across all ranks after training
+    for (int rk = 0; rk < NUM_RANKS; rk++) begin
+      if (u_dram.mr1[rk][6:0] !== mr1_val[6:0] || u_dram.mr1[rk][7] !== 1'b0)
+        fail_msg($sformatf("%s rk=%0d MR1 not preserved/restored: 0x%04h", bin_name, rk, u_dram.mr1[rk]));
+      if (u_dram.mr3[rk][13:3] !== mr3_val[13:3] || u_dram.mr3[rk][2] !== 1'b0)
+        fail_msg($sformatf("%s rk=%0d MR3 not preserved/restored: 0x%04h", bin_name, rk, u_dram.mr3[rk]));
+      if (u_dram.mr6[rk][13:10] !== mr6_val[13:10] || u_dram.mr6[rk][7] !== 1'b0)
+        fail_msg($sformatf("%s rk=%0d MR6 not preserved/restored: 0x%04h", bin_name, rk, u_dram.mr6[rk]));
+    end
+
+    // Run AXI4 burst & partial-strobe R/W across all ranks & bank groups (tests tRTRS on 2-rank!)
+    for (int rk = 0; rk < NUM_RANKS; rk++) begin
+      for (int b = 0; b < 4; b++) begin
+        logic [AXI_ADDR_W-1:0] a;
+        logic [AXI_DATA_W-1:0] wd[], rd[];
+        logic [AXI_STRB_W-1:0] ws[];
+        logic [1:0] resp;
+        a = (AXI_ADDR_W'(rk) << rk_shift) | AXI_ADDR_W'('h1000 + b * 1024);
+        wd = new[4]; ws = new[4];
+        for (int i = 0; i < 4; i++) begin
+          wd[i] = AXI_DATA_W'({32'hB100_0000 + (cl_ck << 16) + (rk << 8) + (b << 4) + i,
+                               32'hC0DE_0000 + (cwl_ck << 16) + (b << 4) + i});
+          ws[i] = {AXI_STRB_W{1'b1}};
+        end
+        axi_write_burst(b % NUM_PORTS, AXI_ID_W'(b + 1), a, 4, 3'(FULL_SIZE), 2'b01, 4'd6, wd, ws, resp, 1'b1);
+        if (resp != 2'b00) fail_msg($sformatf("%s rk=%0d burst WR failed", bin_name, rk));
+      end
+    end
+    // Interleaved cross-rank reads & writes to exercise tRTRS turnaround
+    for (int b = 0; b < 4; b++) begin
+      for (int rk = 0; rk < NUM_RANKS; rk++) begin
+        logic [AXI_ADDR_W-1:0] a;
+        logic [AXI_DATA_W-1:0] rd[];
+        logic [1:0] resp;
+        a = (AXI_ADDR_W'(rk) << rk_shift) | AXI_ADDR_W'('h1000 + b * 1024);
+        axi_read_burst(b % NUM_PORTS, AXI_ID_W'(b + 1), a, 4, 3'(FULL_SIZE), 2'b01, 4'd6, rd, resp, 1'b1);
+        if (resp != 2'b00) fail_msg($sformatf("%s rk=%0d burst RD failed", bin_name, rk));
+      end
+    end
+
+    // Explicit concurrent back-to-back cross-rank CAS turnaround stress (RD->RD, WR->RD, WR->WR, RD->WR)
+    if (NUM_RANKS > 1 && NUM_PORTS >= 2) begin
+      logic [AXI_ADDR_W-1:0] a_rk0, a_rk1;
+      a_rk0 = AXI_ADDR_W'('h1000);
+      a_rk1 = (AXI_ADDR_W'(1) << rk_shift) | AXI_ADDR_W'('h1400);
+      // 1) RD(rk0) <-> RD(rk1) simultaneous multi-port back-to-back
+      fork
+        axi_rd_word_chk(0, a_rk0);
+        axi_rd_word_chk(1, a_rk1);
+      join
+      // 2) WR(rk0) <-> WR(rk1) simultaneous multi-port back-to-back
+      fork
+        axi_wr_word(0, a_rk0, AXI_DATA_W'(64'hA0A0_0001_5A5A_0001));
+        axi_wr_word(1, a_rk1, AXI_DATA_W'(64'hB1B1_0002_A5A5_0002));
+      join
+      // 3) WR(rk0) <-> RD(rk1) simultaneous multi-port back-to-back
+      fork
+        axi_wr_word(0, a_rk0, AXI_DATA_W'(64'hC2C2_0003_1234_5678));
+        axi_rd_word_chk(1, a_rk1);
+      join
+      // 4) RD(rk0) <-> WR(rk1) simultaneous multi-port back-to-back
+      fork
+        axi_rd_word_chk(0, a_rk0);
+        axi_wr_word(1, a_rk1, AXI_DATA_W'(64'hD3D3_0004_8765_4321));
+      join
+      axi_rd_word_chk(0, a_rk0);
+      axi_rd_word_chk(1, a_rk1);
+    end
+  endtask
+
+  task automatic test_speed_bins_parity();
+    logic [31:0] rval;
+    logic se;
+    int timeout;
+
+    $display("=== Running TEST: speed_bins_parity ===");
+
+    // 1. Dedicated DFT Collar Verification (scan reset bypass + scan_en toggle + dft_rst_n reset)
+    dfi_rst_n <= 1'b0;
+    repeat (8) @(posedge dfi_clk);
+    dfi_rst_n <= 1'b1;
+    repeat (4) @(posedge dfi_clk);
+
+    apb_write_ok(ADDR_CTRL_QOS_CFG, 32'hA5A5_5A5A);
+    dft_scan_mode <= 1'b1;
+    dft_rst_n     <= 1'b1;
+    @(posedge dfi_clk);
+    dfi_rst_n     <= 1'b0; // Functional reset asserted while in scan mode -> bypassed!
+    repeat (4) @(posedge dfi_clk);
+    dfi_rst_n     <= 1'b1;
+    @(posedge dfi_clk);
+    apb_read_ok(ADDR_CTRL_QOS_CFG, rval);
+    if (rval !== 32'hA5A5_5A5A) fail_msg("DFT scan_mode=1 did not bypass dfi_rst_n=0");
+
+    dft_scan_en <= 1'b1;
+    apb_read(12'h400, rval, se);
+    if (!se || rval[0] !== 1'b1) fail_msg("DFT scan_en=1 observability check failed");
+    dft_scan_en <= 1'b0;
+    apb_read(12'h400, rval, se);
+    if (!se || rval[0] !== 1'b0) fail_msg("DFT scan_en=0 observability check failed");
+
+    dft_rst_n <= 1'b0; // Scan reset asserted -> resets DUT!
+    repeat (4) @(posedge dfi_clk);
+    dft_rst_n     <= 1'b1;
+    dft_scan_mode <= 1'b0;
+    repeat (2) @(posedge dfi_clk);
+    apb_read_ok(ADDR_CTRL_QOS_CFG, rval);
+    if (rval !== 32'h0820_0404) fail_msg("DFT dft_rst_n=0 did not reset DUT");
+
+    // 2. DDR4-1600 (CL=12, CWL=9 [tx_ck_phase=1], CA Parity=4 CK)
+    run_single_speed_bin(
+      "DDR4-1600",
+      8'd12, 8'd9,                   // CL=12, CWL=9
+      8'd12, 8'd12, 8'd28, 8'd39,    // tRCD=12, tRP=12, tRAS=28, tRC=39
+      8'd5,  8'd6,  8'd9,            // tCCD_L=5, tWTR_L=6, tRTW=9
+      8'd6,  8'd12, 8'd8,            // tRTP=6, tWR=12, trddata_en=8
+      16'h0315, 16'h0101,            // MR0(CL12/WR12/OTF), MR1(DLL_EN)
+      16'h0200, 16'h0000,            // MR2(CWL9), MR3(serial MPR)
+      16'h0401, 16'h0418             // MR5(DM_ON + CA_PAR_4CK), MR6
+    );
+
+    // 2b. DDR4-1866 (CL=12, CWL=10 [tx_ck_phase=2], CA Parity=4 CK)
+    run_single_speed_bin(
+      "DDR4-1866",
+      8'd12, 8'd10,                  // CL=12, CWL=10 (mod-4 = 2!)
+      8'd13, 8'd13, 8'd32, 8'd45,    // tRCD=13, tRP=13, tRAS=32, tRC=45
+      8'd5,  8'd7,  8'd9,            // tCCD_L=5, tWTR_L=7, tRTW=9
+      8'd7,  8'd14, 8'd8,            // tRTP=7, tWR=14, trddata_en=8
+      16'h0515, 16'h0101,            // MR0(CL12/WR14/OTF), MR1(DLL_EN)
+      16'h0208, 16'h0000,            // MR2(CWL10), MR3(serial MPR)
+      16'h0401, 16'h0418             // MR5(DM_ON + CA_PAR_4CK), MR6
+    );
+
+    // 3. DDR4-2133 (CL=16, CWL=11, Parallel MPR MR3=0x0800, CA Parity=4 CK)
+    run_single_speed_bin(
+      "DDR4-2133",
+      8'd16, 8'd11,                  // CL=16, CWL=11
+      8'd15, 8'd15, 8'd35, 8'd50,    // tRCD=15, tRP=15, tRAS=35, tRC=50
+      8'd6,  8'd8,  8'd11,           // tCCD_L=6, tWTR_L=8, tRTW=11
+      8'd8,  8'd16, 8'd12,           // tRTP=8, tWR=16, trddata_en=12
+      16'h0735, 16'h0101,            // MR0(CL16/WR16/OTF), MR1(DLL_EN)
+      16'h0210, 16'h0800,            // MR2(CWL11), MR3(parallel MPR fmt!)
+      16'h0401, 16'h0418             // MR5(DM_ON + CA_PAR_4CK), MR6
+    );
+
+    // 4. DDR4-2400 (CL=16, CWL=12, CA Parity=4 CK)
+    run_single_speed_bin(
+      "DDR4-2400",
+      8'd16, 8'd12,                  // CL=16, CWL=12
+      8'd16, 8'd16, 8'd39, 8'd55,    // tRCD=16, tRP=16, tRAS=39, tRC=55
+      8'd6,  8'd9,  8'd10,           // tCCD_L=6, tWTR_L=9, tRTW=10
+      8'd9,  8'd18, 8'd12,           // tRTP=9, tWR=18, trddata_en=12
+      16'h0935, 16'h0101,            // MR0(CL16/WR18/OTF), MR1(DLL_EN)
+      16'h0218, 16'h0000,            // MR2(CWL12), MR3
+      16'h0401, 16'h0418             // MR5(DM_ON + CA_PAR_4CK), MR6
+    );
+
+    if (u_dram.ca_parity_err_cnt != 0) begin
+      fail_msg($sformatf("Unexpected CA parity errors before injection: %0d", u_dram.ca_parity_err_cnt));
+    end
+
+    // 5. End-to-End CA Parity Error Injection -> DRAM ALERT_n -> PHY Sync -> Controller IRQ!
+    apb_write_ok(ADDR_CTRL_IRQ_EN,   32'h0000_001F);
+    apb_write_ok(ADDR_CTRL_IRQ_STAT, 32'h0000_001F); // W1C clear all pending IRQs
+    repeat (2) @(posedge dfi_clk);
+    if (irq) fail_msg("Expected irq=0 after W1C clear before parity injection");
+
+    u_dram.arm_ca_parity_err_injection();
+    // Issue SW_CMD PREA on rank 0 -> triggers single-bit CA parity error at DRAM pin!
+    apb_write_ok(ADDR_CTRL_SW_CMD, {7'd0, 17'd0, 1'b0, 3'd0, 3'd4, 1'b1});
+    timeout = 0;
+    do begin
+      apb_read_ok(ADDR_CTRL_SW_CMD, rval);
+      timeout++;
+    end while (rval[0] && timeout < 1000);
+
+    // Wait for 4 CK parity latency + 16 CK alert_n pulse + 2-FF PHY sync
+    repeat (12) @(posedge dfi_clk);
+    if (u_dram.ca_parity_err_cnt != 1) begin
+      fail_msg($sformatf("Expected ca_parity_err_cnt==1 after injection, got %0d", u_dram.ca_parity_err_cnt));
+    end
+    if (u_dram.mr5[0][4] !== 1'b1) begin
+      fail_msg("Expected DRAM MR5[4] CA Parity Error Status bit == 1");
+    end
+
+    apb_read_ok(ADDR_CTRL_IRQ_STAT, rval);
+    $display("[TB] After CA Parity Error Injection: CTRL_IRQ_STAT=0x%08h irq=%b MR5=0x%04h",
+             rval, irq, u_dram.mr5[0]);
+    if (!rval[4] || !irq) begin
+      fail_msg($sformatf("Expected alert_n IRQ (bit 4) on CA parity error, got stat=0x%08h irq=%b", rval, irq));
+    end
+
+    // Clear DRAM MR5[4] parity status via SW_CMD MRS and W1C clear controller alert IRQ
+    apb_write_ok(ADDR_CTRL_SW_CMD, {7'd0, 3'd0, 14'h0401, 1'b0, 3'd5, 3'd0, 1'b1});
+    timeout = 0;
+    do begin apb_read_ok(ADDR_CTRL_SW_CMD, rval); timeout++; end while (rval[0] && timeout < 1000);
+    apb_write_ok(ADDR_CTRL_IRQ_STAT, 32'h0000_0010);
+    repeat (2) @(posedge dfi_clk);
+    if (irq) fail_msg("Expected irq=0 after clearing CA parity alert_n IRQ");
+
+    // Verify clean post-recovery AXI write & readback
+    axi_wr_word(0, AXI_ADDR_W'('h3000), 64'hCA00_9A21_7788_99AA);
+    axi_rd_word_chk(0, AXI_ADDR_W'('h3000));
+  endtask
+
+  // ---------------------------------------------------------------------------
   // Main Test Dispatcher & Final Self-Checking Verdict
   // ---------------------------------------------------------------------------
   initial begin
@@ -2626,6 +3234,7 @@ module tb_ddr4_subsys;
       "ecc_all_bits_and_scrub": test_ecc_all_bits_and_scrub();
       "phy_train_corners":      test_phy_train_corners();
       "maint_fsm_corners":      test_maint_fsm_corners();
+      "speed_bins_parity":      test_speed_bins_parity();
       default: begin
         fail_msg($sformatf("Unknown +TEST=%s", test_name));
       end

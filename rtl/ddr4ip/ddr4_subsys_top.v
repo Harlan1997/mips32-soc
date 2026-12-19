@@ -40,6 +40,11 @@ module ddr4_subsys_top #(
     input  wire                                  dfi_clk,
     input  wire                                  dfi_rst_n,
 
+    // Commercial ASIC DFT Scan / Reset Collar
+    input  wire                                  dft_scan_mode,
+    input  wire                                  dft_scan_en,
+    input  wire                                  dft_rst_n,
+
     // Unified APB3 CSR Slave Interface (0x000-0x1FF Ctrl, 0x200-0x3FF PHY)
     input  wire                                  psel,
     input  wire                                  penable,
@@ -112,6 +117,12 @@ module ddr4_subsys_top #(
 );
 
     //--------------------------------------------------------------------------
+    // DFT Scan / Reset Collar
+    //--------------------------------------------------------------------------
+    wire        sys_rst_n    = dft_scan_mode ? dft_rst_n : dfi_rst_n;
+    wire        dft_scan_obs = dft_scan_mode & dft_scan_en;
+
+    //--------------------------------------------------------------------------
     // APB3 Address Decoder: 0x000-0x1FF -> Controller, 0x200-0x3FF -> PHY
     //--------------------------------------------------------------------------
     wire        sel_ctrl = psel && (paddr[11:9] == 3'b000);
@@ -122,11 +133,11 @@ module ddr4_subsys_top #(
     wire        ctrl_pslverr, phy_pslverr;
 
     assign prdata  = sel_ctrl ? ctrl_prdata  :
-                     sel_phy  ? phy_prdata   : 32'd0;
+                     sel_phy  ? phy_prdata   : {31'd0, dft_scan_obs};
     assign pready  = sel_ctrl ? ctrl_pready  :
                      sel_phy  ? phy_pready   : 1'b1;
     assign pslverr = sel_ctrl ? ctrl_pslverr :
-                     sel_phy  ? phy_pslverr  : psel;
+                     sel_phy  ? phy_pslverr  : (psel & penable);
 
     //--------------------------------------------------------------------------
     // Internal DFI 4.0 (1:4) Bus
@@ -166,6 +177,13 @@ module ddr4_subsys_top #(
     wire [3:0]             dfi_parity_in;
     wire                   dfi_alert_n;
 
+    // Controller -> PHY Speed-Bin & Mode Register Mirror
+    wire [7:0]             ctrl_cfg_cl;
+    wire [7:0]             ctrl_cfg_cwl;
+    wire [13:0]            ctrl_cfg_mr1;
+    wire [13:0]            ctrl_cfg_mr3;
+    wire [13:0]            ctrl_cfg_mr6;
+
     //--------------------------------------------------------------------------
     // DDR4 Controller Instance
     //--------------------------------------------------------------------------
@@ -186,7 +204,7 @@ module ddr4_subsys_top #(
         .CMD_Q_DEPTH (CMD_Q_DEPTH)
     ) u_ctrl (
         .dfi_clk              (dfi_clk),
-        .dfi_rst_n            (dfi_rst_n),
+        .dfi_rst_n            (sys_rst_n),
         .psel                 (sel_ctrl),
         .penable              (penable),
         .pwrite               (pwrite),
@@ -259,7 +277,12 @@ module ddr4_subsys_top #(
         .dfi_lp_ack           (dfi_lp_ack),
         .dfi_dram_clk_disable (dfi_dram_clk_disable),
         .dfi_parity_in        (dfi_parity_in),
-        .dfi_alert_n          (dfi_alert_n)
+        .dfi_alert_n          (dfi_alert_n),
+        .ctrl_cfg_cl          (ctrl_cfg_cl),
+        .ctrl_cfg_cwl         (ctrl_cfg_cwl),
+        .ctrl_cfg_mr1         (ctrl_cfg_mr1),
+        .ctrl_cfg_mr3         (ctrl_cfg_mr3),
+        .ctrl_cfg_mr6         (ctrl_cfg_mr6)
     );
 
     //--------------------------------------------------------------------------
@@ -287,7 +310,7 @@ module ddr4_subsys_top #(
         .SIM_VREF_HALF_W  (SIM_VREF_HALF_W)
     ) u_phy (
         .dfi_clk              (dfi_clk),
-        .dfi_rst_n            (dfi_rst_n),
+        .dfi_rst_n            (sys_rst_n),
         .psel                 (sel_phy),
         .penable              (penable),
         .pwrite               (pwrite),
@@ -327,6 +350,11 @@ module ddr4_subsys_top #(
         .dfi_dram_clk_disable (dfi_dram_clk_disable),
         .dfi_parity_in        (dfi_parity_in),
         .dfi_alert_n          (dfi_alert_n),
+        .ctrl_cfg_cl          (ctrl_cfg_cl),
+        .ctrl_cfg_cwl         (ctrl_cfg_cwl),
+        .ctrl_cfg_mr1         (ctrl_cfg_mr1),
+        .ctrl_cfg_mr3         (ctrl_cfg_mr3),
+        .ctrl_cfg_mr6         (ctrl_cfg_mr6),
         .ddr_ck_t             (ddr_ck_t),
         .ddr_ck_c             (ddr_ck_c),
         .ddr_cke              (ddr_cke),

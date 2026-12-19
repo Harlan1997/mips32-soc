@@ -371,7 +371,450 @@ module soc_memory_subsystem #(
     wire ddr4_ecc_correctable_error_i, ddr4_ecc_uncorrectable_error_i;
     wire [15:0] ddr4_error_code_i;
     wire ddr4_last_row_hit_i, ddr4_last_row_miss_i;
+`ifdef SOC_USE_COMMERCIAL_DDR4_IP
+    // ---- Commercial ASIC DDR4 IP Integration (`ddr4_subsys_top`, x32 + 8b ECC = x40) ----
+`ifdef SOC_USE_L2_CACHE
+    wire [3:0]  ddr_l2m_awid, ddr_l2m_arid, ddr_l2m_bid, ddr_l2m_rid;
+    wire [31:0] ddr_l2m_awaddr, ddr_l2m_araddr, ddr_l2m_wdata, ddr_l2m_rdata;
+    wire [7:0]  ddr_l2m_awlen, ddr_l2m_arlen;
+    wire [2:0]  ddr_l2m_awsize, ddr_l2m_arsize;
+    wire [1:0]  ddr_l2m_awburst, ddr_l2m_arburst, ddr_l2m_bresp, ddr_l2m_rresp;
+    wire [3:0]  ddr_l2m_wstrb;
+    wire        ddr_l2m_awvalid, ddr_l2m_awready, ddr_l2m_wvalid, ddr_l2m_wready, ddr_l2m_wlast;
+    wire        ddr_l2m_bvalid, ddr_l2m_bready, ddr_l2m_arvalid, ddr_l2m_arready;
+    wire        ddr_l2m_rvalid, ddr_l2m_rready, ddr_l2m_rlast;
+    wire        ddr_coh_snoop_valid = coh_snoop_valid &&
+                                      (coh_snoop_addr >= DDR_BASE_ADDR) &&
+                                      (coh_snoop_addr < (DDR_BASE_ADDR + 32'h0800_0000));
+
+    l2_cache #(
+        .SIZE_BYTES (131072),
+        .LINE_BYTES (32),
+        .WAYS       (8),
+        .ID_WIDTH   (4),
+        .ADDR_WIDTH (32),
+        .DATA_WIDTH (32)
+    ) u_ddr_l2_cache (
+        .clk         (clk),
+        .por_n       (por_n),
+        .rst_n       (rst_n),
+        .mbist_mode  (mbist_mode),
+        .s_awid      (s3_awid),
+        .s_awaddr    (s3_awaddr),
+        .s_awlen     (s3_awlen),
+        .s_awsize    (s3_awsize),
+        .s_awburst   (s3_awburst),
+        .s_awcache   (s3_awcache),
+        .s_awvalid   (s3_awvalid),
+        .s_awready   (s3_awready),
+        .s_wdata     (s3_wdata),
+        .s_wstrb     (s3_wstrb),
+        .s_wlast     (s3_wlast),
+        .s_wvalid    (s3_wvalid),
+        .s_wready    (s3_wready),
+        .s_bid       (s3_bid),
+        .s_bresp     (s3_bresp),
+        .s_bvalid    (s3_bvalid),
+        .s_bready    (s3_bready),
+        .s_arid      (s3_arid),
+        .s_araddr    (s3_araddr),
+        .s_arlen     (s3_arlen),
+        .s_arsize    (s3_arsize),
+        .s_arburst   (s3_arburst),
+        .s_arcache   (s3_arcache),
+        .s_arvalid   (s3_arvalid),
+        .s_arready   (s3_arready),
+        .s_rid       (s3_rid),
+        .s_rdata     (s3_rdata),
+        .s_rresp     (s3_rresp),
+        .s_rlast     (s3_rlast),
+        .s_rvalid    (s3_rvalid),
+        .s_rready    (s3_rready),
+        .m_awid      (ddr_l2m_awid),
+        .m_awaddr    (ddr_l2m_awaddr),
+        .m_awlen     (ddr_l2m_awlen),
+        .m_awsize    (ddr_l2m_awsize),
+        .m_awburst   (ddr_l2m_awburst),
+        .m_awvalid   (ddr_l2m_awvalid),
+        .m_awready   (ddr_l2m_awready),
+        .m_wdata     (ddr_l2m_wdata),
+        .m_wstrb     (ddr_l2m_wstrb),
+        .m_wlast     (ddr_l2m_wlast),
+        .m_wvalid    (ddr_l2m_wvalid),
+        .m_wready    (ddr_l2m_wready),
+        .m_bid       (ddr_l2m_bid),
+        .m_bresp     (ddr_l2m_bresp),
+        .m_bvalid    (ddr_l2m_bvalid),
+        .m_bready    (ddr_l2m_bready),
+        .m_arid      (ddr_l2m_arid),
+        .m_araddr    (ddr_l2m_araddr),
+        .m_arlen     (ddr_l2m_arlen),
+        .m_arsize    (ddr_l2m_arsize),
+        .m_arburst   (ddr_l2m_arburst),
+        .m_arvalid   (ddr_l2m_arvalid),
+        .m_arready   (ddr_l2m_arready),
+        .m_rid       (ddr_l2m_rid),
+        .m_rdata     (ddr_l2m_rdata),
+        .m_rresp     (ddr_l2m_rresp),
+        .m_rlast     (ddr_l2m_rlast),
+        .m_rvalid    (ddr_l2m_rvalid),
+        .m_rready    (ddr_l2m_rready),
+        .snoop_addr  (coh_snoop_addr),
+        .snoop_valid (ddr_coh_snoop_valid),
+        .snoop_ack   (),
+        .snoop_hit   ()
+    );
+`else
+    wire [3:0]  ddr_l2m_awid    = s3_awid;
+    wire [31:0] ddr_l2m_awaddr  = s3_awaddr;
+    wire [7:0]  ddr_l2m_awlen   = s3_awlen;
+    wire [2:0]  ddr_l2m_awsize  = s3_awsize;
+    wire [1:0]  ddr_l2m_awburst = s3_awburst;
+    wire        ddr_l2m_awvalid = s3_awvalid;
+    wire        ddr_l2m_awready;
+    assign      s3_awready      = ddr_l2m_awready;
+    wire [31:0] ddr_l2m_wdata   = s3_wdata;
+    wire [3:0]  ddr_l2m_wstrb   = s3_wstrb;
+    wire        ddr_l2m_wlast   = s3_wlast;
+    wire        ddr_l2m_wvalid  = s3_wvalid;
+    wire        ddr_l2m_wready;
+    assign      s3_wready       = ddr_l2m_wready;
+    wire [3:0]  ddr_l2m_bid;
+    wire [1:0]  ddr_l2m_bresp;
+    wire        ddr_l2m_bvalid;
+    assign      s3_bid          = ddr_l2m_bid;
+    assign      s3_bresp        = ddr_l2m_bresp;
+    assign      s3_bvalid       = ddr_l2m_bvalid;
+    wire        ddr_l2m_bready  = s3_bready;
+    wire [3:0]  ddr_l2m_arid    = s3_arid;
+    wire [31:0] ddr_l2m_araddr  = s3_araddr;
+    wire [7:0]  ddr_l2m_arlen   = s3_arlen;
+    wire [2:0]  ddr_l2m_arsize  = s3_arsize;
+    wire [1:0]  ddr_l2m_arburst = s3_arburst;
+    wire        ddr_l2m_arvalid = s3_arvalid;
+    wire        ddr_l2m_arready;
+    assign      s3_arready      = ddr_l2m_arready;
+    wire [3:0]  ddr_l2m_rid;
+    wire [31:0] ddr_l2m_rdata;
+    wire [1:0]  ddr_l2m_rresp;
+    wire        ddr_l2m_rlast;
+    wire        ddr_l2m_rvalid;
+    assign      s3_rid          = ddr_l2m_rid;
+    assign      s3_rdata        = ddr_l2m_rdata;
+    assign      s3_rresp        = ddr_l2m_rresp;
+    assign      s3_rlast        = ddr_l2m_rlast;
+    assign      s3_rvalid       = ddr_l2m_rvalid;
+    wire        ddr_l2m_rready  = s3_rready;
+`endif
+
+    // Mask off SOC_DDR_BASE (0x0800_0000..0x0FFF_FFFF -> 128 MB 0-based byte offset 0x0000_0000..0x07FF_FFFF)
+    wire [31:0] ddr4ip_axi_awaddr = {5'd0, ddr_l2m_awaddr[26:0]};
+    wire [31:0] ddr4ip_axi_araddr = {5'd0, ddr_l2m_araddr[26:0]};
+
+    // Map 8-bit SoC APB window (0x4000_6100..0x4000_61FF) to 12-bit IP CSR space:
+    //   0x00..0x7F -> 0x000..0x07F (Controller CSRs: CTRL_ID..PERF_MISS)
+    //   0x80..0xFF -> 0x200..0x27F (PHY CSRs: PHY_ID..PHY_VT_CFG)
+    wire [11:0] cpu_ddr4ip_paddr = ddr4_cfg_paddr[7] ? {5'b00100, ddr4_cfg_paddr[6:0]}
+                                                     : {5'b00000, ddr4_cfg_paddr[6:0]};
+
+    // Synthesizable Boot Auto-Init & Non-Intrusive Status Poller APB3 Shim:
+    // Automatically writes CTRL_IRQ_EN (ECC IRQs) and CTRL_CFG (zqcs_en | fast_init | ecc_en | init_start)
+    // after reset unless SOC_DDR4IP_MANUAL_INIT is defined, then hands APB3 control to ddr4_cfg_p*
+    // while polling CTRL_STATUS during idle bus intervals to keep SoC status lines live.
+`ifdef SOC_DDR4IP_NO_FAST_INIT
+    localparam DDR4IP_BOOT_FAST_INIT = 1'b0;
+`elsif SYNTHESIS
+    localparam DDR4IP_BOOT_FAST_INIT = (DDR_FAST_MODE != 1'b0);
+`else
+    localparam DDR4IP_BOOT_FAST_INIT = 1'b1;
+`endif
+
+    localparam [2:0] SHIM_IRQ_SETUP   = 3'd0;
+    localparam [2:0] SHIM_IRQ_ACCESS  = 3'd1;
+    localparam [2:0] SHIM_CFG_SETUP   = 3'd2;
+    localparam [2:0] SHIM_CFG_ACCESS  = 3'd3;
+    localparam [2:0] SHIM_IDLE        = 3'd4;
+    localparam [2:0] SHIM_POLL_SETUP  = 3'd5;
+    localparam [2:0] SHIM_POLL_ACCESS = 3'd6;
+
+    reg [2:0]  shim_state;
+    reg [4:0]  shim_poll_timer;
+    reg        cpu_need_setup;
+    reg        ddr4ip_init_done_r;
+    reg        ddr4ip_dfi_init_r;
+    reg        ddr4ip_sr_active_r;
+    reg        ddr4ip_ref_busy_r;
+    reg        ddr4ip_fatal_err_r;
+
+    wire [31:0] ddr4ip_prdata;
+    wire        ddr4ip_pready;
+    wire        ddr4ip_pslverr;
+    wire        ddr4ip_irq;
+    wire        ddr4ip_irq_ecc_corr;
+    wire        ddr4ip_irq_ecc_uncorr;
+
+    wire shim_owns_apb = (shim_state != SHIM_IDLE);
+    wire shim_penable  = (shim_state == SHIM_IRQ_ACCESS) ||
+                         (shim_state == SHIM_CFG_ACCESS) ||
+                         (shim_state == SHIM_POLL_ACCESS);
+    wire shim_pwrite   = (shim_state == SHIM_IRQ_SETUP)  ||
+                         (shim_state == SHIM_IRQ_ACCESS) ||
+                         (shim_state == SHIM_CFG_SETUP)  ||
+                         (shim_state == SHIM_CFG_ACCESS);
+    wire [11:0] shim_paddr  = ((shim_state == SHIM_IRQ_SETUP) || (shim_state == SHIM_IRQ_ACCESS)) ? 12'h058 :
+                              ((shim_state == SHIM_CFG_SETUP) || (shim_state == SHIM_CFG_ACCESS)) ? 12'h004 :
+                                                                                                    12'h008;
+    wire [31:0] shim_pwdata = ((shim_state == SHIM_IRQ_SETUP) || (shim_state == SHIM_IRQ_ACCESS)) ? 32'h0000_0006 :
+                              {19'd0, 1'b1, 4'd0, DDR4IP_BOOT_FAST_INIT, 5'd0, 1'b1, 1'b1};
+
+    wire        ddr4ip_psel    = shim_owns_apb ? 1'b1         : ddr4_cfg_psel;
+    wire        ddr4ip_penable = shim_owns_apb ? shim_penable : (ddr4_cfg_penable && !cpu_need_setup);
+    wire        ddr4ip_pwrite  = shim_owns_apb ? shim_pwrite  : ddr4_cfg_pwrite;
+    wire [11:0] ddr4ip_paddr   = shim_owns_apb ? shim_paddr   : cpu_ddr4ip_paddr;
+    wire [31:0] ddr4ip_pwdata  = shim_owns_apb ? shim_pwdata  : ddr4_cfg_pwdata;
+
+    assign ddr4_cfg_prdata  = ddr4ip_prdata;
+    assign ddr4_cfg_pready  = (!shim_owns_apb) && (!cpu_need_setup) && ddr4ip_pready;
+    assign ddr4_cfg_pslverr = (!shim_owns_apb) && (!cpu_need_setup) && ddr4ip_pslverr;
+
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+`ifdef SOC_DDR4IP_MANUAL_INIT
+            shim_state         <= SHIM_IDLE;
+`else
+            shim_state         <= SHIM_IRQ_SETUP;
+`endif
+            shim_poll_timer    <= 5'd0;
+            cpu_need_setup     <= 1'b0;
+            ddr4ip_init_done_r <= 1'b0;
+            ddr4ip_dfi_init_r  <= 1'b0;
+            ddr4ip_sr_active_r <= 1'b0;
+            ddr4ip_ref_busy_r  <= 1'b0;
+            ddr4ip_fatal_err_r <= 1'b0;
+        end else begin
+            if (shim_owns_apb && ddr4_cfg_psel) begin
+                cpu_need_setup <= 1'b1;
+            end else if (!shim_owns_apb && cpu_need_setup) begin
+                cpu_need_setup <= 1'b0;
+            end
+
+            // Capture live CTRL_STATUS (0x008) on either background poll or CPU read
+            if (ddr4ip_psel && ddr4ip_penable && !ddr4ip_pwrite &&
+                ddr4ip_pready && (ddr4ip_paddr == 12'h008)) begin
+                ddr4ip_init_done_r <= ddr4ip_prdata[0];
+                ddr4ip_dfi_init_r  <= ddr4ip_prdata[1];
+                ddr4ip_sr_active_r <= ddr4ip_prdata[2];
+                ddr4ip_ref_busy_r  <= ddr4ip_prdata[4];
+                ddr4ip_fatal_err_r <= ddr4ip_prdata[7];
+            end
+
+            case (shim_state)
+                SHIM_IRQ_SETUP: begin
+                    shim_state <= SHIM_IRQ_ACCESS;
+                end
+                SHIM_IRQ_ACCESS: begin
+                    if (ddr4ip_pready) shim_state <= SHIM_CFG_SETUP;
+                end
+                SHIM_CFG_SETUP: begin
+                    shim_state <= SHIM_CFG_ACCESS;
+                end
+                SHIM_CFG_ACCESS: begin
+                    if (ddr4ip_pready) begin
+                        shim_poll_timer <= 5'd0;
+                        shim_state      <= ddr4_cfg_psel ? SHIM_IDLE : SHIM_POLL_SETUP;
+                    end
+                end
+                SHIM_IDLE: begin
+                    if (!ddr4_cfg_psel && !cpu_need_setup) begin
+                        if (!ddr4ip_init_done_r || (shim_poll_timer == 5'h1F)) begin
+                            shim_poll_timer <= 5'd0;
+                            shim_state      <= SHIM_POLL_SETUP;
+                        end else begin
+                            shim_poll_timer <= shim_poll_timer + 5'd1;
+                        end
+                    end
+                end
+                SHIM_POLL_SETUP: begin
+                    shim_state <= SHIM_POLL_ACCESS;
+                end
+                SHIM_POLL_ACCESS: begin
+                    if (ddr4ip_pready) shim_state <= SHIM_IDLE;
+                end
+                default: begin
+                    shim_state <= SHIM_IDLE;
+                end
+            endcase
+        end
+    end
+
+    assign ddr4_ctrl_present_i            = 1'b1;
+    assign ddr4_init_done_i               = ddr4ip_init_done_r;
+    assign ddr4_training_done_i           = ddr4ip_init_done_r & ddr4ip_dfi_init_r;
+    assign ddr4_refresh_busy_i            = ddr4ip_ref_busy_r;
+    assign ddr4_fatal_error_i             = ENABLE_DDR4_STATUS_FATAL | ddr4ip_fatal_err_r;
+    assign ddr4_ecc_correctable_error_i   = ddr4ip_irq_ecc_corr;
+    assign ddr4_ecc_uncorrectable_error_i = ddr4ip_irq_ecc_uncorr;
+    assign ddr4_error_code_i              = (ENABLE_DDR4_STATUS_FATAL | ddr4ip_fatal_err_r) ? 16'h0004 : 16'h0000;
+    assign ddr4_last_row_hit_i            = 1'b0;
+    assign ddr4_last_row_miss_i           = 1'b0;
+    assign ddr4_self_refresh_active       = ddr4ip_sr_active_r | (~ddr4ip_init_done_r);
+    wire   _unused_ddr4ip_irq             = ddr4ip_irq;
+
+    // DDR4 x40 Pin Interface (32b DQ + 8b ECC = 40 DQ, 5 DQS pairs, 5 DM_n)
+    wire [0:0]  ddr4ip_ck_t;
+    wire [0:0]  ddr4ip_ck_c;
+    wire [0:0]  ddr4ip_cke;
+    wire [0:0]  ddr4ip_cs_n;
+    wire        ddr4ip_act_n;
+    wire [16:0] ddr4ip_addr;
+    wire [1:0]  ddr4ip_ba;
+    wire [1:0]  ddr4ip_bg;
+    wire [0:0]  ddr4ip_odt;
+    wire        ddr4ip_reset_n;
+    wire        ddr4ip_par;
+`ifdef SYNTHESIS
+    wire        ddr4ip_alert_n = 1'b1;
+`else
+    tri1        ddr4ip_alert_n;
+`endif
+
 `ifdef SOC_USE_DFI_DDR_SUBSYS
+`ifndef SOC_DDR4IP_INTERNAL_PINS
+    wire [23:0] ddr4ip_dq_hi;
+    wire [2:0]  ddr4ip_dqs_t_hi;
+    wire [2:0]  ddr4ip_dqs_c_hi;
+    wire [2:0]  ddr4ip_dm_n_hi;
+    wire [1:0]  ddr4ip_dm_n_lo;
+
+    assign ddr_ck_t    = ddr4ip_ck_t[0];
+    assign ddr_ck_c    = ddr4ip_ck_c[0];
+    assign ddr_cke     = ddr4ip_cke[0];
+    assign ddr_cs_n    = ddr4ip_cs_n[0];
+    assign ddr_act_n   = ddr4ip_act_n;
+    assign ddr_addr    = ddr4ip_addr;
+    assign ddr_ba      = ddr4ip_ba;
+    assign ddr_bg      = ddr4ip_bg[0];
+    assign ddr_odt     = ddr4ip_odt[0];
+    assign ddr_reset_n = ddr4ip_reset_n;
+    assign ddr_dm_n    = ddr4ip_dm_n_lo;
+`else
+    tri  [39:0] ddr4ip_dq;
+    tri  [4:0]  ddr4ip_dqs_t;
+    tri  [4:0]  ddr4ip_dqs_c;
+    tri  [4:0]  ddr4ip_dm_n;
+
+    assign ddr_ck_t    = ddr4ip_ck_t[0];
+    assign ddr_ck_c    = ddr4ip_ck_c[0];
+    assign ddr_cke     = ddr4ip_cke[0];
+    assign ddr_cs_n    = ddr4ip_cs_n[0];
+    assign ddr_act_n   = ddr4ip_act_n;
+    assign ddr_addr    = ddr4ip_addr;
+    assign ddr_ba      = ddr4ip_ba;
+    assign ddr_bg      = ddr4ip_bg[0];
+    assign ddr_odt     = ddr4ip_odt[0];
+    assign ddr_reset_n = ddr4ip_reset_n;
+    assign ddr_dm_n    = ddr4ip_dm_n[1:0];
+`endif
+`else
+    tri  [39:0] ddr4ip_dq;
+    tri  [4:0]  ddr4ip_dqs_t;
+    tri  [4:0]  ddr4ip_dqs_c;
+    tri  [4:0]  ddr4ip_dm_n;
+`endif
+
+    ddr4_subsys_top #(
+        .NUM_PORTS   (1),
+        .AXI_ID_W    (4),
+        .AXI_ADDR_W  (32),
+        .AXI_DATA_W  (32),
+        .DQ_WIDTH    (32),
+        .ECC_ENABLE  (1),
+        .NUM_RANKS   (1),
+        .BG_WIDTH    (2),
+        .BA_WIDTH    (2),
+        .ROW_WIDTH   (16),
+        .COL_WIDTH   (10),
+        .CMD_Q_DEPTH (8)
+    ) u_ddr4_subsys (
+        .dfi_clk        (clk),
+        .dfi_rst_n      (rst_n),
+        .dft_scan_mode  (1'b0),
+        .dft_scan_en    (1'b0),
+        .dft_rst_n      (rst_n),
+        .psel           (ddr4ip_psel),
+        .penable        (ddr4ip_penable),
+        .pwrite         (ddr4ip_pwrite),
+        .paddr          (ddr4ip_paddr),
+        .pwdata         (ddr4ip_pwdata),
+        .prdata         (ddr4ip_prdata),
+        .pready         (ddr4ip_pready),
+        .pslverr        (ddr4ip_pslverr),
+        .irq            (ddr4ip_irq),
+        .irq_ecc_corr   (ddr4ip_irq_ecc_corr),
+        .irq_ecc_uncorr (ddr4ip_irq_ecc_uncorr),
+        .s_axi_awid     (ddr_l2m_awid),
+        .s_axi_awaddr   (ddr4ip_axi_awaddr),
+        .s_axi_awlen    (ddr_l2m_awlen),
+        .s_axi_awsize   (ddr_l2m_awsize),
+        .s_axi_awburst  (ddr_l2m_awburst),
+        .s_axi_awqos    (4'd4),
+        .s_axi_awvalid  (ddr_l2m_awvalid),
+        .s_axi_awready  (ddr_l2m_awready),
+        .s_axi_wdata    (ddr_l2m_wdata),
+        .s_axi_wstrb    (ddr_l2m_wstrb),
+        .s_axi_wlast    (ddr_l2m_wlast),
+        .s_axi_wvalid   (ddr_l2m_wvalid),
+        .s_axi_wready   (ddr_l2m_wready),
+        .s_axi_bid      (ddr_l2m_bid),
+        .s_axi_bresp    (ddr_l2m_bresp),
+        .s_axi_bvalid   (ddr_l2m_bvalid),
+        .s_axi_bready   (ddr_l2m_bready),
+        .s_axi_arid     (ddr_l2m_arid),
+        .s_axi_araddr   (ddr4ip_axi_araddr),
+        .s_axi_arlen    (ddr_l2m_arlen),
+        .s_axi_arsize   (ddr_l2m_arsize),
+        .s_axi_arburst  (ddr_l2m_arburst),
+        .s_axi_arqos    (4'd4),
+        .s_axi_arvalid  (ddr_l2m_arvalid),
+        .s_axi_arready  (ddr_l2m_arready),
+        .s_axi_rid      (ddr_l2m_rid),
+        .s_axi_rdata    (ddr_l2m_rdata),
+        .s_axi_rresp    (ddr_l2m_rresp),
+        .s_axi_rlast    (ddr_l2m_rlast),
+        .s_axi_rvalid   (ddr_l2m_rvalid),
+        .s_axi_rready   (ddr_l2m_rready),
+        .ddr_ck_t       (ddr4ip_ck_t),
+        .ddr_ck_c       (ddr4ip_ck_c),
+        .ddr_cke        (ddr4ip_cke),
+        .ddr_cs_n       (ddr4ip_cs_n),
+        .ddr_act_n      (ddr4ip_act_n),
+        .ddr_addr       (ddr4ip_addr),
+        .ddr_ba         (ddr4ip_ba),
+        .ddr_bg         (ddr4ip_bg),
+        .ddr_odt        (ddr4ip_odt),
+        .ddr_reset_n    (ddr4ip_reset_n),
+        .ddr_par        (ddr4ip_par),
+        .ddr_alert_n    (ddr4ip_alert_n),
+`ifdef SOC_USE_DFI_DDR_SUBSYS
+`ifndef SOC_DDR4IP_INTERNAL_PINS
+        .ddr_dm_n       ({ddr4ip_dm_n_hi, ddr4ip_dm_n_lo}),
+        .ddr_dq         ({ddr4ip_dq_hi, ddr_dq}),
+        .ddr_dqs_t      ({ddr4ip_dqs_t_hi, ddr_dqs_t}),
+        .ddr_dqs_c      ({ddr4ip_dqs_c_hi, ddr_dqs_c})
+`else
+        .ddr_dm_n       (ddr4ip_dm_n),
+        .ddr_dq         (ddr4ip_dq),
+        .ddr_dqs_t      (ddr4ip_dqs_t),
+        .ddr_dqs_c      (ddr4ip_dqs_c)
+`endif
+`else
+        .ddr_dm_n       (ddr4ip_dm_n),
+        .ddr_dq         (ddr4ip_dq),
+        .ddr_dqs_t      (ddr4ip_dqs_t),
+        .ddr_dqs_c      (ddr4ip_dqs_c)
+`endif
+    );
+`elsif SOC_USE_DFI_DDR_SUBSYS
     ddr_subsys_wrapper #(
         .INJECT_FATAL (ENABLE_DDR4_STATUS_FATAL),
         .FAST_MODE    (DDR_FAST_MODE)
@@ -528,6 +971,7 @@ module soc_memory_subsystem #(
     endgenerate
 
 `ifndef SOC_USE_DFI_DDR_SUBSYS
+`ifndef SOC_USE_COMMERCIAL_DDR4_IP
     // synopsys translate_off
     task preload_ddr_hex;
         input [4095:0] hex_path;
@@ -536,6 +980,7 @@ module soc_memory_subsystem #(
         end
     endtask
     // synopsys translate_on
+`endif
 `endif
 
     // Keep the shared-pin ownership request asserted from AXI acceptance

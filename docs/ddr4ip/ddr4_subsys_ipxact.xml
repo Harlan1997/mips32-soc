@@ -1,0 +1,910 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ipxact:component
+    xmlns:ipxact="http://www.accellera.org/XMLSchema/IPXACT/1685-2014"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.accellera.org/XMLSchema/IPXACT/1685-2014 http://www.accellera.org/XMLSchema/IPXACT/1685-2014/index.xsd">
+
+  <!-- ===================================================================== -->
+  <!-- 1. VLNV Component Identification                                      -->
+  <!-- ===================================================================== -->
+  <ipxact:vendor>mips32-soc</ipxact:vendor>
+  <ipxact:library>memory_ip</ipxact:library>
+  <ipxact:name>ddr4_subsys_top</ipxact:name>
+  <ipxact:version>1.0</ipxact:version>
+  <ipxact:description>Commercial TSMC N28 DDR4-1600/1866/2133/2400 Memory Controller + DFI 4.0 (1:4) Digital PHY Subsystem IP with Multi-Port QoS AXI4 Slave, SECDED Hsiao ECC &amp; Hardware Scrubber, 5-Stage Hardware PHY Training Engine, LFSR Loopback BIST, and Unified APB3 CSR Interface.</ipxact:description>
+
+  <!-- ===================================================================== -->
+  <!-- 2. Bus Interfaces                                                     -->
+  <!-- ===================================================================== -->
+  <ipxact:busInterfaces>
+
+    <!-- 2.1 Unified APB3 CSR Slave -->
+    <ipxact:busInterface>
+      <ipxact:name>APB3_CSR</ipxact:name>
+      <ipxact:description>Unified AMBA 3 APB v1.0 Control &amp; Status Register Slave (0x000-0x1FF Controller, 0x200-0x3FF PHY)</ipxact:description>
+      <ipxact:busType vendor="amba.com" library="AMBA3" name="APB" version="r2p0_0"/>
+      <ipxact:abstractionTypes>
+        <ipxact:abstractionType>
+          <ipxact:abstractionRef vendor="amba.com" library="AMBA3" name="APB_rtl" version="r2p0_0"/>
+          <ipxact:portMaps>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>PCLK</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>dfi_clk</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>PRESETn</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>dfi_rst_n</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>PSELx</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>psel</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>PENABLE</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>penable</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>PWRITE</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>pwrite</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>PADDR</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>paddr</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>PWDATA</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>pwdata</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>PRDATA</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>prdata</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>PREADY</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>pready</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>PSLVERR</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>pslverr</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+          </ipxact:portMaps>
+        </ipxact:abstractionType>
+      </ipxact:abstractionTypes>
+      <ipxact:slave>
+        <ipxact:memoryMapRef memoryMapRef="MM_APB3_CSR"/>
+      </ipxact:slave>
+    </ipxact:busInterface>
+
+    <!-- 2.2 Multi-Port Packed AXI4 Slave -->
+    <ipxact:busInterface>
+      <ipxact:name>AXI4_SLAVE</ipxact:name>
+      <ipxact:description>Packed Multi-Port AMBA AXI4 Memory Slave Interface (NUM_PORTS = 1..4)</ipxact:description>
+      <ipxact:busType vendor="amba.com" library="AMBA4" name="AXI4" version="r0p0_0"/>
+      <ipxact:abstractionTypes>
+        <ipxact:abstractionType>
+          <ipxact:abstractionRef vendor="amba.com" library="AMBA4" name="AXI4_rtl" version="r0p0_0"/>
+          <ipxact:portMaps>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>ACLK</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>dfi_clk</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>ARESETn</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>dfi_rst_n</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>AWID</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>s_axi_awid</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>AWADDR</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>s_axi_awaddr</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>AWLEN</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>s_axi_awlen</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>AWSIZE</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>s_axi_awsize</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>AWBURST</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>s_axi_awburst</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>AWQOS</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>s_axi_awqos</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>AWVALID</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>s_axi_awvalid</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>AWREADY</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>s_axi_awready</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>WDATA</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>s_axi_wdata</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>WSTRB</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>s_axi_wstrb</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>WLAST</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>s_axi_wlast</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>WVALID</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>s_axi_wvalid</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>WREADY</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>s_axi_wready</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>BID</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>s_axi_bid</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>BRESP</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>s_axi_bresp</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>BVALID</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>s_axi_bvalid</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>BREADY</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>s_axi_bready</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>ARID</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>s_axi_arid</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>ARADDR</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>s_axi_araddr</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>ARLEN</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>s_axi_arlen</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>ARSIZE</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>s_axi_arsize</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>ARBURST</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>s_axi_arburst</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>ARQOS</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>s_axi_arqos</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>ARVALID</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>s_axi_arvalid</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>ARREADY</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>s_axi_arready</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>RID</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>s_axi_rid</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>RDATA</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>s_axi_rdata</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>RRESP</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>s_axi_rresp</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>RLAST</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>s_axi_rlast</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>RVALID</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>s_axi_rvalid</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>RREADY</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>s_axi_rready</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+          </ipxact:portMaps>
+        </ipxact:abstractionType>
+      </ipxact:abstractionTypes>
+      <ipxact:slave/>
+    </ipxact:busInterface>
+
+    <!-- 2.3 External JEDEC JESD79-4 DDR4 SDRAM Pad Interface -->
+    <ipxact:busInterface>
+      <ipxact:name>DDR4_PHY_PINS</ipxact:name>
+      <ipxact:description>JEDEC JESD79-4 POD12 External DDR4 SDRAM Interface (x32/x40/x64/x72, 1-2 Ranks)</ipxact:description>
+      <ipxact:busType vendor="jedec.org" library="JESD79" name="DDR4" version="4.0"/>
+      <ipxact:abstractionTypes>
+        <ipxact:abstractionType>
+          <ipxact:abstractionRef vendor="jedec.org" library="JESD79" name="DDR4_rtl" version="4.0"/>
+          <ipxact:portMaps>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>CK_t</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>ddr_ck_t</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>CK_c</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>ddr_ck_c</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>CKE</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>ddr_cke</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>CS_n</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>ddr_cs_n</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>ACT_n</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>ddr_act_n</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>A</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>ddr_addr</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>BA</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>ddr_ba</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>BG</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>ddr_bg</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>ODT</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>ddr_odt</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>RESET_n</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>ddr_reset_n</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>PAR</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>ddr_par</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>ALERT_n</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>ddr_alert_n</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>DM_n</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>ddr_dm_n</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>DQ</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>ddr_dq</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>DQS_t</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>ddr_dqs_t</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>DQS_c</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>ddr_dqs_c</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+          </ipxact:portMaps>
+        </ipxact:abstractionType>
+      </ipxact:abstractionTypes>
+      <ipxact:master/>
+    </ipxact:busInterface>
+
+    <!-- 2.4 Clock & Synchronous Reset Interface -->
+    <ipxact:busInterface>
+      <ipxact:name>CLK_RST</ipxact:name>
+      <ipxact:description>Primary DFI 4.0 1:4 Clock (300 MHz for DDR4-2400) and Active-Low Reset</ipxact:description>
+      <ipxact:busType vendor="mips32-soc" library="common" name="clk_rst" version="1.0"/>
+      <ipxact:abstractionTypes>
+        <ipxact:abstractionType>
+          <ipxact:abstractionRef vendor="mips32-soc" library="common" name="clk_rst_rtl" version="1.0"/>
+          <ipxact:portMaps>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>CLK</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>dfi_clk</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>RST_N</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>dfi_rst_n</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+          </ipxact:portMaps>
+        </ipxact:abstractionType>
+      </ipxact:abstractionTypes>
+      <ipxact:slave/>
+    </ipxact:busInterface>
+
+    <!-- 2.5 DFT Scan & Reset Collar Interface -->
+    <ipxact:busInterface>
+      <ipxact:name>DFT</ipxact:name>
+      <ipxact:description>ASIC Scan / ATPG Collar Control Interface</ipxact:description>
+      <ipxact:busType vendor="mips32-soc" library="common" name="dft_collar" version="1.0"/>
+      <ipxact:abstractionTypes>
+        <ipxact:abstractionType>
+          <ipxact:abstractionRef vendor="mips32-soc" library="common" name="dft_collar_rtl" version="1.0"/>
+          <ipxact:portMaps>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>SCAN_MODE</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>dft_scan_mode</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>SCAN_EN</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>dft_scan_en</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>DFT_RST_N</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>dft_rst_n</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+          </ipxact:portMaps>
+        </ipxact:abstractionType>
+      </ipxact:abstractionTypes>
+      <ipxact:slave/>
+    </ipxact:busInterface>
+
+    <!-- 2.6 Interrupt Outputs -->
+    <ipxact:busInterface>
+      <ipxact:name>IRQ</ipxact:name>
+      <ipxact:description>Combined Subsystem IRQ and Dedicated RAS SECDED SBE/DBE Interrupt Lines</ipxact:description>
+      <ipxact:busType vendor="mips32-soc" library="common" name="irq_bundle" version="1.0"/>
+      <ipxact:abstractionTypes>
+        <ipxact:abstractionType>
+          <ipxact:abstractionRef vendor="mips32-soc" library="common" name="irq_bundle_rtl" version="1.0"/>
+          <ipxact:portMaps>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>IRQ</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>irq</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>IRQ_ECC_CORR</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>irq_ecc_corr</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+            <ipxact:portMap><ipxact:logicalPort><ipxact:name>IRQ_ECC_UNCORR</ipxact:name></ipxact:logicalPort><ipxact:physicalPort><ipxact:name>irq_ecc_uncorr</ipxact:name></ipxact:physicalPort></ipxact:portMap>
+          </ipxact:portMaps>
+        </ipxact:abstractionType>
+      </ipxact:abstractionTypes>
+      <ipxact:master/>
+    </ipxact:busInterface>
+
+  </ipxact:busInterfaces>
+
+  <!-- ===================================================================== -->
+  <!-- 3. Memory Maps & Register Definitions                                 -->
+  <!-- ===================================================================== -->
+  <ipxact:memoryMaps>
+    <ipxact:memoryMap>
+      <ipxact:name>MM_APB3_CSR</ipxact:name>
+      <ipxact:addressUnitBits>8</ipxact:addressUnitBits>
+
+      <!-- 3.1 Controller CSR Block (0x000 - 0x1FF) -->
+      <ipxact:addressBlock>
+        <ipxact:name>CTRL_CSR</ipxact:name>
+        <ipxact:description>DDR4 Memory Controller Control, JEDEC AC Timing, MRS, QoS, RAS ECC &amp; Performance Registers</ipxact:description>
+        <ipxact:baseAddress>0x000</ipxact:baseAddress>
+        <ipxact:range>0x200</ipxact:range>
+        <ipxact:width>32</ipxact:width>
+        <ipxact:usage>register</ipxact:usage>
+
+        <ipxact:register>
+          <ipxact:name>CTRL_ID</ipxact:name>
+          <ipxact:description>Controller IP Identification Register ("D4" v1.0)</ipxact:description>
+          <ipxact:addressOffset>0x000</ipxact:addressOffset>
+          <ipxact:size>32</ipxact:size>
+          <ipxact:access>read-only</ipxact:access>
+          <ipxact:field>
+            <ipxact:name>REV_MINOR</ipxact:name><ipxact:bitOffset>0</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth>
+            <ipxact:resets><ipxact:reset><ipxact:value>0x00</ipxact:value></ipxact:reset></ipxact:resets>
+          </ipxact:field>
+          <ipxact:field>
+            <ipxact:name>REV_MAJOR</ipxact:name><ipxact:bitOffset>8</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth>
+            <ipxact:resets><ipxact:reset><ipxact:value>0x01</ipxact:value></ipxact:reset></ipxact:resets>
+          </ipxact:field>
+          <ipxact:field>
+            <ipxact:name>ASCII_ID</ipxact:name><ipxact:bitOffset>16</ipxact:bitOffset><ipxact:bitWidth>16</ipxact:bitWidth>
+            <ipxact:resets><ipxact:reset><ipxact:value>0x4434</ipxact:value></ipxact:reset></ipxact:resets>
+          </ipxact:field>
+        </ipxact:register>
+
+        <ipxact:register>
+          <ipxact:name>CTRL_CFG</ipxact:name>
+          <ipxact:description>Controller Main Feature &amp; Power State Configuration</ipxact:description>
+          <ipxact:addressOffset>0x004</ipxact:addressOffset>
+          <ipxact:size>32</ipxact:size>
+          <ipxact:access>read-write</ipxact:access>
+          <ipxact:field><ipxact:name>INIT_START</ipxact:name><ipxact:bitOffset>0</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0x0</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>ECC_EN</ipxact:name><ipxact:bitOffset>1</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0x1</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>SCRUB_EN</ipxact:name><ipxact:bitOffset>2</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0x0</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>BC4_EN</ipxact:name><ipxact:bitOffset>3</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0x0</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>AUTO_PRECHARGE</ipxact:name><ipxact:bitOffset>4</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0x0</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>FGR_MODE</ipxact:name><ipxact:bitOffset>5</ipxact:bitOffset><ipxact:bitWidth>2</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0x0</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>FAST_INIT</ipxact:name><ipxact:bitOffset>7</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0x0</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>PAGE_POLICY</ipxact:name><ipxact:bitOffset>8</ipxact:bitOffset><ipxact:bitWidth>2</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0x0</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>SR_REQ</ipxact:name><ipxact:bitOffset>10</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0x0</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>PD_REQ</ipxact:name><ipxact:bitOffset>11</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0x0</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>ZQCS_EN</ipxact:name><ipxact:bitOffset>12</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0x1</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+        </ipxact:register>
+
+        <ipxact:register>
+          <ipxact:name>CTRL_STATUS</ipxact:name>
+          <ipxact:description>Controller Initialization, Maintenance &amp; Bank Activity Status</ipxact:description>
+          <ipxact:addressOffset>0x008</ipxact:addressOffset>
+          <ipxact:size>32</ipxact:size>
+          <ipxact:access>read-only</ipxact:access>
+          <ipxact:field><ipxact:name>INIT_DONE</ipxact:name><ipxact:bitOffset>0</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth></ipxact:field>
+          <ipxact:field><ipxact:name>DFI_INIT_COMPLETE</ipxact:name><ipxact:bitOffset>1</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth></ipxact:field>
+          <ipxact:field><ipxact:name>SR_ACTIVE</ipxact:name><ipxact:bitOffset>2</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth></ipxact:field>
+          <ipxact:field><ipxact:name>PD_ACTIVE</ipxact:name><ipxact:bitOffset>3</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth></ipxact:field>
+          <ipxact:field><ipxact:name>REF_BUSY</ipxact:name><ipxact:bitOffset>4</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth></ipxact:field>
+          <ipxact:field><ipxact:name>ZQ_BUSY</ipxact:name><ipxact:bitOffset>5</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth></ipxact:field>
+          <ipxact:field><ipxact:name>SCRUB_BUSY</ipxact:name><ipxact:bitOffset>6</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth></ipxact:field>
+          <ipxact:field><ipxact:name>FATAL_ERR</ipxact:name><ipxact:bitOffset>7</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth></ipxact:field>
+          <ipxact:field><ipxact:name>ACTIVE_BANKS_CNT</ipxact:name><ipxact:bitOffset>8</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth></ipxact:field>
+        </ipxact:register>
+
+        <ipxact:register>
+          <ipxact:name>CTRL_TIMING0</ipxact:name>
+          <ipxact:description>Row Cycle AC Timings (in DDR CK cycles): tRCD, tRP, tRAS, tRC</ipxact:description>
+          <ipxact:addressOffset>0x00C</ipxact:addressOffset>
+          <ipxact:size>32</ipxact:size>
+          <ipxact:access>read-write</ipxact:access>
+          <ipxact:field><ipxact:name>TRCD</ipxact:name><ipxact:bitOffset>0</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>16</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>TRP</ipxact:name><ipxact:bitOffset>8</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>16</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>TRAS</ipxact:name><ipxact:bitOffset>16</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>39</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>TRC</ipxact:name><ipxact:bitOffset>24</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>55</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+        </ipxact:register>
+
+        <ipxact:register>
+          <ipxact:name>CTRL_TIMING1</ipxact:name>
+          <ipxact:description>Activate-to-Activate &amp; Short CAS Timings (in CK): tRRD_S, tRRD_L, tFAW, tCCD_S</ipxact:description>
+          <ipxact:addressOffset>0x010</ipxact:addressOffset>
+          <ipxact:size>32</ipxact:size>
+          <ipxact:access>read-write</ipxact:access>
+          <ipxact:field><ipxact:name>TRRD_S</ipxact:name><ipxact:bitOffset>0</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>4</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>TRRD_L</ipxact:name><ipxact:bitOffset>8</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>6</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>TFAW</ipxact:name><ipxact:bitOffset>16</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>26</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>TCCD_S</ipxact:name><ipxact:bitOffset>24</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>4</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+        </ipxact:register>
+
+        <ipxact:register>
+          <ipxact:name>CTRL_TIMING2</ipxact:name>
+          <ipxact:description>Column Turnaround Timings (in CK): tCCD_L, tWTR_S, tWTR_L, tRTW</ipxact:description>
+          <ipxact:addressOffset>0x014</ipxact:addressOffset>
+          <ipxact:size>32</ipxact:size>
+          <ipxact:access>read-write</ipxact:access>
+          <ipxact:field><ipxact:name>TCCD_L</ipxact:name><ipxact:bitOffset>0</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>6</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>TWTR_S</ipxact:name><ipxact:bitOffset>8</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>4</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>TWTR_L</ipxact:name><ipxact:bitOffset>16</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>9</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>TRTW</ipxact:name><ipxact:bitOffset>24</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>10</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+        </ipxact:register>
+
+        <ipxact:register>
+          <ipxact:name>CTRL_TIMING3</ipxact:name>
+          <ipxact:description>Precharge Recovery &amp; CAS Latencies (in CK): tRTP, tWR, CL, CWL</ipxact:description>
+          <ipxact:addressOffset>0x018</ipxact:addressOffset>
+          <ipxact:size>32</ipxact:size>
+          <ipxact:access>read-write</ipxact:access>
+          <ipxact:field><ipxact:name>TRTP</ipxact:name><ipxact:bitOffset>0</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>9</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>TWR</ipxact:name><ipxact:bitOffset>8</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>18</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>CL</ipxact:name><ipxact:bitOffset>16</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>16</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>CWL</ipxact:name><ipxact:bitOffset>24</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>12</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+        </ipxact:register>
+
+        <ipxact:register>
+          <ipxact:name>CTRL_TIMING4</ipxact:name>
+          <ipxact:description>Refresh Cycle &amp; Interval Timings: tRFC (in CK), tREFI (in DFI cycles)</ipxact:description>
+          <ipxact:addressOffset>0x01C</ipxact:addressOffset>
+          <ipxact:size>32</ipxact:size>
+          <ipxact:access>read-write</ipxact:access>
+          <ipxact:field><ipxact:name>TRFC</ipxact:name><ipxact:bitOffset>0</ipxact:bitOffset><ipxact:bitWidth>16</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>420</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>TREFI</ipxact:name><ipxact:bitOffset>16</ipxact:bitOffset><ipxact:bitWidth>16</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>2340</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+        </ipxact:register>
+
+        <ipxact:register>
+          <ipxact:name>CTRL_TIMING5</ipxact:name>
+          <ipxact:description>Mode Register &amp; Power-Down Timings (in CK): tMRD, tMOD, tXP, tCKE</ipxact:description>
+          <ipxact:addressOffset>0x020</ipxact:addressOffset>
+          <ipxact:size>32</ipxact:size>
+          <ipxact:access>read-write</ipxact:access>
+          <ipxact:field><ipxact:name>TMRD</ipxact:name><ipxact:bitOffset>0</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>8</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>TMOD</ipxact:name><ipxact:bitOffset>8</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>24</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>TXP</ipxact:name><ipxact:bitOffset>16</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>8</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>TCKE</ipxact:name><ipxact:bitOffset>24</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>6</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+        </ipxact:register>
+
+        <ipxact:register>
+          <ipxact:name>CTRL_TIMING6</ipxact:name>
+          <ipxact:description>ZQ Calibration &amp; Self-Refresh Exit Timings: tZQinit (CK), tZQCS (CK), tXS (DFI cycles)</ipxact:description>
+          <ipxact:addressOffset>0x024</ipxact:addressOffset>
+          <ipxact:size>32</ipxact:size>
+          <ipxact:access>read-write</ipxact:access>
+          <ipxact:field><ipxact:name>TZQINIT</ipxact:name><ipxact:bitOffset>0</ipxact:bitOffset><ipxact:bitWidth>16</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>1024</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>TZQCS</ipxact:name><ipxact:bitOffset>16</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>128</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>TXS</ipxact:name><ipxact:bitOffset>24</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>108</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+        </ipxact:register>
+
+        <ipxact:register>
+          <ipxact:name>CTRL_DFI_TIM</ipxact:name>
+          <ipxact:description>DFI 4.0 Pipeline &amp; Dynamic ODT Duration Timings</ipxact:description>
+          <ipxact:addressOffset>0x028</ipxact:addressOffset>
+          <ipxact:size>32</ipxact:size>
+          <ipxact:access>read-write</ipxact:access>
+          <ipxact:field><ipxact:name>TPHY_WRLAT</ipxact:name><ipxact:bitOffset>0</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>12</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>TRDDATA_EN</ipxact:name><ipxact:bitOffset>8</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>12</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>TPHY_WRDATA</ipxact:name><ipxact:bitOffset>16</ipxact:bitOffset><ipxact:bitWidth>4</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>ODT_WR_DUR</ipxact:name><ipxact:bitOffset>20</ipxact:bitOffset><ipxact:bitWidth>4</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>6</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>ODT_RD_DUR</ipxact:name><ipxact:bitOffset>24</ipxact:bitOffset><ipxact:bitWidth>4</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>6</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+        </ipxact:register>
+
+        <ipxact:register>
+          <ipxact:name>CTRL_MR01</ipxact:name>
+          <ipxact:description>JEDEC Mode Registers MR0 and MR1</ipxact:description>
+          <ipxact:addressOffset>0x02C</ipxact:addressOffset>
+          <ipxact:size>32</ipxact:size>
+          <ipxact:access>read-write</ipxact:access>
+          <ipxact:field><ipxact:name>MR0</ipxact:name><ipxact:bitOffset>0</ipxact:bitOffset><ipxact:bitWidth>16</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0x0935</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>MR1</ipxact:name><ipxact:bitOffset>16</ipxact:bitOffset><ipxact:bitWidth>16</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0x0101</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+        </ipxact:register>
+
+        <ipxact:register>
+          <ipxact:name>CTRL_MR23</ipxact:name>
+          <ipxact:description>JEDEC Mode Registers MR2 and MR3</ipxact:description>
+          <ipxact:addressOffset>0x030</ipxact:addressOffset>
+          <ipxact:size>32</ipxact:size>
+          <ipxact:access>read-write</ipxact:access>
+          <ipxact:field><ipxact:name>MR2</ipxact:name><ipxact:bitOffset>0</ipxact:bitOffset><ipxact:bitWidth>16</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0x0218</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>MR3</ipxact:name><ipxact:bitOffset>16</ipxact:bitOffset><ipxact:bitWidth>16</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0x0000</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+        </ipxact:register>
+
+        <ipxact:register>
+          <ipxact:name>CTRL_MR45</ipxact:name>
+          <ipxact:description>JEDEC Mode Registers MR4 and MR5</ipxact:description>
+          <ipxact:addressOffset>0x034</ipxact:addressOffset>
+          <ipxact:size>32</ipxact:size>
+          <ipxact:access>read-write</ipxact:access>
+          <ipxact:field><ipxact:name>MR4</ipxact:name><ipxact:bitOffset>0</ipxact:bitOffset><ipxact:bitWidth>16</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0x0000</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>MR5</ipxact:name><ipxact:bitOffset>16</ipxact:bitOffset><ipxact:bitWidth>16</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0x0400</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+        </ipxact:register>
+
+        <ipxact:register>
+          <ipxact:name>CTRL_MR6</ipxact:name>
+          <ipxact:description>JEDEC Mode Register MR6 (reset baseline 0x0418: tCCD_L=5 &amp; VrefDQ=70%; software programs 0x0818 for DDR4-2400 tCCD_L=6)</ipxact:description>
+          <ipxact:addressOffset>0x038</ipxact:addressOffset>
+          <ipxact:size>32</ipxact:size>
+          <ipxact:access>read-write</ipxact:access>
+          <ipxact:field><ipxact:name>MR6</ipxact:name><ipxact:bitOffset>0</ipxact:bitOffset><ipxact:bitWidth>16</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0x0418</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+        </ipxact:register>
+
+        <ipxact:register>
+          <ipxact:name>CTRL_ADDR_MAP</ipxact:name>
+          <ipxact:description>AXI Byte Address to DRAM Rank/BG/BA/Row/Col Mapping Policy (ROW_BITS_SEL records ROW_WIDTH[3:0] telemetry; physical row width uses parameter ROW_WIDTH)</ipxact:description>
+          <ipxact:addressOffset>0x03C</ipxact:addressOffset>
+          <ipxact:size>32</ipxact:size>
+          <ipxact:access>read-write</ipxact:access>
+          <ipxact:field><ipxact:name>MAP_MODE</ipxact:name><ipxact:bitOffset>0</ipxact:bitOffset><ipxact:bitWidth>2</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>ROW_BITS_SEL</ipxact:name><ipxact:bitOffset>4</ipxact:bitOffset><ipxact:bitWidth>4</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+        </ipxact:register>
+
+        <ipxact:register>
+          <ipxact:name>CTRL_QOS_CFG</ipxact:name>
+          <ipxact:description>Multi-Port AXI QoS Weights, Starvation Age Limit &amp; Read/Write Turnaround Batching</ipxact:description>
+          <ipxact:addressOffset>0x040</ipxact:addressOffset>
+          <ipxact:size>32</ipxact:size>
+          <ipxact:access>read-write</ipxact:access>
+          <ipxact:field><ipxact:name>P0_WEIGHT</ipxact:name><ipxact:bitOffset>0</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>4</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>P1_WEIGHT</ipxact:name><ipxact:bitOffset>8</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>4</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>AGE_LIMIT</ipxact:name><ipxact:bitOffset>16</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>32</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>RW_BATCH_LIMIT</ipxact:name><ipxact:bitOffset>24</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>8</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+        </ipxact:register>
+
+        <ipxact:register>
+          <ipxact:name>CTRL_SW_CMD</ipxact:name>
+          <ipxact:description>Software Direct MRS / ZQCL / ZQCS / REF / PREA Maintenance Trigger</ipxact:description>
+          <ipxact:addressOffset>0x044</ipxact:addressOffset>
+          <ipxact:size>32</ipxact:size>
+          <ipxact:access>read-write</ipxact:access>
+          <ipxact:field><ipxact:name>GO</ipxact:name><ipxact:bitOffset>0</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>CMD_TYPE</ipxact:name><ipxact:bitOffset>1</ipxact:bitOffset><ipxact:bitWidth>3</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>MR_IDX</ipxact:name><ipxact:bitOffset>4</ipxact:bitOffset><ipxact:bitWidth>3</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>RANK_SEL</ipxact:name><ipxact:bitOffset>7</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>ADDR_VAL</ipxact:name><ipxact:description>Bits [21:8] drive 14-bit DRAM A[13:0] operand; bits [24:22] are retained CSR scratch bits</ipxact:description><ipxact:bitOffset>8</ipxact:bitOffset><ipxact:bitWidth>17</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+        </ipxact:register>
+
+        <ipxact:register>
+          <ipxact:name>CTRL_ECC_INJ</ipxact:name>
+          <ipxact:description>RAS SECDED Single-Bit / Double-Bit Write Error Injection Control</ipxact:description>
+          <ipxact:addressOffset>0x048</ipxact:addressOffset>
+          <ipxact:size>32</ipxact:size>
+          <ipxact:access>read-write</ipxact:access>
+          <ipxact:field><ipxact:name>INJ_EN</ipxact:name><ipxact:bitOffset>0</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>INJ_ONCE</ipxact:name><ipxact:bitOffset>1</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>INJ_TYPE</ipxact:name><ipxact:bitOffset>2</ipxact:bitOffset><ipxact:bitWidth>2</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>BIT0_POS</ipxact:name><ipxact:bitOffset>4</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>BIT1_POS</ipxact:name><ipxact:bitOffset>12</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+        </ipxact:register>
+
+        <ipxact:register>
+          <ipxact:name>CTRL_ECC_STAT</ipxact:name>
+          <ipxact:description>SECDED ECC Sticky Flags (W1C), Last Syndrome, and Saturating SBE/DBE Counters</ipxact:description>
+          <ipxact:addressOffset>0x04C</ipxact:addressOffset>
+          <ipxact:size>32</ipxact:size>
+          <ipxact:access>read-write</ipxact:access>
+          <ipxact:field><ipxact:name>SBE_STICKY</ipxact:name><ipxact:bitOffset>0</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth><ipxact:modifiedWriteValue>oneToClear</ipxact:modifiedWriteValue></ipxact:field>
+          <ipxact:field><ipxact:name>DBE_STICKY</ipxact:name><ipxact:bitOffset>1</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth><ipxact:modifiedWriteValue>oneToClear</ipxact:modifiedWriteValue></ipxact:field>
+          <ipxact:field><ipxact:name>LAST_SYNDROME</ipxact:name><ipxact:bitOffset>8</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth></ipxact:field>
+          <ipxact:field><ipxact:name>SBE_CNT</ipxact:name><ipxact:bitOffset>16</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth></ipxact:field>
+          <ipxact:field><ipxact:name>DBE_CNT</ipxact:name><ipxact:bitOffset>24</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth></ipxact:field>
+        </ipxact:register>
+
+        <ipxact:register>
+          <ipxact:name>CTRL_ECC_ADDR</ipxact:name>
+          <ipxact:description>Last Detected SBE/DBE Fault Byte Address</ipxact:description>
+          <ipxact:addressOffset>0x050</ipxact:addressOffset>
+          <ipxact:size>32</ipxact:size>
+          <ipxact:access>read-only</ipxact:access>
+          <ipxact:field><ipxact:name>ERR_ADDR</ipxact:name><ipxact:bitOffset>0</ipxact:bitOffset><ipxact:bitWidth>32</ipxact:bitWidth></ipxact:field>
+        </ipxact:register>
+
+        <ipxact:register>
+          <ipxact:name>CTRL_SCRUB_CFG</ipxact:name>
+          <ipxact:description>Hardware Background ECC Patrol Scrubber Period &amp; Block Range</ipxact:description>
+          <ipxact:addressOffset>0x054</ipxact:addressOffset>
+          <ipxact:size>32</ipxact:size>
+          <ipxact:access>read-write</ipxact:access>
+          <ipxact:field><ipxact:name>SCRUB_INTERVAL</ipxact:name><ipxact:bitOffset>0</ipxact:bitOffset><ipxact:bitWidth>16</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>1024</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>SCRUB_MAX_BLKS</ipxact:name><ipxact:bitOffset>16</ipxact:bitOffset><ipxact:bitWidth>16</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>256</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+        </ipxact:register>
+
+        <ipxact:register>
+          <ipxact:name>CTRL_IRQ_EN</ipxact:name>
+          <ipxact:description>Interrupt Enable Mask Register</ipxact:description>
+          <ipxact:addressOffset>0x058</ipxact:addressOffset>
+          <ipxact:size>32</ipxact:size>
+          <ipxact:access>read-write</ipxact:access>
+          <ipxact:field><ipxact:name>INIT_DONE_IE</ipxact:name><ipxact:bitOffset>0</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>SBE_IE</ipxact:name><ipxact:bitOffset>1</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>DBE_IE</ipxact:name><ipxact:bitOffset>2</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>FATAL_IE</ipxact:name><ipxact:bitOffset>3</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>ALERT_IE</ipxact:name><ipxact:bitOffset>4</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+        </ipxact:register>
+
+        <ipxact:register>
+          <ipxact:name>CTRL_IRQ_STAT</ipxact:name>
+          <ipxact:description>Interrupt Pending Status Register (Write-1-to-Clear)</ipxact:description>
+          <ipxact:addressOffset>0x05C</ipxact:addressOffset>
+          <ipxact:size>32</ipxact:size>
+          <ipxact:access>read-write</ipxact:access>
+          <ipxact:field><ipxact:name>INIT_DONE_IS</ipxact:name><ipxact:bitOffset>0</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth><ipxact:modifiedWriteValue>oneToClear</ipxact:modifiedWriteValue></ipxact:field>
+          <ipxact:field><ipxact:name>SBE_IS</ipxact:name><ipxact:bitOffset>1</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth><ipxact:modifiedWriteValue>oneToClear</ipxact:modifiedWriteValue></ipxact:field>
+          <ipxact:field><ipxact:name>DBE_IS</ipxact:name><ipxact:bitOffset>2</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth><ipxact:modifiedWriteValue>oneToClear</ipxact:modifiedWriteValue></ipxact:field>
+          <ipxact:field><ipxact:name>FATAL_IS</ipxact:name><ipxact:bitOffset>3</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth><ipxact:modifiedWriteValue>oneToClear</ipxact:modifiedWriteValue></ipxact:field>
+          <ipxact:field><ipxact:name>ALERT_IS</ipxact:name><ipxact:bitOffset>4</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth><ipxact:modifiedWriteValue>oneToClear</ipxact:modifiedWriteValue></ipxact:field>
+        </ipxact:register>
+
+        <ipxact:register>
+          <ipxact:name>CTRL_PERF_RD</ipxact:name>
+          <ipxact:description>Total Completed DRAM Read Burst Counter</ipxact:description>
+          <ipxact:addressOffset>0x060</ipxact:addressOffset>
+          <ipxact:size>32</ipxact:size>
+          <ipxact:access>read-write</ipxact:access>
+          <ipxact:field><ipxact:name>COUNT</ipxact:name><ipxact:bitOffset>0</ipxact:bitOffset><ipxact:bitWidth>32</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+        </ipxact:register>
+
+        <ipxact:register>
+          <ipxact:name>CTRL_PERF_WR</ipxact:name>
+          <ipxact:description>Total Completed DRAM Write Burst Counter</ipxact:description>
+          <ipxact:addressOffset>0x064</ipxact:addressOffset>
+          <ipxact:size>32</ipxact:size>
+          <ipxact:access>read-write</ipxact:access>
+          <ipxact:field><ipxact:name>COUNT</ipxact:name><ipxact:bitOffset>0</ipxact:bitOffset><ipxact:bitWidth>32</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+        </ipxact:register>
+
+        <ipxact:register>
+          <ipxact:name>CTRL_PERF_HIT</ipxact:name>
+          <ipxact:description>Total Open-Page Row Hit Counter</ipxact:description>
+          <ipxact:addressOffset>0x068</ipxact:addressOffset>
+          <ipxact:size>32</ipxact:size>
+          <ipxact:access>read-write</ipxact:access>
+          <ipxact:field><ipxact:name>COUNT</ipxact:name><ipxact:bitOffset>0</ipxact:bitOffset><ipxact:bitWidth>32</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+        </ipxact:register>
+
+        <ipxact:register>
+          <ipxact:name>CTRL_PERF_MISS</ipxact:name>
+          <ipxact:description>Total Row Miss / Bank Conflict Counter</ipxact:description>
+          <ipxact:addressOffset>0x06C</ipxact:addressOffset>
+          <ipxact:size>32</ipxact:size>
+          <ipxact:access>read-write</ipxact:access>
+          <ipxact:field><ipxact:name>COUNT</ipxact:name><ipxact:bitOffset>0</ipxact:bitOffset><ipxact:bitWidth>32</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+        </ipxact:register>
+      </ipxact:addressBlock>
+
+      <!-- 3.2 Digital PHY CSR Block (0x200 - 0x3FF) -->
+      <ipxact:addressBlock>
+        <ipxact:name>PHY_CSR</ipxact:name>
+        <ipxact:description>DDR4 Digital PHY Training, Loopback BIST, VREF/ZQ, Per-Lane Delay &amp; Eye-Margin Registers</ipxact:description>
+        <ipxact:baseAddress>0x200</ipxact:baseAddress>
+        <ipxact:range>0x200</ipxact:range>
+        <ipxact:width>32</ipxact:width>
+        <ipxact:usage>register</ipxact:usage>
+
+        <ipxact:register>
+          <ipxact:name>PHY_ID</ipxact:name>
+          <ipxact:description>Digital PHY Identification Register ("PH" v1.0)</ipxact:description>
+          <ipxact:addressOffset>0x000</ipxact:addressOffset>
+          <ipxact:size>32</ipxact:size>
+          <ipxact:access>read-only</ipxact:access>
+          <ipxact:field><ipxact:name>PHY_ID_VAL</ipxact:name><ipxact:bitOffset>0</ipxact:bitOffset><ipxact:bitWidth>32</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0x50480100</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+        </ipxact:register>
+
+        <ipxact:register>
+          <ipxact:name>PHY_CTRL</ipxact:name>
+          <ipxact:description>PHY 5-Stage Hardware Training, VT Tracking, LFSR BIST &amp; Delay Override Control</ipxact:description>
+          <ipxact:addressOffset>0x004</ipxact:addressOffset>
+          <ipxact:size>32</ipxact:size>
+          <ipxact:access>read-write</ipxact:access>
+          <ipxact:field><ipxact:name>TRAIN_EN</ipxact:name><ipxact:bitOffset>0</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>TRAIN_START</ipxact:name><ipxact:bitOffset>1</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>WLVL_EN</ipxact:name><ipxact:bitOffset>2</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>1</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>GATE_EN</ipxact:name><ipxact:bitOffset>3</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>1</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>RDEYE_EN</ipxact:name><ipxact:bitOffset>4</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>1</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>WREYE_EN</ipxact:name><ipxact:bitOffset>5</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>1</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>VREF_EN</ipxact:name><ipxact:bitOffset>6</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>1</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>VT_TRACK_EN</ipxact:name><ipxact:bitOffset>7</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>BIST_EN</ipxact:name><ipxact:bitOffset>8</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>BIST_LOOPBACK</ipxact:name><ipxact:bitOffset>9</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>1</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>CSR_DELAY_OVERRIDE</ipxact:name><ipxact:bitOffset>10</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+        </ipxact:register>
+
+        <ipxact:register>
+          <ipxact:name>PHY_STATUS</ipxact:name>
+          <ipxact:description>PLL/ZQ/DLL Analog Lock, 5-Stage Training &amp; Loopback BIST Status</ipxact:description>
+          <ipxact:addressOffset>0x008</ipxact:addressOffset>
+          <ipxact:size>32</ipxact:size>
+          <ipxact:access>read-only</ipxact:access>
+          <ipxact:field><ipxact:name>PLL_LOCK</ipxact:name><ipxact:bitOffset>0</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth></ipxact:field>
+          <ipxact:field><ipxact:name>ZQ_CAL_DONE</ipxact:name><ipxact:bitOffset>1</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth></ipxact:field>
+          <ipxact:field><ipxact:name>DLL_LOCK</ipxact:name><ipxact:bitOffset>2</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth></ipxact:field>
+          <ipxact:field><ipxact:name>TRAIN_DONE</ipxact:name><ipxact:bitOffset>3</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth></ipxact:field>
+          <ipxact:field><ipxact:name>TRAIN_ERR</ipxact:name><ipxact:bitOffset>4</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth></ipxact:field>
+          <ipxact:field><ipxact:name>TRAIN_STAGE</ipxact:name><ipxact:bitOffset>5</ipxact:bitOffset><ipxact:bitWidth>3</ipxact:bitWidth></ipxact:field>
+          <ipxact:field><ipxact:name>BIST_DONE</ipxact:name><ipxact:bitOffset>8</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth></ipxact:field>
+          <ipxact:field><ipxact:name>BIST_PASS</ipxact:name><ipxact:bitOffset>9</ipxact:bitOffset><ipxact:bitWidth>1</ipxact:bitWidth></ipxact:field>
+        </ipxact:register>
+
+        <ipxact:register>
+          <ipxact:name>PHY_BIST_CFG</ipxact:name>
+          <ipxact:description>PHY LFSR PRBS Loopback BIST Burst Count &amp; Seed</ipxact:description>
+          <ipxact:addressOffset>0x00C</ipxact:addressOffset>
+          <ipxact:size>32</ipxact:size>
+          <ipxact:access>read-write</ipxact:access>
+          <ipxact:field><ipxact:name>BIST_LEN</ipxact:name><ipxact:bitOffset>0</ipxact:bitOffset><ipxact:bitWidth>16</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>64</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>BIST_SEED</ipxact:name><ipxact:bitOffset>16</ipxact:bitOffset><ipxact:bitWidth>16</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0xACE1</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+        </ipxact:register>
+
+        <ipxact:register>
+          <ipxact:name>PHY_BIST_ERR</ipxact:name>
+          <ipxact:description>PHY Loopback BIST Mismatch Error Counter</ipxact:description>
+          <ipxact:addressOffset>0x010</ipxact:addressOffset>
+          <ipxact:size>32</ipxact:size>
+          <ipxact:access>read-only</ipxact:access>
+          <ipxact:field><ipxact:name>BIST_ERR_CNT</ipxact:name><ipxact:bitOffset>0</ipxact:bitOffset><ipxact:bitWidth>16</ipxact:bitWidth></ipxact:field>
+        </ipxact:register>
+
+        <ipxact:register>
+          <ipxact:name>PHY_VREF_CFG</ipxact:name>
+          <ipxact:description>Host RX VREF DAC, DRAM VrefDQ &amp; Calibrated ZQ Pull-Up/Pull-Down Codes</ipxact:description>
+          <ipxact:addressOffset>0x014</ipxact:addressOffset>
+          <ipxact:size>32</ipxact:size>
+          <ipxact:access>read-write</ipxact:access>
+          <ipxact:field><ipxact:name>RX_VREF_VAL</ipxact:name><ipxact:bitOffset>0</ipxact:bitOffset><ipxact:bitWidth>7</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>36</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>DRAM_VREF_VAL</ipxact:name><ipxact:bitOffset>8</ipxact:bitOffset><ipxact:bitWidth>7</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>36</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>ZQ_PU_CODE</ipxact:name><ipxact:bitOffset>16</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth><ipxact:access>read-only</ipxact:access></ipxact:field>
+          <ipxact:field><ipxact:name>ZQ_PD_CODE</ipxact:name><ipxact:bitOffset>24</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth><ipxact:access>read-only</ipxact:access></ipxact:field>
+        </ipxact:register>
+
+        <ipxact:register>
+          <ipxact:name>PHY_LANE_SEL</ipxact:name>
+          <ipxact:description>Indirect DBYTE Lane Index Selector (0..8) for PHY_LANE_DLY and PHY_EYE_MARGIN</ipxact:description>
+          <ipxact:addressOffset>0x018</ipxact:addressOffset>
+          <ipxact:size>32</ipxact:size>
+          <ipxact:access>read-write</ipxact:access>
+          <ipxact:field><ipxact:name>LANE_SEL</ipxact:name><ipxact:bitOffset>0</ipxact:bitOffset><ipxact:bitWidth>4</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+        </ipxact:register>
+
+        <ipxact:register>
+          <ipxact:name>PHY_LANE_DLY</ipxact:name>
+          <ipxact:description>Selected DBYTE Lane Trained / Overridden Delay-Line Tap Values</ipxact:description>
+          <ipxact:addressOffset>0x01C</ipxact:addressOffset>
+          <ipxact:size>32</ipxact:size>
+          <ipxact:access>read-write</ipxact:access>
+          <ipxact:field><ipxact:name>WLVL_DLY</ipxact:name><ipxact:bitOffset>0</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>GATE_DLY</ipxact:name><ipxact:bitOffset>8</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>RD_EYE_DLY</ipxact:name><ipxact:bitOffset>16</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>WR_EYE_DLY</ipxact:name><ipxact:bitOffset>24</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>0</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+        </ipxact:register>
+
+        <ipxact:register>
+          <ipxact:name>PHY_EYE_MARGIN</ipxact:name>
+          <ipxact:description>Selected DBYTE Lane Measured Read &amp; Write Eye Left/Right Passing Tap Boundaries (5-bit tap indices 0..31; upper 3 bits per byte read 0)</ipxact:description>
+          <ipxact:addressOffset>0x020</ipxact:addressOffset>
+          <ipxact:size>32</ipxact:size>
+          <ipxact:access>read-only</ipxact:access>
+          <ipxact:field><ipxact:name>RD_EYE_LEFT</ipxact:name><ipxact:bitOffset>0</ipxact:bitOffset><ipxact:bitWidth>5</ipxact:bitWidth></ipxact:field>
+          <ipxact:field><ipxact:name>RD_EYE_RIGHT</ipxact:name><ipxact:bitOffset>8</ipxact:bitOffset><ipxact:bitWidth>5</ipxact:bitWidth></ipxact:field>
+          <ipxact:field><ipxact:name>WR_EYE_LEFT</ipxact:name><ipxact:bitOffset>16</ipxact:bitOffset><ipxact:bitWidth>5</ipxact:bitWidth></ipxact:field>
+          <ipxact:field><ipxact:name>WR_EYE_RIGHT</ipxact:name><ipxact:bitOffset>24</ipxact:bitOffset><ipxact:bitWidth>5</ipxact:bitWidth></ipxact:field>
+        </ipxact:register>
+
+        <ipxact:register>
+          <ipxact:name>PHY_VT_CFG</ipxact:name>
+          <ipxact:description>Periodic Voltage/Temperature DLL Drift Tracking Interval &amp; Step Limit</ipxact:description>
+          <ipxact:addressOffset>0x024</ipxact:addressOffset>
+          <ipxact:size>32</ipxact:size>
+          <ipxact:access>read-write</ipxact:access>
+          <ipxact:field><ipxact:name>VT_INTERVAL</ipxact:name><ipxact:bitOffset>0</ipxact:bitOffset><ipxact:bitWidth>16</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>1024</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>VT_STEP_LIMIT</ipxact:name><ipxact:bitOffset>16</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth><ipxact:resets><ipxact:reset><ipxact:value>4</ipxact:value></ipxact:reset></ipxact:resets></ipxact:field>
+          <ipxact:field><ipxact:name>VT_DRIFT_STATUS</ipxact:name><ipxact:bitOffset>24</ipxact:bitOffset><ipxact:bitWidth>8</ipxact:bitWidth><ipxact:access>read-only</ipxact:access></ipxact:field>
+        </ipxact:register>
+      </ipxact:addressBlock>
+
+    </ipxact:memoryMap>
+  </ipxact:memoryMaps>
+
+  <!-- ===================================================================== -->
+  <!-- 4. Model Views, Instantiations & Top-Level Physical Ports             -->
+  <!-- ===================================================================== -->
+  <ipxact:model>
+    <ipxact:views>
+      <ipxact:view>
+        <ipxact:name>rtl_synthesis</ipxact:name>
+        <ipxact:envIdentifier>verilog:synopsys.com:design_compiler</ipxact:envIdentifier>
+        <ipxact:envIdentifier>verilog:cadence.com:genus</ipxact:envIdentifier>
+        <ipxact:envIdentifier>verilog:yosyshq.net:yosys</ipxact:envIdentifier>
+        <ipxact:componentInstantiationRef>INST_RTL_SYNTH</ipxact:componentInstantiationRef>
+      </ipxact:view>
+      <ipxact:view>
+        <ipxact:name>rtl_simulation</ipxact:name>
+        <ipxact:envIdentifier>systemVerilog:synopsys.com:vcs</ipxact:envIdentifier>
+        <ipxact:componentInstantiationRef>INST_RTL_SIM</ipxact:componentInstantiationRef>
+      </ipxact:view>
+    </ipxact:views>
+
+    <ipxact:instantiations>
+      <ipxact:componentInstantiation>
+        <ipxact:name>INST_RTL_SYNTH</ipxact:name>
+        <ipxact:language>verilog</ipxact:language>
+        <ipxact:moduleName>ddr4_subsys_top</ipxact:moduleName>
+        <ipxact:fileSetRef><ipxact:localName>FS_RTL_SYNTH</ipxact:localName></ipxact:fileSetRef>
+        <ipxact:fileSetRef><ipxact:localName>FS_CONSTRAINTS</ipxact:localName></ipxact:fileSetRef>
+      </ipxact:componentInstantiation>
+      <ipxact:componentInstantiation>
+        <ipxact:name>INST_RTL_SIM</ipxact:name>
+        <ipxact:language>systemverilog</ipxact:language>
+        <ipxact:moduleName>ddr4_subsys_top</ipxact:moduleName>
+        <ipxact:fileSetRef><ipxact:localName>FS_RTL_SYNTH</ipxact:localName></ipxact:fileSetRef>
+        <ipxact:fileSetRef><ipxact:localName>FS_RTL_SIM</ipxact:localName></ipxact:fileSetRef>
+        <ipxact:fileSetRef><ipxact:localName>FS_SW_HAL</ipxact:localName></ipxact:fileSetRef>
+      </ipxact:componentInstantiation>
+    </ipxact:instantiations>
+
+    <ipxact:ports>
+      <!-- Clock, Reset & DFT Collar -->
+      <ipxact:port><ipxact:name>dfi_clk</ipxact:name><ipxact:wire><ipxact:direction>in</ipxact:direction></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>dfi_rst_n</ipxact:name><ipxact:wire><ipxact:direction>in</ipxact:direction></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>dft_scan_mode</ipxact:name><ipxact:wire><ipxact:direction>in</ipxact:direction></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>dft_scan_en</ipxact:name><ipxact:wire><ipxact:direction>in</ipxact:direction></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>dft_rst_n</ipxact:name><ipxact:wire><ipxact:direction>in</ipxact:direction></ipxact:wire></ipxact:port>
+
+      <!-- APB3 CSR Slave -->
+      <ipxact:port><ipxact:name>psel</ipxact:name><ipxact:wire><ipxact:direction>in</ipxact:direction></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>penable</ipxact:name><ipxact:wire><ipxact:direction>in</ipxact:direction></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>pwrite</ipxact:name><ipxact:wire><ipxact:direction>in</ipxact:direction></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>paddr</ipxact:name><ipxact:wire><ipxact:direction>in</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>11</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>pwdata</ipxact:name><ipxact:wire><ipxact:direction>in</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>31</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>prdata</ipxact:name><ipxact:wire><ipxact:direction>out</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>31</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>pready</ipxact:name><ipxact:wire><ipxact:direction>out</ipxact:direction></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>pslverr</ipxact:name><ipxact:wire><ipxact:direction>out</ipxact:direction></ipxact:wire></ipxact:port>
+
+      <!-- Interrupts -->
+      <ipxact:port><ipxact:name>irq</ipxact:name><ipxact:wire><ipxact:direction>out</ipxact:direction></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>irq_ecc_corr</ipxact:name><ipxact:wire><ipxact:direction>out</ipxact:direction></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>irq_ecc_uncorr</ipxact:name><ipxact:wire><ipxact:direction>out</ipxact:direction></ipxact:wire></ipxact:port>
+
+      <!-- Packed Multi-Port AXI4 Slave -->
+      <ipxact:port><ipxact:name>s_axi_awid</ipxact:name><ipxact:wire><ipxact:direction>in</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>NUM_PORTS*AXI_ID_W-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>s_axi_awaddr</ipxact:name><ipxact:wire><ipxact:direction>in</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>NUM_PORTS*AXI_ADDR_W-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>s_axi_awlen</ipxact:name><ipxact:wire><ipxact:direction>in</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>NUM_PORTS*8-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>s_axi_awsize</ipxact:name><ipxact:wire><ipxact:direction>in</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>NUM_PORTS*3-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>s_axi_awburst</ipxact:name><ipxact:wire><ipxact:direction>in</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>NUM_PORTS*2-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>s_axi_awqos</ipxact:name><ipxact:wire><ipxact:direction>in</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>NUM_PORTS*4-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>s_axi_awvalid</ipxact:name><ipxact:wire><ipxact:direction>in</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>NUM_PORTS-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>s_axi_awready</ipxact:name><ipxact:wire><ipxact:direction>out</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>NUM_PORTS-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+
+      <ipxact:port><ipxact:name>s_axi_wdata</ipxact:name><ipxact:wire><ipxact:direction>in</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>NUM_PORTS*AXI_DATA_W-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>s_axi_wstrb</ipxact:name><ipxact:wire><ipxact:direction>in</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>NUM_PORTS*(AXI_DATA_W/8)-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>s_axi_wlast</ipxact:name><ipxact:wire><ipxact:direction>in</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>NUM_PORTS-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>s_axi_wvalid</ipxact:name><ipxact:wire><ipxact:direction>in</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>NUM_PORTS-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>s_axi_wready</ipxact:name><ipxact:wire><ipxact:direction>out</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>NUM_PORTS-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+
+      <ipxact:port><ipxact:name>s_axi_bid</ipxact:name><ipxact:wire><ipxact:direction>out</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>NUM_PORTS*AXI_ID_W-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>s_axi_bresp</ipxact:name><ipxact:wire><ipxact:direction>out</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>NUM_PORTS*2-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>s_axi_bvalid</ipxact:name><ipxact:wire><ipxact:direction>out</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>NUM_PORTS-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>s_axi_bready</ipxact:name><ipxact:wire><ipxact:direction>in</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>NUM_PORTS-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+
+      <ipxact:port><ipxact:name>s_axi_arid</ipxact:name><ipxact:wire><ipxact:direction>in</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>NUM_PORTS*AXI_ID_W-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>s_axi_araddr</ipxact:name><ipxact:wire><ipxact:direction>in</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>NUM_PORTS*AXI_ADDR_W-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>s_axi_arlen</ipxact:name><ipxact:wire><ipxact:direction>in</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>NUM_PORTS*8-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>s_axi_arsize</ipxact:name><ipxact:wire><ipxact:direction>in</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>NUM_PORTS*3-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>s_axi_arburst</ipxact:name><ipxact:wire><ipxact:direction>in</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>NUM_PORTS*2-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>s_axi_arqos</ipxact:name><ipxact:wire><ipxact:direction>in</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>NUM_PORTS*4-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>s_axi_arvalid</ipxact:name><ipxact:wire><ipxact:direction>in</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>NUM_PORTS-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>s_axi_arready</ipxact:name><ipxact:wire><ipxact:direction>out</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>NUM_PORTS-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+
+      <ipxact:port><ipxact:name>s_axi_rid</ipxact:name><ipxact:wire><ipxact:direction>out</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>NUM_PORTS*AXI_ID_W-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>s_axi_rdata</ipxact:name><ipxact:wire><ipxact:direction>out</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>NUM_PORTS*AXI_DATA_W-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>s_axi_rresp</ipxact:name><ipxact:wire><ipxact:direction>out</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>NUM_PORTS*2-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>s_axi_rlast</ipxact:name><ipxact:wire><ipxact:direction>out</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>NUM_PORTS-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>s_axi_rvalid</ipxact:name><ipxact:wire><ipxact:direction>out</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>NUM_PORTS-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>s_axi_rready</ipxact:name><ipxact:wire><ipxact:direction>in</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>NUM_PORTS-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+
+      <!-- External DDR4 POD12 Pins -->
+      <ipxact:port><ipxact:name>ddr_ck_t</ipxact:name><ipxact:wire><ipxact:direction>out</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>NUM_RANKS-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>ddr_ck_c</ipxact:name><ipxact:wire><ipxact:direction>out</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>NUM_RANKS-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>ddr_cke</ipxact:name><ipxact:wire><ipxact:direction>out</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>NUM_RANKS-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>ddr_cs_n</ipxact:name><ipxact:wire><ipxact:direction>out</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>NUM_RANKS-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>ddr_act_n</ipxact:name><ipxact:wire><ipxact:direction>out</ipxact:direction></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>ddr_addr</ipxact:name><ipxact:wire><ipxact:direction>out</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>16</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>ddr_ba</ipxact:name><ipxact:wire><ipxact:direction>out</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>BA_WIDTH-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>ddr_bg</ipxact:name><ipxact:wire><ipxact:direction>out</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>BG_WIDTH-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>ddr_odt</ipxact:name><ipxact:wire><ipxact:direction>out</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>NUM_RANKS-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>ddr_reset_n</ipxact:name><ipxact:wire><ipxact:direction>out</ipxact:direction></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>ddr_par</ipxact:name><ipxact:wire><ipxact:direction>out</ipxact:direction></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>ddr_alert_n</ipxact:name><ipxact:wire><ipxact:direction>in</ipxact:direction></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>ddr_dm_n</ipxact:name><ipxact:wire><ipxact:direction>inout</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>PHY_DM_W-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>ddr_dq</ipxact:name><ipxact:wire><ipxact:direction>inout</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>PHY_DQ_W-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>ddr_dqs_t</ipxact:name><ipxact:wire><ipxact:direction>inout</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>PHY_DM_W-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+      <ipxact:port><ipxact:name>ddr_dqs_c</ipxact:name><ipxact:wire><ipxact:direction>inout</ipxact:direction><ipxact:vectors><ipxact:vector><ipxact:left>PHY_DM_W-1</ipxact:left><ipxact:right>0</ipxact:right></ipxact:vector></ipxact:vectors></ipxact:wire></ipxact:port>
+    </ipxact:ports>
+  </ipxact:model>
+
+  <!-- ===================================================================== -->
+  <!-- 5. FileSets (Synthesis RTL, Simulation TB/SVA, Constraints, HAL SW)   -->
+  <!-- ===================================================================== -->
+  <ipxact:fileSets>
+
+    <ipxact:fileSet>
+      <ipxact:name>FS_RTL_SYNTH</ipxact:name>
+      <ipxact:description>17 Pure-Synthesizable Verilog-2001 RTL Files for ddr4_subsys_top</ipxact:description>
+      <ipxact:file><ipxact:name>../../rtl/ddr4ip/ctrl/ddr4c_csr.v</ipxact:name><ipxact:fileType>verilogSource</ipxact:fileType></ipxact:file>
+      <ipxact:file><ipxact:name>../../rtl/ddr4ip/ctrl/ddr4c_ecc.v</ipxact:name><ipxact:fileType>verilogSource</ipxact:fileType></ipxact:file>
+      <ipxact:file><ipxact:name>../../rtl/ddr4ip/ctrl/ddr4c_addr_map.v</ipxact:name><ipxact:fileType>verilogSource</ipxact:fileType></ipxact:file>
+      <ipxact:file><ipxact:name>../../rtl/ddr4ip/ctrl/ddr4c_axi_frontend.v</ipxact:name><ipxact:fileType>verilogSource</ipxact:fileType></ipxact:file>
+      <ipxact:file><ipxact:name>../../rtl/ddr4ip/ctrl/ddr4c_cmd_queue.v</ipxact:name><ipxact:fileType>verilogSource</ipxact:fileType></ipxact:file>
+      <ipxact:file><ipxact:name>../../rtl/ddr4ip/ctrl/ddr4c_timing_engine.v</ipxact:name><ipxact:fileType>verilogSource</ipxact:fileType></ipxact:file>
+      <ipxact:file><ipxact:name>../../rtl/ddr4ip/ctrl/ddr4c_bank_fsm.v</ipxact:name><ipxact:fileType>verilogSource</ipxact:fileType></ipxact:file>
+      <ipxact:file><ipxact:name>../../rtl/ddr4ip/ctrl/ddr4c_maint_seq.v</ipxact:name><ipxact:fileType>verilogSource</ipxact:fileType></ipxact:file>
+      <ipxact:file><ipxact:name>../../rtl/ddr4ip/ctrl/ddr4c_dfi_adapter.v</ipxact:name><ipxact:fileType>verilogSource</ipxact:fileType></ipxact:file>
+      <ipxact:file><ipxact:name>../../rtl/ddr4ip/ctrl/ddr4c_top.v</ipxact:name><ipxact:fileType>verilogSource</ipxact:fileType></ipxact:file>
+      <ipxact:file><ipxact:name>../../rtl/ddr4ip/phy/ddr4phy_io_macro.v</ipxact:name><ipxact:fileType>verilogSource</ipxact:fileType></ipxact:file>
+      <ipxact:file><ipxact:name>../../rtl/ddr4ip/phy/ddr4phy_csr.v</ipxact:name><ipxact:fileType>verilogSource</ipxact:fileType></ipxact:file>
+      <ipxact:file><ipxact:name>../../rtl/ddr4ip/phy/ddr4phy_ac_lane.v</ipxact:name><ipxact:fileType>verilogSource</ipxact:fileType></ipxact:file>
+      <ipxact:file><ipxact:name>../../rtl/ddr4ip/phy/ddr4phy_dbyte_lane.v</ipxact:name><ipxact:fileType>verilogSource</ipxact:fileType></ipxact:file>
+      <ipxact:file><ipxact:name>../../rtl/ddr4ip/phy/ddr4phy_train_engine.v</ipxact:name><ipxact:fileType>verilogSource</ipxact:fileType></ipxact:file>
+      <ipxact:file><ipxact:name>../../rtl/ddr4ip/phy/ddr4phy_top.v</ipxact:name><ipxact:fileType>verilogSource</ipxact:fileType></ipxact:file>
+      <ipxact:file><ipxact:name>../../rtl/ddr4ip/ddr4_subsys_top.v</ipxact:name><ipxact:fileType>verilogSource</ipxact:fileType></ipxact:file>
+    </ipxact:fileSet>
+
+    <ipxact:fileSet>
+      <ipxact:name>FS_RTL_SIM</ipxact:name>
+      <ipxact:description>JESD79-4 DRAM Model, DFI 4.0 / JEDEC SVA Checkers, Functional Coverage &amp; Verification Harness</ipxact:description>
+      <ipxact:file><ipxact:name>../../tb/ddr4ip/models/ddr4_jedec_dram_model.sv</ipxact:name><ipxact:fileType>systemVerilogSource</ipxact:fileType></ipxact:file>
+      <ipxact:file><ipxact:name>../../tb/ddr4ip/sva/ddr4_jedec_sva.sv</ipxact:name><ipxact:fileType>systemVerilogSource</ipxact:fileType></ipxact:file>
+      <ipxact:file><ipxact:name>../../tb/ddr4ip/sva/dfi4_protocol_sva.sv</ipxact:name><ipxact:fileType>systemVerilogSource</ipxact:fileType></ipxact:file>
+      <ipxact:file><ipxact:name>../../tb/ddr4ip/ddr4_func_cov.sv</ipxact:name><ipxact:fileType>systemVerilogSource</ipxact:fileType></ipxact:file>
+      <ipxact:file><ipxact:name>../../tb/ddr4ip/tb_ddr4_subsys.sv</ipxact:name><ipxact:fileType>systemVerilogSource</ipxact:fileType></ipxact:file>
+    </ipxact:fileSet>
+
+    <ipxact:fileSet>
+      <ipxact:name>FS_CONSTRAINTS</ipxact:name>
+      <ipxact:description>TSMC N28 Synthesis Filelist, SDC 2.1 Timing Constraints &amp; UPF 2.1 Low-Power Intent</ipxact:description>
+      <ipxact:file><ipxact:name>../../filelists/ddr4ip_synth.f</ipxact:name><ipxact:fileType user="filelist">unknown</ipxact:fileType></ipxact:file>
+      <ipxact:file><ipxact:name>../../constraints/ddr4_subsys_top.sdc</ipxact:name><ipxact:fileType>SDC</ipxact:fileType></ipxact:file>
+      <ipxact:file><ipxact:name>../../constraints/ddr4_subsys_top.upf</ipxact:name><ipxact:fileType user="UPF">unknown</ipxact:fileType></ipxact:file>
+    </ipxact:fileSet>
+
+    <ipxact:fileSet>
+      <ipxact:name>FS_SW_HAL</ipxact:name>
+      <ipxact:description>ANSI C99 Bare-Metal Hardware Abstraction Layer Driver</ipxact:description>
+      <ipxact:file><ipxact:name>../../sw/ddr4ip/ddr4ip_hal.h</ipxact:name><ipxact:fileType>cSource</ipxact:fileType><ipxact:isIncludeFile>true</ipxact:isIncludeFile></ipxact:file>
+      <ipxact:file><ipxact:name>../../sw/ddr4ip/ddr4ip_hal.c</ipxact:name><ipxact:fileType>cSource</ipxact:fileType></ipxact:file>
+    </ipxact:fileSet>
+
+  </ipxact:fileSets>
+
+  <!-- ===================================================================== -->
+  <!-- 6. Configurable Component Parameters                                  -->
+  <!-- ===================================================================== -->
+  <ipxact:parameters>
+    <ipxact:parameter parameterId="NUM_PORTS" resolve="user" type="int" minimum="1" maximum="4">
+      <ipxact:name>NUM_PORTS</ipxact:name>
+      <ipxact:description>Number of packed AXI4 slave ports (1..4)</ipxact:description>
+      <ipxact:value>2</ipxact:value>
+    </ipxact:parameter>
+    <ipxact:parameter parameterId="AXI_ID_W" resolve="user" type="int" minimum="1" maximum="8">
+      <ipxact:name>AXI_ID_W</ipxact:name>
+      <ipxact:description>AXI4 transaction ID width per port (1..8)</ipxact:description>
+      <ipxact:value>4</ipxact:value>
+    </ipxact:parameter>
+    <ipxact:parameter parameterId="AXI_ADDR_W" resolve="user" type="int" minimum="28" maximum="40">
+      <ipxact:name>AXI_ADDR_W</ipxact:name>
+      <ipxact:description>AXI4 byte address width per port (28..40)</ipxact:description>
+      <ipxact:value>32</ipxact:value>
+    </ipxact:parameter>
+    <ipxact:parameter parameterId="AXI_DATA_W" resolve="user" type="int">
+      <ipxact:name>AXI_DATA_W</ipxact:name>
+      <ipxact:description>AXI4 data bus width per port (32, 64, or 128)</ipxact:description>
+      <ipxact:value>64</ipxact:value>
+    </ipxact:parameter>
+    <ipxact:parameter parameterId="DQ_WIDTH" resolve="user" type="int">
+      <ipxact:name>DQ_WIDTH</ipxact:name>
+      <ipxact:description>DRAM payload DQ width excluding ECC byte lane (32 or 64)</ipxact:description>
+      <ipxact:value>32</ipxact:value>
+    </ipxact:parameter>
+    <ipxact:parameter parameterId="ECC_ENABLE" resolve="user" type="int" minimum="0" maximum="1">
+      <ipxact:name>ECC_ENABLE</ipxact:name>
+      <ipxact:description>Enable Hsiao SECDED ECC byte lane (0=disabled, 1=enabled +8 DQ pins)</ipxact:description>
+      <ipxact:value>1</ipxact:value>
+    </ipxact:parameter>
+    <ipxact:parameter parameterId="PHY_DQ_W" resolve="dependent" type="int">
+      <ipxact:name>PHY_DQ_W</ipxact:name>
+      <ipxact:description>Total physical DDR4 DQ pins = DQ_WIDTH + (ECC_ENABLE ? 8 : 0) (32, 40, 64, 72)</ipxact:description>
+      <ipxact:value>40</ipxact:value>
+    </ipxact:parameter>
+    <ipxact:parameter parameterId="PHY_DM_W" resolve="dependent" type="int">
+      <ipxact:name>PHY_DM_W</ipxact:name>
+      <ipxact:description>Total DBYTE lanes / DQS pairs / DM_n pins = PHY_DQ_W / 8 (4, 5, 8, 9)</ipxact:description>
+      <ipxact:value>5</ipxact:value>
+    </ipxact:parameter>
+    <ipxact:parameter parameterId="NUM_RANKS" resolve="user" type="int" minimum="1" maximum="2">
+      <ipxact:name>NUM_RANKS</ipxact:name>
+      <ipxact:description>Number of physical DRAM ranks (1 or 2)</ipxact:description>
+      <ipxact:value>1</ipxact:value>
+    </ipxact:parameter>
+    <ipxact:parameter parameterId="BG_WIDTH" resolve="user" type="int" minimum="1" maximum="2">
+      <ipxact:name>BG_WIDTH</ipxact:name>
+      <ipxact:description>DRAM Bank Group address bits (2 for x8 4-BG devices, 1 for x16 2-BG devices)</ipxact:description>
+      <ipxact:value>2</ipxact:value>
+    </ipxact:parameter>
+    <ipxact:parameter parameterId="BA_WIDTH" resolve="user" type="int" minimum="2" maximum="2">
+      <ipxact:name>BA_WIDTH</ipxact:name>
+      <ipxact:description>DRAM Bank Address bits per Bank Group (2 = 4 banks/BG)</ipxact:description>
+      <ipxact:value>2</ipxact:value>
+    </ipxact:parameter>
+    <ipxact:parameter parameterId="ROW_WIDTH" resolve="user" type="int" minimum="14" maximum="17">
+      <ipxact:name>ROW_WIDTH</ipxact:name>
+      <ipxact:description>DRAM Row address width (14..17)</ipxact:description>
+      <ipxact:value>16</ipxact:value>
+    </ipxact:parameter>
+    <ipxact:parameter parameterId="COL_WIDTH" resolve="user" type="int" minimum="10" maximum="10">
+      <ipxact:name>COL_WIDTH</ipxact:name>
+      <ipxact:description>DRAM Column address width A[9:0] (10)</ipxact:description>
+      <ipxact:value>10</ipxact:value>
+    </ipxact:parameter>
+    <ipxact:parameter parameterId="CMD_Q_DEPTH" resolve="user" type="int">
+      <ipxact:name>CMD_Q_DEPTH</ipxact:name>
+      <ipxact:description>Controller FR-FCFS CAM command queue depth (4, 8, or 16)</ipxact:description>
+      <ipxact:value>8</ipxact:value>
+    </ipxact:parameter>
+  </ipxact:parameters>
+
+</ipxact:component>

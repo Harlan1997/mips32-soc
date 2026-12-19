@@ -102,38 +102,38 @@ Each phase `k` (0..3) carries 1 CK cycle = 2 DDR beats (rise beat in low `PHY_DQ
 | `0x018` | `CTRL_TIMING3` | RW | `[7:0]` tRTP, `[15:8]` tWR, `[23:16]` CL, `[31:24]` CWL (in CK) |
 | `0x01C` | `CTRL_TIMING4` | RW | `[15:0]` tRFC (in CK), `[31:16]` tREFI (in DFI cycles) |
 | `0x020` | `CTRL_TIMING5` | RW | `[7:0]` tMRD, `[15:8]` tMOD, `[23:16]` tXP, `[31:24]` tCKE (in CK) |
-| `0x024` | `CTRL_TIMING6` | RW | `[15:0]` tZQinit, `[23:16]` tZQCS, `[31:24]` tXS (in CK) |
+| `0x024` | `CTRL_TIMING6` | RW | `[15:0]` tZQinit (CK), `[23:16]` tZQCS (CK), `[31:24]` tXS (in DFI cyc) |
 | `0x028` | `CTRL_DFI_TIM` | RW | `[7:0]` tphy_wrlat (CK), `[15:8]` trddata_en (CK), `[19:16]` tphy_wrdata (DFI), `[23:20]` odt_wr_dur, `[27:24]` odt_rd_dur |
 | `0x02C` | `CTRL_MR01` | RW | `[15:0]` MR0, `[31:16]` MR1 |
 | `0x030` | `CTRL_MR23` | RW | `[15:0]` MR2, `[31:16]` MR3 |
 | `0x034` | `CTRL_MR45` | RW | `[15:0]` MR4, `[31:16]` MR5 |
 | `0x038` | `CTRL_MR6` | RW | `[15:0]` MR6 |
-| `0x03C` | `CTRL_ADDR_MAP` | RW | `[1:0]` map_mode (0=R-RK-BG-BA-C, 1=RK-R-BG-BA-C, 2=R-BA-BG-RK-C), `[7:4]` row_bits_sel |
+| `0x03C` | `CTRL_ADDR_MAP` | RW | `[1:0]` map_mode (0=R-RK-BG-BA-C, 1=RK-R-BG-BA-C, 2=R-BA-BG-RK-C), `[7:4]` row_bits_sel (`ROW_WIDTH[3:0]` telemetry) |
 | `0x040` | `CTRL_QOS_CFG` | RW | `[7:0]` p0_weight, `[15:8]` p1_weight, `[23:16]` age_limit, `[31:24]` rw_batch_limit |
-| `0x044` | `CTRL_SW_CMD` | RW | Software direct MRS/ZQ/MPR/REF trigger: `[0]` go (self-clear), `[3:1]` cmd_type (0=MRS,1=ZQCL,2=ZQCS,3=REF,4=PREA), `[6:4]` mr_idx, `[7]` rank_sel, `[24:8]` addr_val |
+| `0x044` | `CTRL_SW_CMD` | RW | Software direct MRS/ZQ/MPR/REF trigger: `[0]` go (self-clear), `[3:1]` cmd_type (0=MRS,1=ZQCL,2=ZQCS,3=REF,4=PREA), `[6:4]` mr_idx, `[7]` rank_sel, `[21:8]` addr_val (`A[13:0]`), `[24:22]` scratch |
 | `0x048` | `CTRL_ECC_INJ` | RW | `[0]` inj_en, `[1]` inj_once, `[3:2]` inj_type (1=SBE,2=DBE), `[11:4]` bit0_pos, `[19:12]` bit1_pos |
 | `0x04C` | `CTRL_ECC_STAT` | R/W1C | `[0]` sbe_sticky, `[1]` dbe_sticky, `[15:8]` last_syndrome, `[23:16]` sbe_cnt, `[31:24]` dbe_cnt |
 | `0x050` | `CTRL_ECC_ADDR` | RO | Last ECC error byte address |
 | `0x054` | `CTRL_SCRUB_CFG` | RW | `[15:0]` scrub_interval (DFI cyc), `[31:16]` scrub_max_blks |
 | `0x058` | `CTRL_IRQ_EN` | RW | `[0]` init_done_ie, `[1]` sbe_ie, `[2]` dbe_ie, `[3]` fatal_ie, `[4]` alert_ie |
 | `0x05C` | `CTRL_IRQ_STAT` | R/W1C | Interrupt status matching `CTRL_IRQ_EN` |
-| `0x060` | `CTRL_PERF_RD` | RO | Total completed read transactions |
-| `0x064` | `CTRL_PERF_WR` | RO | Total completed write transactions |
-| `0x068` | `CTRL_PERF_HIT` | RO | Total open-row hits |
-| `0x06C` | `CTRL_PERF_MISS` | RO | Total row misses / conflicts |
+| `0x060` | `CTRL_PERF_RD` | RW | Total completed read transactions (writable to clear/preset) |
+| `0x064` | `CTRL_PERF_WR` | RW | Total completed write transactions (writable to clear/preset) |
+| `0x068` | `CTRL_PERF_HIT` | RW | Total open-row hits (writable to clear/preset) |
+| `0x06C` | `CTRL_PERF_MISS` | RW | Total row misses / conflicts (writable to clear/preset) |
 
 ### 4.2 PHY CSRs (`0x200`–`0x3FF`, 32-bit registers)
 | Offset | Name | R/W | Description |
 |---|---|---|---|
 | `0x200` | `PHY_ID` | RO | `32'h5048_0100` ("PH" v1.0) |
-| `0x204` | `PHY_CTRL` | RW | `[0]` train_en, `[1]` train_start, `[2]` wlvl_en, `[3]` gate_en, `[4]` rdeye_en, `[5]` wreye_en, `[6]` vref_en, `[7]` vt_track_en, `[8]` bist_en, `[9]` bist_loopback, `[10]` csr_delay_override |
+| `0x204` | `PHY_CTRL` | RW | `[0]` train_en, `[1]` train_start, `[2]` wlvl_en, `[3]` gate_en, `[4]` rdeye_en, `[5]` wreye_en, `[6]` vref_en, `[7]` vt_track_en, `[8]` bist_en, `[9]` bist_loopback (1=digital DBYTE, 0=IO pad), `[10]` csr_delay_override |
 | `0x208` | `PHY_STATUS` | RO | `[0]` pll_lock, `[1]` zq_cal_done, `[2]` dll_lock, `[3]` train_done, `[4]` train_err, `[7:5]` train_stage, `[8]` bist_done, `[9]` bist_pass |
 | `0x20C` | `PHY_BIST_CFG` | RW | `[15:0]` bist_len, `[31:16]` bist_seed |
 | `0x210` | `PHY_BIST_ERR` | RO | BIST error count |
 | `0x214` | `PHY_VREF_CFG` | RW | `[6:0]` rx_vref_val, `[14:8]` dram_vref_val, `[23:16]` zq_pu_code, `[31:24]` zq_pd_code |
 | `0x218` | `PHY_LANE_SEL` | RW | `[3:0]` selected DBYTE lane (0..8) for indirect delay/eye access |
 | `0x21C` | `PHY_LANE_DLY` | RW | Selected lane: `[7:0]` wlvl_dly, `[15:8]` gate_dly, `[23:16]` rd_eye_dly, `[31:24]` wr_eye_dly |
-| `0x220` | `PHY_EYE_MARGIN` | RO | Selected lane: `[7:0]` rd_eye_left, `[15:8]` rd_eye_right, `[23:16]` wr_eye_left, `[31:24]` wr_eye_right |
+| `0x220` | `PHY_EYE_MARGIN` | RO | Selected lane (5-bit tap indices 0..31): `[4:0]` rd_eye_left, `[12:8]` rd_eye_right, `[20:16]` wr_eye_left, `[28:24]` wr_eye_right |
 | `0x224` | `PHY_VT_CFG` | RW | `[15:0]` vt_interval (DFI cyc), `[23:16]` vt_step_limit, `[31:24]` vt_drift_status |
 
 ## 5. JESD79-4 Traceability Matrix (Core Requirements)

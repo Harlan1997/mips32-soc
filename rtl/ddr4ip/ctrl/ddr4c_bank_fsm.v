@@ -51,9 +51,9 @@ module ddr4c_bank_fsm #(
             case (cmd_type)
                 CMD_ACT: begin
                     for (rk_i = 0; rk_i < NUM_RANKS; rk_i = rk_i + 1) begin
-                        if ((NUM_RANKS == 1) || (cmd_rank == rk_i[0])) begin
+                        if ((NUM_RANKS == 1) || (cmd_rank ? (rk_i == 1) : (rk_i == 0))) begin
                             for (b_i = 0; b_i < BANKS_PER_RANK; b_i = b_i + 1) begin
-                                if (bank_in_rank == b_i[BG_WIDTH+BA_WIDTH-1:0]) begin
+                                if ({{(32-BG_WIDTH-BA_WIDTH){1'b0}}, bank_in_rank} == (b_i & 32'hFFFF_FFFF)) begin
                                     bank_open[rk_i * BANKS_PER_RANK + b_i] <= 1'b1;
                                     open_row[(rk_i * BANKS_PER_RANK + b_i)*ROW_WIDTH +: ROW_WIDTH] <= cmd_row;
                                 end
@@ -64,9 +64,9 @@ module ddr4c_bank_fsm #(
 
                 CMD_PRE, CMD_RDA, CMD_WRA: begin
                     for (rk_i = 0; rk_i < NUM_RANKS; rk_i = rk_i + 1) begin
-                        if ((NUM_RANKS == 1) || (cmd_rank == rk_i[0])) begin
+                        if ((NUM_RANKS == 1) || (cmd_rank ? (rk_i == 1) : (rk_i == 0))) begin
                             for (b_i = 0; b_i < BANKS_PER_RANK; b_i = b_i + 1) begin
-                                if (bank_in_rank == b_i[BG_WIDTH+BA_WIDTH-1:0]) begin
+                                if ({{(32-BG_WIDTH-BA_WIDTH){1'b0}}, bank_in_rank} == (b_i & 32'hFFFF_FFFF)) begin
                                     bank_open[rk_i * BANKS_PER_RANK + b_i] <= 1'b0;
                                 end
                             end
@@ -76,7 +76,7 @@ module ddr4c_bank_fsm #(
 
                 CMD_PREA: begin
                     for (rk_i = 0; rk_i < NUM_RANKS; rk_i = rk_i + 1) begin
-                        if ((NUM_RANKS == 1) || cmd_all_ranks || (cmd_rank == rk_i[0])) begin
+                        if ((NUM_RANKS == 1) || cmd_all_ranks || (cmd_rank ? (rk_i == 1) : (rk_i == 0))) begin
                             for (b_i = 0; b_i < BANKS_PER_RANK; b_i = b_i + 1) begin
                                 bank_open[rk_i * BANKS_PER_RANK + b_i] <= 1'b0;
                             end

@@ -1,0 +1,22 @@
+#==============================================================================
+# File    : ddr4ip_lint.swl
+# Project : Commercial ASIC DDR4 IP (ddr4_subsys_top)
+# Purpose : Minimal, documented SpyGlass Lint structural style waivers
+# Notes   : All functional/semantic RTL lint checks (W215, W216, W240, W426,
+#           W528, STARC05-2.2.3.3, width/signedness, latches, undriven nets)
+#           are resolved 100% in RTL with zero waivers.
+#           Only the two intentional Verilog-2001 structural coding idioms
+#           below are waived:
+#             1. STARC05-2.11.3.1: Registered single-always sequential FSMs
+#                (avoids combinational next-state glitch paths and split-block
+#                latch hazards).
+#             2. W415a: Standard Verilog-2001 parameterized combinational
+#                for-loop priority encoders / Hsiao ECC XOR trees and
+#                default-decrement-with-command-load CK timing counters.
+#==============================================================================
+
+waive -rule "STARC05-2.11.3.1" \
+      -comment "Intentional registered single-always sequential FSM style across controller and PHY."
+
+waive -rule "W415a" \
+      -comment "Intentional Verilog-2001 combinational for-loop priority/XOR accumulators and default-decrement-then-load timing arrays."

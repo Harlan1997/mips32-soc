@@ -114,13 +114,23 @@ module ddr4c_top #(
     input  wire                                  dfi_lp_ack,
     output wire [NUM_RANKS-1:0]                  dfi_dram_clk_disable,
     output wire [3:0]                            dfi_parity_in,
-    input  wire                                  dfi_alert_n
+    input  wire                                  dfi_alert_n,
+
+    // Speed-Bin & Mode Register Configuration Mirror (to PHY Training Engine)
+    output wire [7:0]                            ctrl_cfg_cl,
+    output wire [7:0]                            ctrl_cfg_cwl,
+    output wire [13:0]                           ctrl_cfg_mr1,
+    output wire [13:0]                           ctrl_cfg_mr3,
+    output wire [13:0]                           ctrl_cfg_mr6
 );
 
-    localparam TOT_BANKS = NUM_RANKS * (1 << BG_WIDTH) * (1 << BA_WIDTH);
-    localparam TAG_W     = (CMD_Q_DEPTH <= 4) ? 2 : ((CMD_Q_DEPTH <= 8) ? 3 : 4);
-    localparam BL8_SHIFT   = (DQ_WIDTH == 64) ? 6 : 5;
-    localparam LINE_ADDR_W = AXI_ADDR_W - BL8_SHIFT;
+    localparam TOT_BANKS      = NUM_RANKS * (1 << BG_WIDTH) * (1 << BA_WIDTH);
+    localparam TAG_W          = (CMD_Q_DEPTH <= 4) ? 2 : ((CMD_Q_DEPTH <= 8) ? 3 : 4);
+    localparam BL8_SHIFT      = (DQ_WIDTH == 64) ? 6 : 5;
+    localparam LINE_ADDR_W    = AXI_ADDR_W - BL8_SHIFT;
+    localparam BYTE_OFF_W     = (DQ_WIDTH == 64) ? 3 : 2;
+    localparam RANK_BITS      = (NUM_RANKS > 1)  ? 1 : 0;
+    localparam USED_ADDR_BITS = BYTE_OFF_W + COL_WIDTH + BA_WIDTH + BG_WIDTH + ROW_WIDTH + RANK_BITS;
     localparam [3:0] CMD_WR  = 4'd6;
     localparam [3:0] CMD_WRA = 4'd7;
 
@@ -148,7 +158,7 @@ module ddr4c_top #(
     wire [15:0] cfg_tzqinit;
     wire [7:0]  cfg_tzqcs, cfg_txs;
 
-    wire [7:0]  cfg_tphy_wrlat, cfg_trddata_en;
+    wire [5:0]  cfg_tphy_wrlat_dfi, cfg_trddata_en_dfi;
     wire [3:0]  cfg_tphy_wrdata, cfg_odt_wr_dur, cfg_odt_rd_dur;
 
     wire [13:0] cfg_mr0, cfg_mr1, cfg_mr2, cfg_mr3, cfg_mr4, cfg_mr5, cfg_mr6;
@@ -190,9 +200,6 @@ module ddr4c_top #(
     wire                           q_empty;
 
     // AXI Frontend <-> Cmd Queue & Scrubber Mux Wires
-    wire [AXI_ADDR_W-1:0]          aw_check_addr, ar_check_addr;
-    wire                           aw_addr_oob, ar_addr_oob;
-
     wire                           axi_req_valid, axi_req_ready;
     wire                           axi_req_is_write, axi_req_is_bc4, axi_req_is_rmw_rd;
     wire [LINE_ADDR_W-1:0]         axi_req_addr;
@@ -275,8 +282,7 @@ module ddr4c_top #(
     wire                           iss_cmd_is_bc4    = maint_cmd_valid ? 1'b0                : sched_cmd_is_bc4;
 
     // ECC & Read Return Wires
-    wire                           ecc_enc_valid = (!maint_cmd_valid) && sched_cmd_valid &&
-                                                   ((sched_cmd_type == CMD_WR) || (sched_cmd_type == CMD_WRA));
+    wire                           ecc_enc_valid = (iss_cmd_type == CMD_WR) || (iss_cmd_type == CMD_WRA);
     wire [8*PHY_DQ_W-1:0]          ecc_wr_code;
     wire                           rd_ret_valid;
     wire [8*PHY_DQ_W-1:0]          rd_ret_code;
@@ -370,8 +376,8 @@ module ddr4c_top #(
         .cfg_tzqinit          (cfg_tzqinit),
         .cfg_tzqcs            (cfg_tzqcs),
         .cfg_txs              (cfg_txs),
-        .cfg_tphy_wrlat       (cfg_tphy_wrlat),
-        .cfg_trddata_en       (cfg_trddata_en),
+        .cfg_tphy_wrlat_dfi   (cfg_tphy_wrlat_dfi),
+        .cfg_trddata_en_dfi   (cfg_trddata_en_dfi),
         .cfg_tphy_wrdata      (cfg_tphy_wrdata),
         .cfg_odt_wr_dur       (cfg_odt_wr_dur),
         .cfg_odt_rd_dur       (cfg_odt_rd_dur),
@@ -428,10 +434,15 @@ module ddr4c_top #(
         .syndrome     (ecc_syndrome)
     );
 
+    assign ctrl_cfg_cl  = cfg_cl;
+    assign ctrl_cfg_cwl = cfg_cwl;
+    assign ctrl_cfg_mr1 = cfg_mr1;
+    assign ctrl_cfg_mr3 = cfg_mr3;
+    assign ctrl_cfg_mr6 = cfg_mr6;
+
     //--------------------------------------------------------------------------
-    // 3. Address Mappers (Request Path + AW/AR OOB Check)
+    // 3. Address Mapper (Request Path)
     //--------------------------------------------------------------------------
-    wire unused_req_oob;
     ddr4c_addr_map #(
         .AXI_ADDR_W (AXI_ADDR_W),
         .DQ_WIDTH   (DQ_WIDTH),
@@ -447,65 +458,21 @@ module ddr4c_top #(
         .bg       (q_push_bg),
         .bank     (q_push_bank),
         .row      (q_push_row),
-        .col      (q_push_col),
-        .addr_oob (unused_req_oob)
-    );
-
-    wire                unused_aw_rk, unused_ar_rk;
-    wire [BG_WIDTH-1:0] unused_aw_bg, unused_ar_bg;
-    wire [BA_WIDTH-1:0] unused_aw_ba, unused_ar_ba;
-    wire [ROW_WIDTH-1:0] unused_aw_row, unused_ar_row;
-    wire [COL_WIDTH-1:0] unused_aw_col, unused_ar_col;
-
-    ddr4c_addr_map #(
-        .AXI_ADDR_W (AXI_ADDR_W),
-        .DQ_WIDTH   (DQ_WIDTH),
-        .NUM_RANKS  (NUM_RANKS),
-        .BG_WIDTH   (BG_WIDTH),
-        .BA_WIDTH   (BA_WIDTH),
-        .ROW_WIDTH  (ROW_WIDTH),
-        .COL_WIDTH  (COL_WIDTH)
-    ) u_map_aw (
-        .addr     (aw_check_addr),
-        .map_mode (cfg_map_mode),
-        .rank     (unused_aw_rk),
-        .bg       (unused_aw_bg),
-        .bank     (unused_aw_ba),
-        .row      (unused_aw_row),
-        .col      (unused_aw_col),
-        .addr_oob (aw_addr_oob)
-    );
-
-    ddr4c_addr_map #(
-        .AXI_ADDR_W (AXI_ADDR_W),
-        .DQ_WIDTH   (DQ_WIDTH),
-        .NUM_RANKS  (NUM_RANKS),
-        .BG_WIDTH   (BG_WIDTH),
-        .BA_WIDTH   (BA_WIDTH),
-        .ROW_WIDTH  (ROW_WIDTH),
-        .COL_WIDTH  (COL_WIDTH)
-    ) u_map_ar (
-        .addr     (ar_check_addr),
-        .map_mode (cfg_map_mode),
-        .rank     (unused_ar_rk),
-        .bg       (unused_ar_bg),
-        .bank     (unused_ar_ba),
-        .row      (unused_ar_row),
-        .col      (unused_ar_col),
-        .addr_oob (ar_addr_oob)
+        .col      (q_push_col)
     );
 
     //--------------------------------------------------------------------------
     // 4. Multi-Port AXI4 Frontend
     //--------------------------------------------------------------------------
     ddr4c_axi_frontend #(
-        .NUM_PORTS   (NUM_PORTS),
-        .AXI_ID_W    (AXI_ID_W),
-        .AXI_ADDR_W  (AXI_ADDR_W),
-        .AXI_DATA_W  (AXI_DATA_W),
-        .DQ_WIDTH    (DQ_WIDTH),
-        .CMD_Q_DEPTH (CMD_Q_DEPTH),
-        .TAG_W       (TAG_W)
+        .NUM_PORTS      (NUM_PORTS),
+        .AXI_ID_W       (AXI_ID_W),
+        .AXI_ADDR_W     (AXI_ADDR_W),
+        .AXI_DATA_W     (AXI_DATA_W),
+        .DQ_WIDTH       (DQ_WIDTH),
+        .CMD_Q_DEPTH    (CMD_Q_DEPTH),
+        .TAG_W          (TAG_W),
+        .USED_ADDR_BITS (USED_ADDR_BITS)
     ) u_axi_fe (
         .clk             (dfi_clk),
         .rst_n           (dfi_rst_n),
@@ -515,10 +482,6 @@ module ddr4c_top #(
         .cfg_p0_weight   (cfg_p0_weight),
         .cfg_p1_weight   (cfg_p1_weight),
         .cfg_age_limit   (cfg_age_limit),
-        .aw_addr_oob     (aw_addr_oob),
-        .ar_addr_oob     (ar_addr_oob),
-        .aw_check_addr   (aw_check_addr),
-        .ar_check_addr   (ar_check_addr),
         .s_axi_awid      (s_axi_awid),
         .s_axi_awaddr    (s_axi_awaddr),
         .s_axi_awlen     (s_axi_awlen),
@@ -819,8 +782,8 @@ module ddr4c_top #(
     ) u_dfi (
         .clk              (dfi_clk),
         .rst_n            (dfi_rst_n),
-        .cfg_tphy_wrlat   (cfg_tphy_wrlat),
-        .cfg_trddata_en   (cfg_trddata_en),
+        .cfg_tphy_wrlat_dfi (cfg_tphy_wrlat_dfi),
+        .cfg_trddata_en_dfi (cfg_trddata_en_dfi),
         .cfg_tphy_wrdata  (cfg_tphy_wrdata),
         .cfg_odt_wr_dur   (cfg_odt_wr_dur),
         .cfg_odt_rd_dur   (cfg_odt_rd_dur),

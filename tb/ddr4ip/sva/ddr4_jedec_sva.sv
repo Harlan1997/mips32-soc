@@ -31,6 +31,8 @@ module ddr4_jedec_sva #(
   parameter int T_FAW     = 16,
   parameter int T_CCD_S   = 4,
   parameter int T_CCD_L   = 5,
+  parameter int T_RTP     = 6,
+  parameter int T_WR      = 12,
   parameter int T_RFC     = 128,
   parameter int T_MRD     = 8,
   parameter int T_MOD     = 24,
@@ -70,6 +72,61 @@ module ddr4_jedec_sva #(
   wire we_n  = ddr_addr[14];
   wire [BG_WIDTH+BA_WIDTH-1:0] cur_bk = {ddr_bg, ddr_ba};
 
+  function automatic int sva_get_cl(input logic [13:0] mr0_v);
+    case ({mr0_v[12], mr0_v[6:4], mr0_v[2]})
+      5'b00000: return 9;
+      5'b00001: return 10;
+      5'b00010: return 11;
+      5'b00011: return 12;
+      5'b00100: return 13;
+      5'b00101: return 14;
+      5'b00110: return 15;
+      5'b00111: return 16;
+      5'b01000: return 18;
+      5'b01001: return 20;
+      5'b01010: return 22;
+      5'b01011: return 24;
+      5'b01100: return 23;
+      5'b01101: return 17;
+      5'b01110: return 19;
+      5'b01111: return 21;
+      default:  return 11;
+    endcase
+  endfunction
+
+  function automatic int sva_get_al(input logic [13:0] mr0_v, input logic [13:0] mr1_v);
+    int cl;
+    cl = sva_get_cl(mr0_v);
+    case (mr1_v[4:3])
+      2'b01:   return (cl > 1) ? (cl - 1) : 0;
+      2'b10:   return (cl > 2) ? (cl - 2) : 0;
+      default: return 0;
+    endcase
+  endfunction
+
+  function automatic int sva_get_cwl(input logic [13:0] mr2_v);
+    case (mr2_v[5:3])
+      3'b000:  return 9;
+      3'b001:  return 10;
+      3'b010:  return 11;
+      3'b011:  return 12;
+      3'b100:  return 14;
+      3'b101:  return 16;
+      3'b110:  return 18;
+      3'b111:  return 20;
+      default: return 9;
+    endcase
+  endfunction
+
+  function automatic int sva_get_bl_half(input logic [13:0] mr0_v, input logic a12);
+    case (mr0_v[1:0])
+      2'b00:   return 4;
+      2'b01:   return a12 ? 4 : 2;
+      2'b10:   return 2;
+      default: return 4;
+    endcase
+  endfunction
+
   // ---------------------------------------------------------------------------
   // RESET_n / CKE Initialization Assertion (active across reset deassertion)
   // ---------------------------------------------------------------------------
@@ -91,10 +148,14 @@ module ddr4_jedec_sva #(
       logic                 in_pd;
       logic                 post_rst_wait;
       logic                 mpr_en;
+      logic [13:0]          sva_mr0;
+      logic [13:0]          sva_mr1;
+      logic [13:0]          sva_mr2;
       logic [NUM_BANKS-1:0] bank_open;
 
       longint last_act_ck    [NUM_BANKS];
       longint last_pre_ck    [NUM_BANKS];
+      longint ap_pre_ck      [NUM_BANKS];
       longint bg_last_act_ck [NUM_BG];
       longint bg_last_rd_ck  [NUM_BG];
       longint bg_last_wr_ck  [NUM_BG];
@@ -172,6 +233,9 @@ module ddr4_jedec_sva #(
           in_pd           <= 1'b0;
           post_rst_wait   <= 1'b1;
           mpr_en          <= 1'b0;
+          sva_mr0         <= 14'd0;
+          sva_mr1         <= 14'd0;
+          sva_mr2         <= 14'd0;
           bank_open       <= '0;
           rk_last_act_ck  <= NEVER;
           rk_last_rd_ck   <= NEVER;
@@ -193,9 +257,19 @@ module ddr4_jedec_sva #(
           for (int b = 0; b < NUM_BANKS; b++) begin
             last_act_ck[b] <= NEVER;
             last_pre_ck[b] <= NEVER;
+            ap_pre_ck[b]   <= NEVER;
           end
         end else begin
           cke_prev <= ddr_cke[rk];
+
+          // Commit scheduled auto-precharges due at the next CK cycle
+          for (int b = 0; b < NUM_BANKS; b++) begin
+            if ((ap_pre_ck[b] != NEVER) && ((ck_cnt + 64'sd1) >= ap_pre_ck[b])) begin
+              bank_open[b]   <= 1'b0;
+              last_pre_ck[b] <= ap_pre_ck[b];
+              ap_pre_ck[b]   <= NEVER;
+            end
+          end
 
           if (ddr_cke[rk] !== cke_prev) begin
             rk_cke_chg_ck <= ck_cnt;
@@ -218,14 +292,19 @@ module ddr4_jedec_sva #(
 
           if (cmd_mrs) begin
             rk_last_mrs_ck <= ck_cnt;
-            if ({ddr_bg[0], ddr_ba[1:0]} == 3'd3) begin
-              mpr_en <= ddr_addr[2];
-            end
+            case ({ddr_bg[0], ddr_ba[1:0]})
+              3'd0: sva_mr0 <= ddr_addr[13:0];
+              3'd1: sva_mr1 <= ddr_addr[13:0];
+              3'd2: sva_mr2 <= ddr_addr[13:0];
+              3'd3: mpr_en  <= ddr_addr[2];
+              default: ;
+            endcase
           end
 
           if (cmd_act) begin
             bank_open[cur_bk]      <= 1'b1;
             last_act_ck[cur_bk]    <= ck_cnt;
+            ap_pre_ck[cur_bk]      <= NEVER;
             bg_last_act_ck[ddr_bg] <= ck_cnt;
             rk_last_act_ck         <= ck_cnt;
             faw_hist[3]            <= faw_hist[2];
@@ -237,6 +316,7 @@ module ddr4_jedec_sva #(
           if (cmd_pre) begin
             bank_open[cur_bk]   <= 1'b0;
             last_pre_ck[cur_bk] <= ck_cnt;
+            ap_pre_ck[cur_bk]   <= NEVER;
           end
 
           if (cmd_prea) begin
@@ -244,6 +324,7 @@ module ddr4_jedec_sva #(
               if (bank_open[b]) begin
                 bank_open[b]   <= 1'b0;
                 last_pre_ck[b] <= ck_cnt;
+                ap_pre_ck[b]   <= NEVER;
               end
             end
           end
@@ -252,8 +333,10 @@ module ddr4_jedec_sva #(
             rk_last_rd_ck         <= ck_cnt;
             bg_last_rd_ck[ddr_bg] <= ck_cnt;
             if (cmd_rda && !mpr_en) begin
-              bank_open[cur_bk]   <= 1'b0;
-              last_pre_ck[cur_bk] <= ck_cnt;
+              longint rtp_due, ras_due;
+              rtp_due = ck_cnt + longint'(sva_get_al(sva_mr0, sva_mr1) + T_RTP);
+              ras_due = (last_act_ck[cur_bk] != NEVER) ? (last_act_ck[cur_bk] + longint'(T_RAS)) : rtp_due;
+              ap_pre_ck[cur_bk] <= (rtp_due >= ras_due) ? rtp_due : ras_due;
             end
           end
 
@@ -261,8 +344,13 @@ module ddr4_jedec_sva #(
             rk_last_wr_ck         <= ck_cnt;
             bg_last_wr_ck[ddr_bg] <= ck_cnt;
             if (cmd_wra) begin
-              bank_open[cur_bk]   <= 1'b0;
-              last_pre_ck[cur_bk] <= ck_cnt;
+              int wl_cur, bl_half_cur;
+              longint wr_due, ras_due;
+              wl_cur      = sva_get_cwl(sva_mr2) + sva_get_al(sva_mr0, sva_mr1);
+              bl_half_cur = sva_get_bl_half(sva_mr0, ddr_addr[12]);
+              wr_due      = ck_cnt + longint'(wl_cur + bl_half_cur + T_WR);
+              ras_due     = (last_act_ck[cur_bk] != NEVER) ? (last_act_ck[cur_bk] + longint'(T_RAS)) : wr_due;
+              ap_pre_ck[cur_bk] <= (wr_due >= ras_due) ? wr_due : ras_due;
             end
           end
 

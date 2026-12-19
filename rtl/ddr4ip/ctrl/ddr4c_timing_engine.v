@@ -178,6 +178,55 @@ module ddr4c_timing_engine #(
     reg [8:0]  g_rd_data_busy;
     reg [8:0]  g_wr_data_busy;
 
+    //--------------------------------------------------------------------------
+    // Cross-Rank DQ/DQS Turnaround (tRTRS, active when NUM_RANKS > 1)
+    //--------------------------------------------------------------------------
+    wire [NUM_RANKS-1:0] rtrs_rd_ok;
+    wire [NUM_RANKS-1:0] rtrs_wr_ok;
+
+    generate
+        if (NUM_RANKS > 1) begin : gen_rtrs
+            reg       last_cas_rank;
+            reg [8:0] g_trtrs_rd;
+            reg [8:0] g_trtrs_wr;
+            genvar r_g;
+
+            always @(posedge clk) begin
+                if (!rst_n) begin
+                    last_cas_rank <= 1'b0;
+                    g_trtrs_rd    <= 9'd0;
+                    g_trtrs_wr    <= 9'd0;
+                end else begin
+                    case (cmd_type)
+                        CMD_RD, CMD_RDA: begin
+                            last_cas_rank <= cmd_rank;
+                            g_trtrs_rd    <= dec4_9(9'd6); // BL/2 + 2 CK
+                            g_trtrs_wr    <= dec4_9((rd_to_wr_ck > 9'd6) ? rd_to_wr_ck : 9'd6);
+                        end
+                        CMD_WR, CMD_WRA: begin
+                            last_cas_rank <= cmd_rank;
+                            g_trtrs_rd    <= dec4_9({1'b0, cfg_cwl} + 9'd6); // CWL + 4 + 2 CK
+                            g_trtrs_wr    <= dec4_9(9'd6); // BL/2 + 2 CK
+                        end
+                        default: begin
+                            g_trtrs_rd    <= dec4_9(g_trtrs_rd);
+                            g_trtrs_wr    <= dec4_9(g_trtrs_wr);
+                        end
+                    endcase
+                end
+            end
+
+            for (r_g = 0; r_g < NUM_RANKS; r_g = r_g + 1) begin : gen_rtrs_ok
+                localparam RANK_BIT = (r_g != 0) ? 1'b1 : 1'b0;
+                assign rtrs_rd_ok[r_g] = (last_cas_rank == RANK_BIT) || (g_trtrs_rd == 9'd0);
+                assign rtrs_wr_ok[r_g] = (last_cas_rank == RANK_BIT) || (g_trtrs_wr == 9'd0);
+            end
+        end else begin : gen_no_rtrs
+            assign rtrs_rd_ok[0] = 1'b1;
+            assign rtrs_wr_ok[0] = 1'b1;
+        end
+    endgenerate
+
     wire [BG_WIDTH+BA_WIDTH-1:0] cmd_bank_in_rk = {cmd_bg, cmd_bank};
 
     integer i, rk, bg_i, ba_i;
@@ -255,19 +304,19 @@ module ddr4c_timing_engine #(
             case (cmd_type)
                 CMD_ACT: begin
                     for (rk = 0; rk < NUM_RANKS; rk = rk + 1) begin
-                        if ((NUM_RANKS == 1) || (cmd_rank == rk[0])) begin
+                        if ((NUM_RANKS == 1) || (cmd_rank ? (rk == 1) : (rk == 0))) begin
                             rk_trrd_s[rk] <= dec4_8(cfg_trrd_s);
                             rk_faw0[rk]   <= dec4_8(cfg_tfaw);
                             rk_faw1[rk]   <= dec4_8(rk_faw0[rk]);
                             rk_faw2[rk]   <= dec4_8(rk_faw1[rk]);
                             rk_faw3[rk]   <= dec4_8(rk_faw2[rk]);
                             for (bg_i = 0; bg_i < NUM_BG; bg_i = bg_i + 1) begin
-                                if (cmd_bg == bg_i[BG_WIDTH-1:0]) begin
+                                if ({{(32-BG_WIDTH){1'b0}}, cmd_bg} == (bg_i & 32'hFFFF_FFFF)) begin
                                     bg_trrd_l[rk * NUM_BG + bg_i] <= dec4_8(cfg_trrd_l);
                                 end
                             end
                             for (i = 0; i < BANKS_PER_RANK; i = i + 1) begin
-                                if (cmd_bank_in_rk == i[BG_WIDTH+BA_WIDTH-1:0]) begin
+                                if ({{(32-BG_WIDTH-BA_WIDTH){1'b0}}, cmd_bank_in_rk} == (i & 32'hFFFF_FFFF)) begin
                                     b_trcd[rk * BANKS_PER_RANK + i] <= dec4_8(cfg_trcd);
                                     b_tras[rk * BANKS_PER_RANK + i] <= dec4_8(cfg_tras);
                                     b_trc[rk * BANKS_PER_RANK + i]  <= dec4_8(cfg_trc);
@@ -279,9 +328,9 @@ module ddr4c_timing_engine #(
 
                 CMD_PRE: begin
                     for (rk = 0; rk < NUM_RANKS; rk = rk + 1) begin
-                        if ((NUM_RANKS == 1) || (cmd_rank == rk[0])) begin
+                        if ((NUM_RANKS == 1) || (cmd_rank ? (rk == 1) : (rk == 0))) begin
                             for (i = 0; i < BANKS_PER_RANK; i = i + 1) begin
-                                if (cmd_bank_in_rk == i[BG_WIDTH+BA_WIDTH-1:0]) begin
+                                if ({{(32-BG_WIDTH-BA_WIDTH){1'b0}}, cmd_bank_in_rk} == (i & 32'hFFFF_FFFF)) begin
                                     b_trp[rk * BANKS_PER_RANK + i] <= dec4_8(cfg_trp);
                                 end
                             end
@@ -291,7 +340,7 @@ module ddr4c_timing_engine #(
 
                 CMD_PREA: begin
                     for (rk = 0; rk < NUM_RANKS; rk = rk + 1) begin
-                        if ((NUM_RANKS == 1) || cmd_all_ranks || (cmd_rank == rk[0])) begin
+                        if ((NUM_RANKS == 1) || cmd_all_ranks || (cmd_rank ? (rk == 1) : (rk == 0))) begin
                             for (i = 0; i < BANKS_PER_RANK; i = i + 1) begin
                                 b_trp[rk * BANKS_PER_RANK + i] <= max_8(dec4_8(b_trp[rk * BANKS_PER_RANK + i]), dec4_8(cfg_trp));
                             end
@@ -304,18 +353,17 @@ module ddr4c_timing_engine #(
                     g_trtw         <= dec4_9(rd_to_wr_ck);
                     g_rd_data_busy <= dec4_9({1'b0, cfg_cl} + 9'd8);
                     for (rk = 0; rk < NUM_RANKS; rk = rk + 1) begin
-                        if ((NUM_RANKS == 1) || (cmd_rank == rk[0])) begin
+                        if ((NUM_RANKS == 1) || (cmd_rank ? (rk == 1) : (rk == 0))) begin
                             for (bg_i = 0; bg_i < NUM_BG; bg_i = bg_i + 1) begin
-                                if (cmd_bg == bg_i[BG_WIDTH-1:0]) begin
+                                if ({{(32-BG_WIDTH){1'b0}}, cmd_bg} == (bg_i & 32'hFFFF_FFFF)) begin
                                     bg_tccd_l[rk * NUM_BG + bg_i] <= dec4_8(cfg_tccd_l);
                                 end
                             end
                             for (i = 0; i < BANKS_PER_RANK; i = i + 1) begin
-                                if (cmd_bank_in_rk == i[BG_WIDTH+BA_WIDTH-1:0]) begin
+                                if ({{(32-BG_WIDTH-BA_WIDTH){1'b0}}, cmd_bank_in_rk} == (i & 32'hFFFF_FFFF)) begin
+                                    b_trtp[rk * BANKS_PER_RANK + i] <= dec4_8(cfg_trtp);
                                     if (cmd_type == CMD_RDA) begin
                                         b_trp[rk * BANKS_PER_RANK + i] <= (rda_to_act_ck > 9'd255) ? 8'd255 : dec4_8(rda_to_act_ck[7:0]);
-                                    end else begin
-                                        b_trtp[rk * BANKS_PER_RANK + i] <= dec4_8(cfg_trtp);
                                     end
                                 end
                             end
@@ -327,20 +375,19 @@ module ddr4c_timing_engine #(
                     g_tccd_s       <= dec4_8(cfg_tccd_s);
                     g_wr_data_busy <= dec4_9(wr_to_pre_ck);
                     for (rk = 0; rk < NUM_RANKS; rk = rk + 1) begin
-                        if ((NUM_RANKS == 1) || (cmd_rank == rk[0])) begin
+                        if ((NUM_RANKS == 1) || (cmd_rank ? (rk == 1) : (rk == 0))) begin
                             rk_twtr_s[rk] <= dec4_9(wr_to_rd_s_ck);
                             for (bg_i = 0; bg_i < NUM_BG; bg_i = bg_i + 1) begin
-                                if (cmd_bg == bg_i[BG_WIDTH-1:0]) begin
+                                if ({{(32-BG_WIDTH){1'b0}}, cmd_bg} == (bg_i & 32'hFFFF_FFFF)) begin
                                     bg_tccd_l[rk * NUM_BG + bg_i] <= dec4_8(cfg_tccd_l);
                                     bg_twtr_l[rk * NUM_BG + bg_i] <= dec4_9(wr_to_rd_l_ck);
                                 end
                             end
                             for (i = 0; i < BANKS_PER_RANK; i = i + 1) begin
-                                if (cmd_bank_in_rk == i[BG_WIDTH+BA_WIDTH-1:0]) begin
+                                if ({{(32-BG_WIDTH-BA_WIDTH){1'b0}}, cmd_bank_in_rk} == (i & 32'hFFFF_FFFF)) begin
+                                    b_twr[rk * BANKS_PER_RANK + i] <= dec4_9(wr_to_pre_ck);
                                     if (cmd_type == CMD_WRA) begin
                                         b_trp[rk * BANKS_PER_RANK + i] <= (wra_to_act_ck > 9'd255) ? 8'd255 : dec4_8(wra_to_act_ck[7:0]);
-                                    end else begin
-                                        b_twr[rk * BANKS_PER_RANK + i] <= dec4_9(wr_to_pre_ck);
                                     end
                                 end
                             end
@@ -350,7 +397,7 @@ module ddr4c_timing_engine #(
 
                 CMD_REF: begin
                     for (rk = 0; rk < NUM_RANKS; rk = rk + 1) begin
-                        if ((NUM_RANKS == 1) || cmd_all_ranks || (cmd_rank == rk[0])) begin
+                        if ((NUM_RANKS == 1) || cmd_all_ranks || (cmd_rank ? (rk == 1) : (rk == 0))) begin
                             rk_trfc[rk] <= dec4_16(cfg_trfc);
                         end
                     end
@@ -436,14 +483,16 @@ module ddr4c_timing_engine #(
                                   (g_tccd_s == 8'd0) &&
                                   (bg_tccd_l[rk * NUM_BG + bg_i] == 8'd0) &&
                                   (rk_twtr_s[rk] == 9'd0) &&
-                                  (bg_twtr_l[rk * NUM_BG + bg_i] == 9'd0);
+                                  (bg_twtr_l[rk * NUM_BG + bg_i] == 9'd0) &&
+                                  rtrs_rd_ok[rk];
 
                     can_wr[rk * BANKS_PER_RANK + bg_i * NUM_BA + ba_i]  = !g_maint_blk &&
                                   (rk_trfc[rk] == 16'd0) &&
                                   (b_trcd[rk * BANKS_PER_RANK + bg_i * NUM_BA + ba_i] == 8'd0) &&
                                   (g_tccd_s == 8'd0) &&
                                   (bg_tccd_l[rk * NUM_BG + bg_i] == 8'd0) &&
-                                  (g_trtw == 9'd0);
+                                  (g_trtw == 9'd0) &&
+                                  rtrs_wr_ok[rk];
 
                     can_auto_pre[rk * BANKS_PER_RANK + bg_i * NUM_BA + ba_i] =
                                   (b_tras[rk * BANKS_PER_RANK + bg_i * NUM_BA + ba_i] == 8'd0);

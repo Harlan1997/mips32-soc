@@ -3,5 +3,8 @@ current_design ddr4_subsys_top
 # Primary DFI 4.0 1:4 controller/PHY clock: 300 MHz (period 3.333 ns)
 clock -name ddr4_subsys_top.dfi_clk -domain dfi_clk -period 3.333 -edge {0 1.667}
 
-# Active-low asynchronous reset
+# Active-low functional reset & functional-mode DFT pin constraints
 reset -name ddr4_subsys_top.dfi_rst_n -value 0
+set_case_analysis -name ddr4_subsys_top.dft_scan_mode -value 0
+set_case_analysis -name ddr4_subsys_top.dft_scan_en   -value 0
+set_case_analysis -name ddr4_subsys_top.dft_rst_n     -value 1

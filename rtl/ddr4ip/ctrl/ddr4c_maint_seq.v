@@ -61,16 +61,12 @@ module ddr4c_maint_seq #(
     output reg                      dfi_ctrlupd_req,
     input  wire                     dfi_ctrlupd_ack,
     input  wire                     dfi_phyupd_req,
-    /* verilator lint_off UNUSEDSIGNAL */
     input  wire [1:0]               dfi_phyupd_type,
-    /* verilator lint_on UNUSEDSIGNAL */
     output wire                     dfi_phyupd_ack,
     output wire                     dfi_lp_ctrl_req,
     output wire                     dfi_lp_data_req,
     output wire [3:0]               dfi_lp_wakeup,
-    /* verilator lint_off UNUSEDSIGNAL */
     input  wire                     dfi_lp_ack,
-    /* verilator lint_on UNUSEDSIGNAL */
     output reg  [NUM_RANKS-1:0]     dfi_dram_clk_disable,
 
     // Maintenance Command Output (preempts normal scheduler)
@@ -92,9 +88,7 @@ module ddr4c_maint_seq #(
     output wire [8*DQ_WIDTH-1:0]    scrub_req_wdata,
     input  wire                     scrub_rd_valid,
     input  wire                     scrub_rd_sbe,
-    /* verilator lint_off UNUSEDSIGNAL */
     input  wire                     scrub_rd_dbe,
-    /* verilator lint_on UNUSEDSIGNAL */
     input  wire [8*DQ_WIDTH-1:0]    scrub_rd_data,
 
     // Status & Acknowledge Outputs
@@ -182,9 +176,15 @@ module ddr4c_maint_seq #(
         endcase
     end
 
-    wire ref_urgent = (ref_credit >= 4'd6);
-    wire ref_want   = (ref_credit != 4'd0) && (ref_urgent || q_empty);
-    wire zqcs_want  = cfg_zqcs_en && (zqcs_ref_cnt >= 8'd128);
+    wire ref_urgent     = (ref_credit >= 4'd6);
+    wire ref_want       = (ref_credit != 4'd0) && (ref_urgent || q_empty);
+    wire zqcs_want      = cfg_zqcs_en && (zqcs_ref_cnt >= 8'd128);
+    wire phyupd_hi_prio = dfi_phyupd_req && (dfi_phyupd_type != 2'b00);
+    wire trefi_active   = st_init_done && (state != ST_SR_ACTIVE) &&
+                          (state != ST_SR_ENTER) && (state != ST_SR_EXIT) &&
+                          (eff_trefi != 16'd0);
+    wire trefi_tick     = trefi_active && (trefi_cnt == 16'd0);
+    wire ref_issue_fire = (state == ST_REF_ISSUE) && can_ref;
 
     //--------------------------------------------------------------------------
     // Main Initialization & Maintenance FSM
@@ -210,18 +210,23 @@ module ddr4c_maint_seq #(
         end else begin
             sw_cmd_ack <= 1'b0;
 
-            // tREFI refresh interval generator (active after init, paused in SR)
-            if (st_init_done && (state != ST_SR_ACTIVE) && (state != ST_SR_ENTER) && (state != ST_SR_EXIT)) begin
-                if (eff_trefi != 16'd0) begin
-                    if (trefi_cnt == 16'd0) begin
-                        trefi_cnt <= eff_trefi;
-                        if (ref_credit < 4'd8) begin
-                            ref_credit <= ref_credit + 4'd1;
-                        end
-                    end else begin
-                        trefi_cnt <= trefi_cnt - 16'd1;
-                    end
+            // Single-assignment tREFI interval counter & refresh credit tracker
+            if ((state == ST_INIT_ZQ_WAIT) && can_zq) begin
+                trefi_cnt <= eff_trefi;
+            end else if (trefi_active) begin
+                if (trefi_cnt == 16'd0) begin
+                    trefi_cnt <= eff_trefi;
+                end else begin
+                    trefi_cnt <= trefi_cnt - 16'd1;
                 end
+            end
+
+            if (trefi_tick && !ref_issue_fire) begin
+                if (ref_credit < 4'd8) begin
+                    ref_credit <= ref_credit + 4'd1;
+                end
+            end else if (ref_issue_fire && !trefi_tick) begin
+                ref_credit <= ref_credit - 4'd1;
             end
 
             case (state)
@@ -298,7 +303,6 @@ module ddr4c_maint_seq #(
                 ST_INIT_ZQ_WAIT: begin
                     if (can_zq) begin
                         st_init_done <= 1'b1;
-                        trefi_cnt    <= eff_trefi;
                         state        <= ST_NORM;
                     end
                 end
@@ -307,10 +311,12 @@ module ddr4c_maint_seq #(
                 ST_NORM: begin
                     maint_reset_n <= 1'b1;
                     maint_cke     <= 1'b1;
-                    if (dfi_phyupd_req) begin
+                    if (phyupd_hi_prio) begin
                         state <= ST_PHYUPD;
                     end else if (ref_want) begin
                         state <= any_bank_open ? ST_REF_PRE : ST_REF_ISSUE;
+                    end else if (dfi_phyupd_req) begin
+                        state <= ST_PHYUPD;
                     end else if (cfg_sr_req && q_empty) begin
                         state <= any_bank_open ? ST_SR_PRE : ST_SR_ENTER;
                     end else if (cfg_pd_req && q_empty) begin
@@ -331,7 +337,6 @@ module ddr4c_maint_seq #(
 
                 ST_REF_ISSUE: begin
                     if (can_ref) begin
-                        ref_credit <= ref_credit - 4'd1;
                         if (zqcs_ref_cnt != 8'hFF) begin
                             zqcs_ref_cnt <= zqcs_ref_cnt + 8'd1;
                         end
@@ -402,7 +407,7 @@ module ddr4c_maint_seq #(
                         end
                     end else if (sr_clk_cnt != 2'd0) begin
                         sr_clk_cnt <= sr_clk_cnt - 2'd1;
-                    end else begin
+                    end else if (dfi_lp_ack) begin
                         dfi_dram_clk_disable <= {NUM_RANKS{1'b1}};
                     end
                 end
@@ -448,12 +453,13 @@ module ddr4c_maint_seq #(
 
                 //--- DFI PHY Update Handshake ---
                 ST_PHYUPD: begin
-                    if (all_idle) begin
-                        phyupd_ack_r <= 1'b1;
-                    end
                     if (!dfi_phyupd_req) begin
                         phyupd_ack_r <= 1'b0;
                         state        <= ST_NORM;
+                    end else if (any_bank_open && (dfi_phyupd_type == 2'b01)) begin
+                        phyupd_ack_r <= 1'b0;
+                    end else if (all_idle) begin
+                        phyupd_ack_r <= 1'b1;
                     end
                 end
             endcase
@@ -488,6 +494,13 @@ module ddr4c_maint_seq #(
             end
             ST_REF_PRE, ST_ZQCS_PRE, ST_SR_PRE: begin
                 if (can_prea) begin
+                    maint_cmd_valid = 1'b1;
+                    maint_cmd_type  = CMD_PREA;
+                end
+            end
+            ST_PHYUPD: begin
+                if (dfi_phyupd_req && any_bank_open &&
+                    (dfi_phyupd_type == 2'b01) && can_prea) begin
                     maint_cmd_valid = 1'b1;
                     maint_cmd_type  = CMD_PREA;
                 end
@@ -555,8 +568,9 @@ module ddr4c_maint_seq #(
     assign st_zq_busy      = (state == ST_ZQCS_PRE) || (state == ST_ZQCS_ISSUE) || (state == ST_ZQCS_WAIT) ||
                              (state == ST_INIT_ZQCL) || (state == ST_INIT_ZQ_WAIT);
     assign dfi_lp_ctrl_req = st_sr_active;
-    assign dfi_lp_data_req = st_sr_active;
-    assign dfi_lp_wakeup   = 4'd2;
+    assign dfi_lp_data_req = (st_sr_active && (sr_clk_cnt == 2'd0)) || st_pd_active;
+    assign dfi_lp_wakeup   = st_sr_active ? ((sr_clk_cnt == 2'd3) ? 4'd0 : (dfi_dram_clk_disable[0] ? 4'd9 : 4'd6)) :
+                             (st_pd_active ? 4'd5 : 4'd0);
 
     //--------------------------------------------------------------------------
     // Background ECC Scrubber FSM
@@ -600,7 +614,7 @@ module ddr4c_maint_seq #(
 
                 SCRUB_RD_WAIT: begin
                     if (scrub_rd_valid) begin
-                        if (scrub_rd_sbe) begin
+                        if (scrub_rd_sbe && !scrub_rd_dbe) begin
                             scrub_wb_data <= scrub_rd_data;
                             scrub_state   <= SCRUB_WR_REQ;
                         end else begin

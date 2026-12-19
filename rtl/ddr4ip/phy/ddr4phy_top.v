@@ -85,13 +85,18 @@ module ddr4phy_top #(
     input  wire                   dfi_phyupd_ack,
     input  wire                   dfi_lp_ctrl_req,
     input  wire                   dfi_lp_data_req,
-    /* verilator lint_off UNUSEDSIGNAL */
     input  wire [3:0]             dfi_lp_wakeup,
-    /* verilator lint_on UNUSEDSIGNAL */
     output wire                   dfi_lp_ack,
     input  wire [NUM_RANKS-1:0]   dfi_dram_clk_disable,
     input  wire [3:0]             dfi_parity_in,
     output reg                    dfi_alert_n,
+
+    // Speed-Bin & Mode Register Configuration from Controller
+    input  wire [7:0]             ctrl_cfg_cl,
+    input  wire [7:0]             ctrl_cfg_cwl,
+    input  wire [13:0]            ctrl_cfg_mr1,
+    input  wire [13:0]            ctrl_cfg_mr3,
+    input  wire [13:0]            ctrl_cfg_mr6,
 
     // DDR4 DRAM Pin Interface
     output wire [NUM_RANKS-1:0]   ddr_ck_t,
@@ -198,6 +203,7 @@ module ddr4phy_top #(
     wire        bist_active;
     wire        bist_tx_valid;
     wire [63:0] bist_tx_data;
+    wire [1:0]  tx_ck_phase;
 
     // AC Lane -> IO Macro
     wire [4*17-1:0]        io_ac_addr;
@@ -264,8 +270,8 @@ module ddr4phy_top #(
                 ctrlupd_ack_r <= 1'b0;
             end
 
-            // DFI 4.0 low-power handshake: ack when idle
-            if (lp_req && !train_active && !bist_active && !dfi_phyupd_req) begin
+            // DFI 4.0 low-power handshake: ack when idle and valid wakeup threshold specified
+            if (lp_req && (|dfi_lp_wakeup) && !train_active && !bist_active && !dfi_phyupd_req) begin
                 lp_ack_r <= 1'b1;
             end else if (!lp_req) begin
                 lp_ack_r <= 1'b0;
@@ -371,6 +377,13 @@ module ddr4phy_top #(
         .dll_lock               (dll_lock),
         .io_vt_drift_dir        (io_vt_drift_dir),
 
+        .ctrl_cfg_cl            (ctrl_cfg_cl),
+        .ctrl_cfg_cwl           (ctrl_cfg_cwl),
+        .ctrl_cfg_mr1           (ctrl_cfg_mr1),
+        .ctrl_cfg_mr3           (ctrl_cfg_mr3),
+        .ctrl_cfg_mr6           (ctrl_cfg_mr6),
+        .tx_ck_phase            (tx_ck_phase),
+
         .cfg_train_en           (cfg_train_en),
         .cfg_train_start_pulse  (cfg_train_start_pulse),
         .cfg_wlvl_en            (cfg_wlvl_en),
@@ -380,7 +393,6 @@ module ddr4phy_top #(
         .cfg_vref_en            (cfg_vref_en),
         .cfg_vt_track_en        (cfg_vt_track_en),
         .cfg_bist_en            (cfg_bist_en),
-        .cfg_bist_loopback      (cfg_bist_loopback),
         .cfg_csr_delay_override (cfg_csr_delay_override),
 
         .cfg_bist_len           (cfg_bist_len),
@@ -521,6 +533,7 @@ module ddr4phy_top #(
             ) u_dbyte_lane (
                 .dfi_clk               (dfi_clk),
                 .dfi_rst_n             (dfi_rst_n),
+                .tx_ck_phase           (tx_ck_phase),
 
                 .dfi_wrdata_en         (dfi_wrdata_en),
                 .dfi_lane_wrdata       (ln_dfi_wrdata),

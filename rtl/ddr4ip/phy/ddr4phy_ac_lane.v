@@ -81,20 +81,26 @@ module ddr4phy_ac_lane #(
     assign mux_cke     = train_ac_sel ? {4{train_cke}}                         : dfi_cke;
     assign mux_odt     = train_ac_sel ? {4{train_odt}}                         : dfi_odt;
     assign mux_reset_n = train_ac_sel ? {4{train_reset_n}}                     : dfi_reset_n;
-    assign mux_par     = train_ac_sel ? 4'b0000                                : dfi_parity_in;
 
     // DDR4 pin multiplexing per phase:
     //   act_n == 0 -> A[16:0] = row address
     //   act_n == 1 -> A[16]=ras_n, A[15]=cas_n, A[14]=we_n, A[13:0]=addr[13:0]
     wire [4*17-1:0] mapped_addr;
+    wire [3:0]      train_par_calc;
     genvar p;
     generate
         for (p = 0; p < 4; p = p + 1) begin : gen_phase_map
             assign mapped_addr[p*17 +: 17] = mux_act_n[p] ?
                 {mux_ras_n[p], mux_cas_n[p], mux_we_n[p], mux_address[p*17 +: 14]} :
                 mux_address[p*17 +: 17];
+            assign train_par_calc[p] = ^{mux_act_n[p],
+                                         mux_bg[p*BG_WIDTH +: BG_WIDTH],
+                                         mux_bank[p*BA_WIDTH +: BA_WIDTH],
+                                         mapped_addr[p*17 +: 17]};
         end
     endgenerate
+
+    assign mux_par = train_ac_sel ? train_par_calc : dfi_parity_in;
 
     always @(posedge dfi_clk) begin
         if (!dfi_rst_n) begin

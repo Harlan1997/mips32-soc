@@ -87,8 +87,8 @@ module ddr4c_csr #(
     output wire [7:0]  cfg_txs,
 
     // DFI Timing Configuration Outputs
-    output wire [7:0]  cfg_tphy_wrlat,
-    output wire [7:0]  cfg_trddata_en,
+    output wire [5:0]  cfg_tphy_wrlat_dfi,
+    output wire [5:0]  cfg_trddata_en_dfi,
     output wire [3:0]  cfg_tphy_wrdata,
     output wire [3:0]  cfg_odt_wr_dur,
     output wire [3:0]  cfg_odt_rd_dur,
@@ -167,12 +167,14 @@ module ddr4c_csr #(
     localparam [3:0]  ROW_SEL_DEF         = ROW_WIDTH[3:0];
 
     //--------------------------------------------------------------------------
-    // APB3 Handshake
+    // APB3 Handshake & Strict Offset/Alignment Decode
     //--------------------------------------------------------------------------
-    assign pready  = 1'b1;
-    assign pslverr = 1'b0;
+    wire valid_ctrl_offset = (paddr[1:0] == 2'b00) && (paddr < 12'h070);
 
-    wire apb_wr = psel & penable & pwrite;
+    assign pready  = 1'b1;
+    assign pslverr = psel && penable && !valid_ctrl_offset;
+
+    wire apb_wr = psel & penable & pwrite & valid_ctrl_offset;
 
     //--------------------------------------------------------------------------
     // Register Storage
@@ -256,58 +258,81 @@ module ddr4c_csr #(
         end else begin
             r_init_done_d <= st_init_done;
 
-            // Self-clear SW_CMD go on acknowledge
-            if (sw_cmd_ack) begin
+            // SW_CMD register (APB write or self-clear go on acknowledge)
+            if (apb_wr && (paddr == ADDR_CTRL_SW_CMD)) begin
+                r_sw_cmd <= pwdata[24:0];
+            end else if (sw_cmd_ack) begin
                 r_sw_cmd[0] <= 1'b0;
             end
 
-            // Self-clear ECC inj_en when inj_once is set and fired
-            if (ecc_inj_fired && r_ecc_inj[1]) begin
+            // ECC_INJ register (APB write or self-clear inj_en when inj_once fired)
+            if (apb_wr && (paddr == ADDR_CTRL_ECC_INJ)) begin
+                r_ecc_inj <= pwdata[19:0];
+            end else if (ecc_inj_fired && r_ecc_inj[1]) begin
                 r_ecc_inj[0] <= 1'b0;
             end
 
             // ECC error logging & counters
             if (ecc_sbe_pulse) begin
-                r_sbe_sticky    <= 1'b1;
-                r_last_syndrome <= ecc_err_syndrome;
-                r_ecc_addr      <= ecc_err_addr;
+                r_sbe_sticky <= 1'b1;
                 if (r_sbe_cnt != 8'hFF) begin
                     r_sbe_cnt <= r_sbe_cnt + 8'd1;
                 end
+            end else if (apb_wr && (paddr == ADDR_CTRL_ECC_STAT) && pwdata[0]) begin
+                r_sbe_sticky <= 1'b0;
             end
+
             if (ecc_dbe_pulse) begin
-                r_dbe_sticky    <= 1'b1;
-                r_last_syndrome <= ecc_err_syndrome;
-                r_ecc_addr      <= ecc_err_addr;
+                r_dbe_sticky <= 1'b1;
                 if (r_dbe_cnt != 8'hFF) begin
                     r_dbe_cnt <= r_dbe_cnt + 8'd1;
                 end
+            end else if (apb_wr && (paddr == ADDR_CTRL_ECC_STAT) && pwdata[1]) begin
+                r_dbe_sticky <= 1'b0;
             end
 
-            // Interrupt status latching
-            if (st_init_done && !r_init_done_d) begin
-                r_irq_stat[0] <= 1'b1;
-            end
-            if (ecc_sbe_pulse) begin
-                r_irq_stat[1] <= 1'b1;
-            end
-            if (ecc_dbe_pulse) begin
-                r_irq_stat[2] <= 1'b1;
-            end
-            if (st_fatal_err) begin
-                r_irq_stat[3] <= 1'b1;
-            end
-            if (!st_alert_n) begin
-                r_irq_stat[4] <= 1'b1;
+            if (ecc_dbe_pulse || ecc_sbe_pulse) begin
+                r_last_syndrome <= ecc_err_syndrome;
+                r_ecc_addr      <= ecc_err_addr;
             end
 
-            // Performance counters
-            if (perf_rd_inc)   r_perf_rd   <= r_perf_rd   + 32'd1;
-            if (perf_wr_inc)   r_perf_wr   <= r_perf_wr   + 32'd1;
-            if (perf_hit_inc)  r_perf_hit  <= r_perf_hit  + 32'd1;
-            if (perf_miss_inc) r_perf_miss <= r_perf_miss + 32'd1;
+            // Interrupt status latching & W1C clear
+            if (apb_wr && (paddr == ADDR_CTRL_IRQ_STAT)) begin
+                r_irq_stat <= (r_irq_stat & ~pwdata[4:0]) |
+                              {!st_alert_n, st_fatal_err, ecc_dbe_pulse,
+                               ecc_sbe_pulse, (st_init_done && !r_init_done_d)};
+            end else begin
+                r_irq_stat <= r_irq_stat |
+                              {!st_alert_n, st_fatal_err, ecc_dbe_pulse,
+                               ecc_sbe_pulse, (st_init_done && !r_init_done_d)};
+            end
 
-            // APB writes
+            // Performance counters (APB write overrides increment)
+            if (apb_wr && (paddr == ADDR_CTRL_PERF_RD)) begin
+                r_perf_rd <= pwdata;
+            end else if (perf_rd_inc) begin
+                r_perf_rd <= r_perf_rd + 32'd1;
+            end
+
+            if (apb_wr && (paddr == ADDR_CTRL_PERF_WR)) begin
+                r_perf_wr <= pwdata;
+            end else if (perf_wr_inc) begin
+                r_perf_wr <= r_perf_wr + 32'd1;
+            end
+
+            if (apb_wr && (paddr == ADDR_CTRL_PERF_HIT)) begin
+                r_perf_hit <= pwdata;
+            end else if (perf_hit_inc) begin
+                r_perf_hit <= r_perf_hit + 32'd1;
+            end
+
+            if (apb_wr && (paddr == ADDR_CTRL_PERF_MISS)) begin
+                r_perf_miss <= pwdata;
+            end else if (perf_miss_inc) begin
+                r_perf_miss <= r_perf_miss + 32'd1;
+            end
+
+            // Standard RW configuration registers
             if (apb_wr) begin
                 case (paddr)
                     ADDR_CTRL_CFG:       r_ctrl_cfg  <= pwdata[12:0];
@@ -325,25 +350,10 @@ module ddr4c_csr #(
                     ADDR_CTRL_MR6:       r_mr6       <= pwdata[15:0];
                     ADDR_CTRL_ADDR_MAP:  r_addr_map  <= pwdata[7:0];
                     ADDR_CTRL_QOS_CFG:   r_qos_cfg   <= pwdata;
-                    ADDR_CTRL_SW_CMD:    r_sw_cmd    <= pwdata[24:0];
-                    ADDR_CTRL_ECC_INJ:   r_ecc_inj   <= pwdata[19:0];
-                    ADDR_CTRL_ECC_STAT: begin
-                        if (pwdata[0] && !ecc_sbe_pulse) r_sbe_sticky <= 1'b0;
-                        if (pwdata[1] && !ecc_dbe_pulse) r_dbe_sticky <= 1'b0;
-                    end
                     ADDR_CTRL_SCRUB_CFG: r_scrub_cfg <= pwdata;
                     ADDR_CTRL_IRQ_EN:    r_irq_en    <= pwdata[4:0];
-                    ADDR_CTRL_IRQ_STAT: begin
-                        r_irq_stat <= (r_irq_stat & ~pwdata[4:0]) |
-                                      {!st_alert_n, st_fatal_err, ecc_dbe_pulse,
-                                       ecc_sbe_pulse, (st_init_done && !r_init_done_d)};
-                    end
-                    ADDR_CTRL_PERF_RD:   r_perf_rd   <= pwdata;
-                    ADDR_CTRL_PERF_WR:   r_perf_wr   <= pwdata;
-                    ADDR_CTRL_PERF_HIT:  r_perf_hit  <= pwdata;
-                    ADDR_CTRL_PERF_MISS: r_perf_miss <= pwdata;
                     default: begin
-                        // Read-only or unmapped registers ignore writes
+                        // Handled above or read-only
                     end
                 endcase
             end
@@ -432,8 +442,8 @@ module ddr4c_csr #(
     assign cfg_tzqcs          = r_timing6[23:16];
     assign cfg_txs            = r_timing6[31:24];
 
-    assign cfg_tphy_wrlat     = r_dfi_tim[7:0];
-    assign cfg_trddata_en     = r_dfi_tim[15:8];
+    assign cfg_tphy_wrlat_dfi = r_dfi_tim[7:2];
+    assign cfg_trddata_en_dfi = r_dfi_tim[15:10];
     assign cfg_tphy_wrdata    = r_dfi_tim[19:16];
     assign cfg_odt_wr_dur     = r_dfi_tim[23:20];
     assign cfg_odt_rd_dur     = r_dfi_tim[27:24];

@@ -40,40 +40,40 @@ module ddr4c_ecc #(
     // Hsiao (39,32) H-matrix columns: 32 distinct weight-3 7-bit vectors
     //--------------------------------------------------------------------------
     function [6:0] hsiao39_col;
-        input [4:0] idx;
+        input [31:0] idx;
         begin
             case (idx)
-                5'd0:  hsiao39_col = 7'h07;
-                5'd1:  hsiao39_col = 7'h0B;
-                5'd2:  hsiao39_col = 7'h13;
-                5'd3:  hsiao39_col = 7'h23;
-                5'd4:  hsiao39_col = 7'h43;
-                5'd5:  hsiao39_col = 7'h0D;
-                5'd6:  hsiao39_col = 7'h15;
-                5'd7:  hsiao39_col = 7'h25;
-                5'd8:  hsiao39_col = 7'h45;
-                5'd9:  hsiao39_col = 7'h19;
-                5'd10: hsiao39_col = 7'h29;
-                5'd11: hsiao39_col = 7'h49;
-                5'd12: hsiao39_col = 7'h31;
-                5'd13: hsiao39_col = 7'h51;
-                5'd14: hsiao39_col = 7'h61;
-                5'd15: hsiao39_col = 7'h0E;
-                5'd16: hsiao39_col = 7'h16;
-                5'd17: hsiao39_col = 7'h26;
-                5'd18: hsiao39_col = 7'h46;
-                5'd19: hsiao39_col = 7'h1A;
-                5'd20: hsiao39_col = 7'h2A;
-                5'd21: hsiao39_col = 7'h4A;
-                5'd22: hsiao39_col = 7'h32;
-                5'd23: hsiao39_col = 7'h52;
-                5'd24: hsiao39_col = 7'h62;
-                5'd25: hsiao39_col = 7'h1C;
-                5'd26: hsiao39_col = 7'h2C;
-                5'd27: hsiao39_col = 7'h4C;
-                5'd28: hsiao39_col = 7'h34;
-                5'd29: hsiao39_col = 7'h54;
-                5'd30: hsiao39_col = 7'h64;
+                32'd0:  hsiao39_col = 7'h07;
+                32'd1:  hsiao39_col = 7'h0B;
+                32'd2:  hsiao39_col = 7'h13;
+                32'd3:  hsiao39_col = 7'h23;
+                32'd4:  hsiao39_col = 7'h43;
+                32'd5:  hsiao39_col = 7'h0D;
+                32'd6:  hsiao39_col = 7'h15;
+                32'd7:  hsiao39_col = 7'h25;
+                32'd8:  hsiao39_col = 7'h45;
+                32'd9:  hsiao39_col = 7'h19;
+                32'd10: hsiao39_col = 7'h29;
+                32'd11: hsiao39_col = 7'h49;
+                32'd12: hsiao39_col = 7'h31;
+                32'd13: hsiao39_col = 7'h51;
+                32'd14: hsiao39_col = 7'h61;
+                32'd15: hsiao39_col = 7'h0E;
+                32'd16: hsiao39_col = 7'h16;
+                32'd17: hsiao39_col = 7'h26;
+                32'd18: hsiao39_col = 7'h46;
+                32'd19: hsiao39_col = 7'h1A;
+                32'd20: hsiao39_col = 7'h2A;
+                32'd21: hsiao39_col = 7'h4A;
+                32'd22: hsiao39_col = 7'h32;
+                32'd23: hsiao39_col = 7'h52;
+                32'd24: hsiao39_col = 7'h62;
+                32'd25: hsiao39_col = 7'h1C;
+                32'd26: hsiao39_col = 7'h2C;
+                32'd27: hsiao39_col = 7'h4C;
+                32'd28: hsiao39_col = 7'h34;
+                32'd29: hsiao39_col = 7'h54;
+                32'd30: hsiao39_col = 7'h64;
                 default: hsiao39_col = 7'h38;
             endcase
         end
@@ -83,72 +83,72 @@ module ddr4c_ecc #(
     // Hsiao (72,64) H-matrix columns: 56 weight-3 + 8 weight-5 8-bit vectors
     //--------------------------------------------------------------------------
     function [7:0] hsiao72_col;
-        input [5:0] idx;
+        input [31:0] idx;
         begin
             case (idx)
-                6'd0:  hsiao72_col = 8'h07;
-                6'd1:  hsiao72_col = 8'h0B;
-                6'd2:  hsiao72_col = 8'h13;
-                6'd3:  hsiao72_col = 8'h23;
-                6'd4:  hsiao72_col = 8'h43;
-                6'd5:  hsiao72_col = 8'h83;
-                6'd6:  hsiao72_col = 8'h0D;
-                6'd7:  hsiao72_col = 8'h15;
-                6'd8:  hsiao72_col = 8'h25;
-                6'd9:  hsiao72_col = 8'h45;
-                6'd10: hsiao72_col = 8'h85;
-                6'd11: hsiao72_col = 8'h19;
-                6'd12: hsiao72_col = 8'h29;
-                6'd13: hsiao72_col = 8'h49;
-                6'd14: hsiao72_col = 8'h89;
-                6'd15: hsiao72_col = 8'h31;
-                6'd16: hsiao72_col = 8'h51;
-                6'd17: hsiao72_col = 8'h91;
-                6'd18: hsiao72_col = 8'h61;
-                6'd19: hsiao72_col = 8'hA1;
-                6'd20: hsiao72_col = 8'hC1;
-                6'd21: hsiao72_col = 8'h0E;
-                6'd22: hsiao72_col = 8'h16;
-                6'd23: hsiao72_col = 8'h26;
-                6'd24: hsiao72_col = 8'h46;
-                6'd25: hsiao72_col = 8'h86;
-                6'd26: hsiao72_col = 8'h1A;
-                6'd27: hsiao72_col = 8'h2A;
-                6'd28: hsiao72_col = 8'h4A;
-                6'd29: hsiao72_col = 8'h8A;
-                6'd30: hsiao72_col = 8'h32;
-                6'd31: hsiao72_col = 8'h52;
-                6'd32: hsiao72_col = 8'h92;
-                6'd33: hsiao72_col = 8'h62;
-                6'd34: hsiao72_col = 8'hA2;
-                6'd35: hsiao72_col = 8'hC2;
-                6'd36: hsiao72_col = 8'h1C;
-                6'd37: hsiao72_col = 8'h2C;
-                6'd38: hsiao72_col = 8'h4C;
-                6'd39: hsiao72_col = 8'h8C;
-                6'd40: hsiao72_col = 8'h34;
-                6'd41: hsiao72_col = 8'h54;
-                6'd42: hsiao72_col = 8'h94;
-                6'd43: hsiao72_col = 8'h64;
-                6'd44: hsiao72_col = 8'hA4;
-                6'd45: hsiao72_col = 8'hC4;
-                6'd46: hsiao72_col = 8'h38;
-                6'd47: hsiao72_col = 8'h58;
-                6'd48: hsiao72_col = 8'h98;
-                6'd49: hsiao72_col = 8'h68;
-                6'd50: hsiao72_col = 8'hA8;
-                6'd51: hsiao72_col = 8'hC8;
-                6'd52: hsiao72_col = 8'h70;
-                6'd53: hsiao72_col = 8'hB0;
-                6'd54: hsiao72_col = 8'hD0;
-                6'd55: hsiao72_col = 8'hE0;
-                6'd56: hsiao72_col = 8'h1F;
-                6'd57: hsiao72_col = 8'h3E;
-                6'd58: hsiao72_col = 8'h7C;
-                6'd59: hsiao72_col = 8'hF8;
-                6'd60: hsiao72_col = 8'hF1;
-                6'd61: hsiao72_col = 8'hE3;
-                6'd62: hsiao72_col = 8'hC7;
+                32'd0:  hsiao72_col = 8'h07;
+                32'd1:  hsiao72_col = 8'h0B;
+                32'd2:  hsiao72_col = 8'h13;
+                32'd3:  hsiao72_col = 8'h23;
+                32'd4:  hsiao72_col = 8'h43;
+                32'd5:  hsiao72_col = 8'h83;
+                32'd6:  hsiao72_col = 8'h0D;
+                32'd7:  hsiao72_col = 8'h15;
+                32'd8:  hsiao72_col = 8'h25;
+                32'd9:  hsiao72_col = 8'h45;
+                32'd10: hsiao72_col = 8'h85;
+                32'd11: hsiao72_col = 8'h19;
+                32'd12: hsiao72_col = 8'h29;
+                32'd13: hsiao72_col = 8'h49;
+                32'd14: hsiao72_col = 8'h89;
+                32'd15: hsiao72_col = 8'h31;
+                32'd16: hsiao72_col = 8'h51;
+                32'd17: hsiao72_col = 8'h91;
+                32'd18: hsiao72_col = 8'h61;
+                32'd19: hsiao72_col = 8'hA1;
+                32'd20: hsiao72_col = 8'hC1;
+                32'd21: hsiao72_col = 8'h0E;
+                32'd22: hsiao72_col = 8'h16;
+                32'd23: hsiao72_col = 8'h26;
+                32'd24: hsiao72_col = 8'h46;
+                32'd25: hsiao72_col = 8'h86;
+                32'd26: hsiao72_col = 8'h1A;
+                32'd27: hsiao72_col = 8'h2A;
+                32'd28: hsiao72_col = 8'h4A;
+                32'd29: hsiao72_col = 8'h8A;
+                32'd30: hsiao72_col = 8'h32;
+                32'd31: hsiao72_col = 8'h52;
+                32'd32: hsiao72_col = 8'h92;
+                32'd33: hsiao72_col = 8'h62;
+                32'd34: hsiao72_col = 8'hA2;
+                32'd35: hsiao72_col = 8'hC2;
+                32'd36: hsiao72_col = 8'h1C;
+                32'd37: hsiao72_col = 8'h2C;
+                32'd38: hsiao72_col = 8'h4C;
+                32'd39: hsiao72_col = 8'h8C;
+                32'd40: hsiao72_col = 8'h34;
+                32'd41: hsiao72_col = 8'h54;
+                32'd42: hsiao72_col = 8'h94;
+                32'd43: hsiao72_col = 8'h64;
+                32'd44: hsiao72_col = 8'hA4;
+                32'd45: hsiao72_col = 8'hC4;
+                32'd46: hsiao72_col = 8'h38;
+                32'd47: hsiao72_col = 8'h58;
+                32'd48: hsiao72_col = 8'h98;
+                32'd49: hsiao72_col = 8'h68;
+                32'd50: hsiao72_col = 8'hA8;
+                32'd51: hsiao72_col = 8'hC8;
+                32'd52: hsiao72_col = 8'h70;
+                32'd53: hsiao72_col = 8'hB0;
+                32'd54: hsiao72_col = 8'hD0;
+                32'd55: hsiao72_col = 8'hE0;
+                32'd56: hsiao72_col = 8'h1F;
+                32'd57: hsiao72_col = 8'h3E;
+                32'd58: hsiao72_col = 8'h7C;
+                32'd59: hsiao72_col = 8'hF8;
+                32'd60: hsiao72_col = 8'hF1;
+                32'd61: hsiao72_col = 8'hE3;
+                32'd62: hsiao72_col = 8'hC7;
                 default: hsiao72_col = 8'h8F;
             endcase
         end
@@ -187,7 +187,7 @@ module ddr4c_ecc #(
                         enc_chk = 7'd0;
                         for (i_enc = 0; i_enc < 32; i_enc = i_enc + 1) begin
                             if (w_din[i_enc]) begin
-                                enc_chk = enc_chk ^ hsiao39_col(i_enc[4:0]);
+                                enc_chk = enc_chk ^ hsiao39_col(i_enc & 32'h1F);
                             end
                         end
                     end
@@ -223,7 +223,7 @@ module ddr4c_ecc #(
                         dec_syn = r_cin[38:32];
                         for (i_dec = 0; i_dec < 32; i_dec = i_dec + 1) begin
                             if (r_cin[i_dec]) begin
-                                dec_syn = dec_syn ^ hsiao39_col(i_dec[4:0]);
+                                dec_syn = dec_syn ^ hsiao39_col(i_dec & 32'h1F);
                             end
                         end
 
@@ -235,7 +235,7 @@ module ddr4c_ecc #(
                                 dec_matched = 1'b1;
                             end else begin
                                 for (i_dec = 0; i_dec < 32; i_dec = i_dec + 1) begin
-                                    if (dec_syn == hsiao39_col(i_dec[4:0])) begin
+                                    if (dec_syn == hsiao39_col(i_dec & 32'h1F)) begin
                                         dec_corr[i_dec] = ~r_cin[i_dec];
                                         dec_matched     = 1'b1;
                                     end
@@ -256,7 +256,7 @@ module ddr4c_ecc #(
                         enc_chk = 8'd0;
                         for (i_enc = 0; i_enc < 64; i_enc = i_enc + 1) begin
                             if (w_din[i_enc]) begin
-                                enc_chk = enc_chk ^ hsiao72_col(i_enc[5:0]);
+                                enc_chk = enc_chk ^ hsiao72_col(i_enc & 32'h3F);
                             end
                         end
                     end
@@ -292,7 +292,7 @@ module ddr4c_ecc #(
                         dec_syn = r_cin[71:64];
                         for (i_dec = 0; i_dec < 64; i_dec = i_dec + 1) begin
                             if (r_cin[i_dec]) begin
-                                dec_syn = dec_syn ^ hsiao72_col(i_dec[5:0]);
+                                dec_syn = dec_syn ^ hsiao72_col(i_dec & 32'h3F);
                             end
                         end
 
@@ -303,7 +303,7 @@ module ddr4c_ecc #(
                                 dec_matched = 1'b1;
                             end else begin
                                 for (i_dec = 0; i_dec < 64; i_dec = i_dec + 1) begin
-                                    if (dec_syn == hsiao72_col(i_dec[5:0])) begin
+                                    if (dec_syn == hsiao72_col(i_dec & 32'h3F)) begin
                                         dec_corr[i_dec] = ~r_cin[i_dec];
                                         dec_matched     = 1'b1;
                                     end
