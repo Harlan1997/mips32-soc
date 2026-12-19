@@ -36,6 +36,11 @@
 `ifndef SOC_GATEWAY_PERIPHS_ENABLE
 `define SOC_GATEWAY_PERIPHS_ENABLE 1
 `endif
+`ifndef SOC_USE_DFI_DDR_SUBSYS
+`ifndef SOC_USE_COMMERCIAL_DDR4_IP
+`define SOC_USE_COMMERCIAL_DDR4_IP 1
+`endif
+`endif
 `endif
 
 // ---------------------------------------------------------------------------

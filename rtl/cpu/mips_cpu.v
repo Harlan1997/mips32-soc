@@ -1691,8 +1691,28 @@ module mips_cpu #(
     wire [31:0] reservation_data_addr = normalize_ll_snoop_addr(data_addr);
     wire sc_reservation_match = ll_reservation_valid &&
                                  (ll_reservation_addr == reservation_data_addr);
+    // Preserve a completed SC's architectural success bit while EX/MEM is held
+    // by an unrelated global stall (e.g. uncached IF fetch); ll_reservation_valid
+    // clears on the completion edge, so without this latch fw_mem_val would drop
+    // to 0 and falsely redirect a waiting BEQZ/BNEZ consumer in ID.
+    reg  sc_result_valid_q;
+    reg  sc_result_q;
+    wire sc_result_eff = sc_result_valid_q ? sc_result_q : sc_reservation_match;
     assign data_we = data_we_raw && (!is_sc_mem || sc_reservation_match);
-    assign mem_ex_out_wb = is_sc_mem ? {31'd0, sc_reservation_match} : mem_ex_out;
+    assign mem_ex_out_wb = is_sc_mem ? {31'd0, sc_result_eff} : mem_ex_out;
+
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            sc_result_valid_q <= 1'b0;
+            sc_result_q       <= 1'b0;
+        end else if (ctx_restore_req || flush_ex_mem || !global_stall) begin
+            sc_result_valid_q <= 1'b0;
+            sc_result_q       <= 1'b0;
+        end else if (is_sc_mem && data_data_ok_current && !sc_result_valid_q) begin
+            sc_result_valid_q <= 1'b1;
+            sc_result_q       <= sc_reservation_match;
+        end
+    end
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin

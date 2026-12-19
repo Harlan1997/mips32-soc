@@ -1,0 +1,22 @@
+# =============================================================================
+# File    : soc_chip_top_ddr4ip_lint.swl
+# Purpose : Scoped SpyGlass Lint structural waivers strictly limited to the
+#           16 synthesizable Commercial DDR4 IP modules (`rtl/ddr4ip/**`).
+#           Never waives rules globally across CPU, caches, fabric, or perips.
+# =============================================================================
+
+waive -rule "STARC05-2.11.3.1" -du {
+    ddr4_subsys_top ddr4c_top ddr4c_axi_frontend ddr4c_cmd_queue
+    ddr4c_timing_engine ddr4c_bank_fsm ddr4c_maint_seq ddr4c_dfi_adapter
+    ddr4c_csr ddr4c_ecc ddr4c_addr_map
+    ddr4phy_top ddr4phy_csr ddr4phy_ac_lane ddr4phy_dbyte_lane
+    ddr4phy_train_engine
+} -comment "Intentional registered single-always sequential FSM style inside frozen DDR4 IP."
+
+waive -rule "W415a" -du {
+    ddr4_subsys_top ddr4c_top ddr4c_axi_frontend ddr4c_cmd_queue
+    ddr4c_timing_engine ddr4c_bank_fsm ddr4c_maint_seq ddr4c_dfi_adapter
+    ddr4c_csr ddr4c_ecc ddr4c_addr_map
+    ddr4phy_top ddr4phy_csr ddr4phy_ac_lane ddr4phy_dbyte_lane
+    ddr4phy_train_engine
+} -comment "Intentional Verilog-2001 combinational for-loop priority/XOR accumulators inside frozen DDR4 IP."

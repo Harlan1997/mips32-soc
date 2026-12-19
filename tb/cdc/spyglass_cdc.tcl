@@ -23,6 +23,9 @@ set_option incdir [list \
     "${root_dir}/rtl/axi" \
     "${root_dir}/rtl/cache" \
     "${root_dir}/rtl/ddr" \
+    "${root_dir}/rtl/ddr4ip" \
+    "${root_dir}/rtl/ddr4ip/ctrl" \
+    "${root_dir}/rtl/ddr4ip/phy" \
     "${root_dir}/rtl/io" \
     "${root_dir}/rtl/perips" \
     "${root_dir}/rtl/clock" \
@@ -34,6 +37,9 @@ set_option y [list \
     "${root_dir}/rtl/axi" \
     "${root_dir}/rtl/cache" \
     "${root_dir}/rtl/ddr" \
+    "${root_dir}/rtl/ddr4ip" \
+    "${root_dir}/rtl/ddr4ip/ctrl" \
+    "${root_dir}/rtl/ddr4ip/phy" \
     "${root_dir}/rtl/io" \
     "${root_dir}/rtl/perips" \
     "${root_dir}/rtl/perips/eth_mac" \
@@ -45,13 +51,13 @@ if {$top_mod ne "soc_chip_top" && (![info exists ::env(CDC_GOAL)] || $::env(CDC_
     set_option define_cell_sim_depth 12
 }
 if {$top_mod eq "soc_chip_top"} {
-    set_option define {SYNTHESIS SOC_USE_DFI_DDR_SUBSYS}
+    set_option define {SYNTHESIS SOC_USE_COMMERCIAL_DDR4_IP}
     # Abstract pure single-clock (clk_sys / soc_rst_n) interior CPU/cache leaf blocks
     # on 3.6 GiB RAM host; full-flat Lint on soc_chip_top and full-flat CDC/RDC on soc_top
     # already verify those single-clock interiors, while all 3 clock domains (clk_sys,
     # clk_jtag, clk_rmii), all reset synchronizers, DFT scan muxes, IO pads, dual-core
     # caches/SCU/fabric, DDR4/DFI, I2C, ETH MAC, and JTAG remain fully elaborated here.
-    set_option stop {rom_sp_wrapper ddr4_phy_wrapper sram_sp_wrapper sram_1rw_be_macro clkgate_icg mips_cpu l2_cache_wt}
+    set_option stop {rom_sp_wrapper ddr4_phy_wrapper ddr4phy_io_macro sram_sp_wrapper sram_1rw_be_macro clkgate_icg mips_cpu l2_cache_wt}
     read_file -type verilog "${root_dir}/rtl/io/pad_cells.v"
     read_file -type verilog "${root_dir}/rtl/soc_chip_top.v"
     read_file -type sgdc "${root_dir}/tb/cdc/soc_chip_top.sgdc"

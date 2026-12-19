@@ -51,6 +51,12 @@ for dp, _, fns in os.walk(rtl_root):
                 m_if = re.match(r"^\s*`(ifdef|ifndef)\s+(\w+)", line)
                 if m_if:
                     ifdef_stack.append((m_if.group(1), m_if.group(2)))
+                elif re.match(r"^\s*`else\b", line) and ifdef_stack:
+                    k, v = ifdef_stack[-1]
+                    if k == "ifdef":
+                        ifdef_stack[-1] = ("ifndef", v)
+                    elif k == "ifndef":
+                        ifdef_stack[-1] = ("ifdef", v)
                 elif re.match(r"^\s*`endif\b", line) and ifdef_stack:
                     ifdef_stack.pop()
 
@@ -149,6 +155,12 @@ for rel, full in synth_files:
             m_if = re.match(r"^\s*`(ifdef|ifndef)\s+(\w+)", line)
             if m_if:
                 ifdef_stack.append((m_if.group(1), m_if.group(2)))
+            elif re.match(r"^\s*`else\b", line) and ifdef_stack:
+                k, v = ifdef_stack[-1]
+                if k == "ifdef":
+                    ifdef_stack[-1] = ("ifndef", v)
+                elif k == "ifndef":
+                    ifdef_stack[-1] = ("ifdef", v)
             elif re.match(r"^\s*`endif\b", line) and ifdef_stack:
                 ifdef_stack.pop()
             is_guarded = in_translate_off or any(
@@ -228,7 +240,7 @@ mkdir -p "${RUN_DIR}/chip_top"
 (
     cd "${ROOT_DIR}"
     vcs -full64 -sverilog +lint=TFIPC-L -timescale=1ns/1ps \
-        +define+SYNTHESIS +define+SOC_USE_DFI_DDR_SUBSYS \
+        +define+SYNTHESIS +define+SOC_USE_COMMERCIAL_DDR4_IP \
         -f filelists/synth.f \
         -top soc_chip_top \
         -Mdir="${RUN_DIR}/chip_top/csrc" \

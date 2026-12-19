@@ -71,6 +71,9 @@ module soc_peripheral_subsystem #(
     input  wire        ddr4_ecc_correctable_error,
     input  wire        ddr4_ecc_uncorrectable_error,
     input  wire [15:0] ddr4_error_code,
+`ifdef SOC_USE_COMMERCIAL_DDR4_IP
+    input  wire        ddr4_ctrl_irq,
+`endif
     input  wire        spi_miso,
     input  wire        qspi_cmd_grant,
     output wire        spi_sclk,
@@ -714,7 +717,11 @@ module soc_peripheral_subsystem #(
     wire smp_ipi_irq_c0;
     wire crypto_irq;
     wire ddr4_ecc_irq = ddr4_fatal_error | ddr4_ecc_uncorrectable_error;
+`ifdef SOC_USE_COMMERCIAL_DDR4_IP
+    wire [31:0] irq_sources = {20'd0, ddr4_ctrl_irq, crypto_irq, fabric_timeout_irq, smp_ipi_irq_c0, eth_irq, i2c_irq, ddr4_ecc_irq, qspi_irq, dma_int, timer_int, uart_tx_int, uart_rx_int};
+`else
     wire [31:0] irq_sources = {21'd0, crypto_irq, fabric_timeout_irq, smp_ipi_irq_c0, eth_irq, i2c_irq, ddr4_ecc_irq, qspi_irq, dma_int, timer_int, uart_tx_int, uart_rx_int};
+`endif
 
     // -----------------------------------------------------------------------
     // 0x4000_6400: Hardware Security Crypto Accelerator (AES-128 + SHA-256 + TRNG)

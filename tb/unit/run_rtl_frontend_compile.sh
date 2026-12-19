@@ -95,7 +95,7 @@ run_soc_chip_top_compile() {
     (
         cd "${ROOT_DIR}"
         vcs -full64 -sverilog -timescale=1ns/1ps \
-            +define+SYNTHESIS +define+SOC_USE_DFI_DDR_SUBSYS \
+            +define+SYNTHESIS +define+SOC_USE_COMMERCIAL_DDR4_IP \
             -f filelists/synth.f \
             -top soc_chip_top \
             -Mdir="${dir}/csrc" \

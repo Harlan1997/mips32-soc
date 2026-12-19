@@ -60,3 +60,27 @@
 1. 将黑盒 `ddr4phy_io_macro` 绑定至 TSMC N28 定制数模混合硬核（POD12 IO、1200 MHz PLL、Master/Slave DLL + 相位插值器、ZQ 240 Ω 校准模拟电路、RX VREF DAC）的 GDS/LEF/LIB/CDL。
 2. 在硬核 `.lib` 就位后用 Synopsys DC / PrimeTime 执行多 Corner STA、门级带反标 SDF 仿真（含 `dfi_clk` ↔ `ddr_ck` ↔ `DQS` 硬核内部跨时钟域签核）及 Tessent/TestMAX Scan ATPG 插入。
 3. 按立项计划执行 AMD UltraScale+ PHY-only FPGA 多厂商真实颗粒互通门禁与 TC1/TC2 测试芯片硅特性化。
+
+---
+
+## 5. 双核 Gateway SoC 默认切换签核（Option B — 2026-12-19）
+
+在保持 `rtl/ddr4ip/**` 完全冻结（前述 99.77% 覆盖率、X-Prop 32/32、VC Formal 125/125、独立 SpyGlass 0F/0E/0W 与 Yosys 综合证据继续有效）的前提下，已完成 `soc_chip_top` / `filelists/synth.f` / `SYNTHESIS` 默认路径向 `SOC_USE_COMMERCIAL_DDR4_IP`（x40 SECDED ECC + `bg[1:0]` + `par` + `alert_n` + `inout dm_n[4:0]`）的正式切换：
+
+- **默认配置与关键集成修复**：
+  - `rtl/include/soc_config.vh`：`SYNTHESIS` 下默认启用 `SOC_USE_COMMERCIAL_DDR4_IP=1`；`rtl/mips_soc.v` 同步补齐兼容端口接法以确保 `soc_top -DSYNTHESIS` 正常编译。
+  - `rtl/soc_memory_subsystem.v`：新增 `DDR_SPEED_BIN` 参数（`soc_chip_top` 固定 `1600` 匹配 200 MHz `dfi_clk` / 800 MHz `ddr_ck`），表驱动开机 APB3 shim 写入完整 DDR4-1600 时序与 MR 寄存器、**`MR45`（`MR5=0x0401` 开启真实 CA Parity `PL=4` 校验）**、`MR6`（1600=`0x0418`、2400=`0x0818`）与 `CTRL_IRQ_EN=0x1C`；直连 `scan_mode`/`scan_en`/`dft_rst_n` 与 `ddr4_ctrl_irq`。
+  - `rtl/soc_peripheral_subsystem.v`：`ddr4_ctrl_irq` 接入 PIC/VIC 源 `11`（`0x800`）；源 `5`（`0x020`）保留 `fatal | dbe`（`alert_n` 仅触发源 11，`fatal`/`dbe` 同时触发源 5 与源 11；因 `CTRL_IRQ_EN[1]=0`，`SOC_DDR4_STATUS.ecc_correctable_error` 默认保持 `0`，软件读取原生 `CTRL_ECC_STAT` 获取未屏蔽 SBE 状态）。
+  - `rtl/cpu/mips_cpu.v`（双核 E2E 发现并根治的真实 RTL 缺陷）：锁存已完成的 `SC` 结果 `sc_result_q`，修复全局 stall 保持 `EX/MEM` 期间 `ll_reservation_valid` 清零导致 `fw_mem_val` 跌回 `0` 并错误重取分支的问题。
+  - `rtl/cache/l2_cache_wb_4way.v`（双核 E2E 发现并根治的真实 RTL 缺陷）：对 uncached/DMA 访问先执行 `ST_LOOKUP`（含 `uc_scan_addr`/`uc_end_addr` 多行遍历与 `FIXED` burst 保护），命中脏行时先回写至 DRAM 再旁路/无效化，杜绝 DMA 写入后读出陈旧 L2 脏行。
+  - `rtl/mips_soc_impl.v`：将 `m2`/`jtag` 及双核/L2 挂起 snoop 逻辑升级为 4-deep 非丢包环形 FIFO（支持同周期最多 2 冲突源入队及流水 `AW`/`W` 重叠处理）。
+  - `tb/lint/soc_chip_top_ddr4ip_lint.swl`：将 `STARC05-2.11.3.1` 与 `W415a` 豁免严格按 `-du` 限定于冻结的 16 个 DDR4 IP 模块（不再全局豁免 SoC 其他模块）。
+  - 已知架构边界：`SOC_AXI64_ENABLE` 下仅主存 `S0` 为 64-bit，`S3` DDR4 通路保持 32-bit AXI 宽度；`constraints/soc_chip_top.upf` 目前仅注释引用 `ddr4_subsys_top.upf`，整芯片 MV 签核阶段需正式合并多电源域定义。
+
+- **双核默认切换验证结果**：
+  - `tb/ddr4ip/soc_e2e/run_ddr4ip_dual_core_smp_gate.sh`（`soc_chip_top` + `filelists/synth.f` + 200 MHz `dfi_clk` / DDR4-1600 + `MR5=0x0401`）：**PASS**（DFT collar、PLL lock、auto-init、5 阶段 PHY 训练、Core 1 启动与 DDR4 I-Cache 取指、SCU MESI + `LL`/`SC` + IPI、128B DMA [32×4B 单拍] 一致性、外部 `ddr_alert_n` 触发 PIC 源 11 与 W1C 清零，**0 时序违规、0 CA Parity 错、0 SVA 错**）。
+  - `tb/ddr4ip/soc_e2e/run_ddr4ip_soc_e2e_gate.sh`（DDR4-2400、`MR5=0x0401`、`MR6=0x0818`）：**PASS**（0 时序违规、0 CA Parity 错、0 SVA 错）。
+  - `tb/ddr4ip/soc_e2e/run_ddr4ip_linux_boot_check.sh`（真实 `ddr.bin` 1,827,895 非零字 Hsiao (39,32) ECC 预载入引脚级 JEDEC DRAM）：**PASS_BOUNDED**（2,000,000 DFI 拍打印 `Linux version 6.6.0` 至 `Reserving 0KB ... for kdump`，无 Panic/Oops；7,109 ACT / 10,119 RD / 5,923 WR / 1,280 REF / 10 ZQCS，0 时序违规 / 0 CA Parity 错 / 0 SVA 错；完整 `smp: Brought up 1 node, 2 CPUs` 在 14.7M 拍左右，超出本次有界仿真窗口）。
+  - `tb/unit/run_verilator_lint_gate.sh`：**PASS (5/5)**；`tb/unit/run_rtl_frontend_compile.sh`：**PASS (10/10)**；`tb/unit/run_rtl_synth_hygiene_audit.sh`：**PASS（129 文件，TFIPC=0）**。
+  - SpyGlass `soc_chip_top` Lint（`-du` 精确豁免）：**0 FATAL, 0 ERROR, 0 Latch**（豁免由 499 降至 133）；`cdc/cdc_verify_struct` 与 `rdc/rdc_verify_struct`：**DDR4 IP 及本次改动 0 ERROR, 0 WARNING**（仅既有无关模块 `apb_crypto_engine.v:499` 的 `crypto_clk` 未约束 `Clock_info03a`；`cdc/cdc_verify` `Ac_cdc01a` 在整芯片规模下被 SIGTERM 143 中断，中断前 `Violation Count = 0`）。
+  - 传统默认配置回归：`run_dfi_gate.sh` **PASS**；`run_gateway_smp_soc_e2e_gate.sh` **PASS**（含 `SCU_MESI_TELEMETRY_PASS`、`FULL_SOC_AXI_CHECKERS_PASS`）；`run_ddr4_pic_integration.sh` 因既有脚本漏列 `clkgate_icg.v`/`apb_crypto_engine.v`/`apb_efuse_ctrl.v`/`apb_pmu.v` 编译失败（与本次改动无关）。

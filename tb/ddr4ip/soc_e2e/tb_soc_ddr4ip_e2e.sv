@@ -103,6 +103,16 @@ module tb_soc_ddr4ip_e2e;
     wire        spi_sclk, spi_cs_n, spi_mosi;
     wire        tdo;
 
+    // External x40 DDR4 + ECC + PAR + ALERT_n Pin Bus
+    wire        ddr_ck_t, ddr_ck_c, ddr_cke, ddr_cs_n, ddr_act_n;
+    wire [16:0] ddr_addr;
+    wire [1:0]  ddr_ba, ddr_bg;
+    wire        ddr_odt, ddr_reset_n, ddr_par;
+    tri1        ddr_alert_n;
+    wire [4:0]  ddr_dm_n;
+    wire [39:0] ddr_dq;
+    wire [4:0]  ddr_dqs_t, ddr_dqs_c;
+
     // -------------------------------------------------------------------------
     // Full Integrated MIPS32 SoC Instantiation
     // -------------------------------------------------------------------------
@@ -118,14 +128,33 @@ module tb_soc_ddr4ip_e2e;
         .ENABLE_VEIC               (1'b0),
         .ENABLE_HARDWARE_WALKER    (1'b0),
         .ENABLE_GATEWAY_PERIPHS    (1'b0),
-        .SPLIT_PAD_IF              (1'b0)
+        .SPLIT_PAD_IF              (1'b0),
+        .DDR_SPEED_BIN             (2400)
     ) u_soc (
         .clk           (clk),
         .por_n         (por_n),
         .rst_n         (rst_n),
         .scan_mode     (1'b0),
+        .scan_en       (1'b0),
         .mbist_mode    (1'b0),
         .wdt_reset_out (),
+
+        .ddr_ck_t      (ddr_ck_t),
+        .ddr_ck_c      (ddr_ck_c),
+        .ddr_cke       (ddr_cke),
+        .ddr_cs_n      (ddr_cs_n),
+        .ddr_act_n     (ddr_act_n),
+        .ddr_addr      (ddr_addr),
+        .ddr_ba        (ddr_ba),
+        .ddr_bg        (ddr_bg),
+        .ddr_odt       (ddr_odt),
+        .ddr_reset_n   (ddr_reset_n),
+        .ddr_par       (ddr_par),
+        .ddr_alert_n   (ddr_alert_n),
+        .ddr_dq        (ddr_dq),
+        .ddr_dqs_t     (ddr_dqs_t),
+        .ddr_dqs_c     (ddr_dqs_c),
+        .ddr_dm_n      (ddr_dm_n),
 
         .gpio_pins     (gpio_pins),
         .gpio_in       (32'd0),
@@ -212,23 +241,23 @@ module tb_soc_ddr4ip_e2e;
     // -------------------------------------------------------------------------
     // Pin-Level x40 JEDEC DDR4 SDRAM Model + JEDEC SVA + DFI 4.0 SVA
     // -------------------------------------------------------------------------
-    bind u_soc.u_memory_subsystem tb_ddr4ip_dram_board u_board (
-        .ddr_ck_t    (ddr4ip_ck_t[0]),
-        .ddr_ck_c    (ddr4ip_ck_c[0]),
-        .ddr_cke     (ddr4ip_cke),
-        .ddr_cs_n    (ddr4ip_cs_n),
-        .ddr_act_n   (ddr4ip_act_n),
-        .ddr_addr    (ddr4ip_addr),
-        .ddr_ba      (ddr4ip_ba),
-        .ddr_bg      (ddr4ip_bg),
-        .ddr_odt     (ddr4ip_odt),
-        .ddr_reset_n (ddr4ip_reset_n),
-        .ddr_par     (ddr4ip_par),
-        .ddr_alert_n (ddr4ip_alert_n),
-        .ddr_dm_n    (ddr4ip_dm_n),
-        .ddr_dq      (ddr4ip_dq),
-        .ddr_dqs_t   (ddr4ip_dqs_t),
-        .ddr_dqs_c   (ddr4ip_dqs_c)
+    tb_ddr4ip_dram_board u_board (
+        .ddr_ck_t    (ddr_ck_t),
+        .ddr_ck_c    (ddr_ck_c),
+        .ddr_cke     (ddr_cke),
+        .ddr_cs_n    (ddr_cs_n),
+        .ddr_act_n   (ddr_act_n),
+        .ddr_addr    (ddr_addr),
+        .ddr_ba      (ddr_ba),
+        .ddr_bg      (ddr_bg),
+        .ddr_odt     (ddr_odt),
+        .ddr_reset_n (ddr_reset_n),
+        .ddr_par     (ddr_par),
+        .ddr_alert_n (ddr_alert_n),
+        .ddr_dm_n    (ddr_dm_n),
+        .ddr_dq      (ddr_dq),
+        .ddr_dqs_t   (ddr_dqs_t),
+        .ddr_dqs_c   (ddr_dqs_c)
     );
 
     dfi4_protocol_sva #(
@@ -397,14 +426,14 @@ module tb_soc_ddr4ip_e2e;
         $display("  L1 I-Cache 32B DDR4 Refills     : %0d", l1_icache_ddr_refill_cnt);
         $display("  L2 Cache   32B Refills / WBs    : %0d / %0d", l2_ddr_refill_cnt, l2_ddr_wb_evict_cnt);
         $display("  JEDEC DRAM Commands (ACT/RD/WR) : %0d / %0d / %0d (REF=%0d)",
-                 u_soc.u_memory_subsystem.u_board.u_dram.act_cmd_cnt,
-                 u_soc.u_memory_subsystem.u_board.u_dram.rd_cmd_cnt,
-                 u_soc.u_memory_subsystem.u_board.u_dram.wr_cmd_cnt,
-                 u_soc.u_memory_subsystem.u_board.u_dram.ref_cmd_cnt);
+                 u_board.u_dram.act_cmd_cnt,
+                 u_board.u_dram.rd_cmd_cnt,
+                 u_board.u_dram.wr_cmd_cnt,
+                 u_board.u_dram.ref_cmd_cnt);
         $display("  JEDEC DRAM Timing Violations    : %0d",
-                 u_soc.u_memory_subsystem.u_board.u_dram.timing_err_cnt);
+                 u_board.u_dram.timing_err_cnt);
         $display("  JEDEC DRAM CA Parity Errors     : %0d",
-                 u_soc.u_memory_subsystem.u_board.u_dram.ca_parity_err_cnt);
+                 u_board.u_dram.ca_parity_err_cnt);
         $display("======================================================================");
 
         if (mbox_val !== 32'hDEAD_BEEF) begin
@@ -415,14 +444,14 @@ module tb_soc_ddr4ip_e2e;
             $display("[TB_FAIL] Missing 'DDR4IP_SOC_E2E: PASS' UART banner");
             ok = 1'b0;
         end
-        if (u_soc.u_memory_subsystem.u_board.u_dram.timing_err_cnt != 0) begin
+        if (u_board.u_dram.timing_err_cnt != 0) begin
             $display("[TB_FAIL] JEDEC DRAM model reported %0d timing violations!",
-                     u_soc.u_memory_subsystem.u_board.u_dram.timing_err_cnt);
+                     u_board.u_dram.timing_err_cnt);
             ok = 1'b0;
         end
-        if (u_soc.u_memory_subsystem.u_board.u_dram.ca_parity_err_cnt != 0) begin
+        if (u_board.u_dram.ca_parity_err_cnt != 0) begin
             $display("[TB_FAIL] JEDEC DRAM model reported %0d CA parity violations!",
-                     u_soc.u_memory_subsystem.u_board.u_dram.ca_parity_err_cnt);
+                     u_board.u_dram.ca_parity_err_cnt);
             ok = 1'b0;
         end
         if (uc_ddr_wr_cnt == 0 || uc_ddr_rd_cnt == 0) begin
@@ -441,9 +470,9 @@ module tb_soc_ddr4ip_e2e;
             $display("[TB_FAIL] Expected non-zero 4-way WB L2 Cache 32B refills and dirty evictions");
             ok = 1'b0;
         end
-        if (u_soc.u_memory_subsystem.u_board.u_dram.act_cmd_cnt == 0 ||
-            u_soc.u_memory_subsystem.u_board.u_dram.rd_cmd_cnt == 0 ||
-            u_soc.u_memory_subsystem.u_board.u_dram.wr_cmd_cnt == 0) begin
+        if (u_board.u_dram.act_cmd_cnt == 0 ||
+            u_board.u_dram.rd_cmd_cnt == 0 ||
+            u_board.u_dram.wr_cmd_cnt == 0) begin
             $display("[TB_FAIL] Expected non-zero JEDEC ACT/RD/WR pin commands on DRAM");
             ok = 1'b0;
         end

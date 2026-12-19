@@ -7,6 +7,9 @@
 #   - PD_TOP   : Always-On domain (fabric, SCU, L2/SRAM, peripherals, clk/rst, IO)
 #   - PD_CORE0 : Power-gatable Core 0 domain (with retention & isolation)
 #   - PD_CORE1 : Power-gatable Core 1 domain (enables single-core low-power mode)
+#   - DDR4 IP  : Refer to constraints/ddr4_subsys_top.upf for standalone multi-rail
+#                DDR4 IP intent (VDD 0.9V, VDD_PHY_SW 0.9V, VDDQ 1.2V POD12,
+#                VAA 1.8V analog) instantiated at u_soc/u_memory_subsystem/u_ddr4_subsys.
 # ==============================================================================
 
 upf_version 2.1

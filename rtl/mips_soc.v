@@ -79,8 +79,29 @@ module mips_soc #(
         .por_n         (rst_n),
         .rst_n         (rst_n),
         .scan_mode     (1'b0),
+`ifdef SOC_USE_COMMERCIAL_DDR4_IP
+        .scan_en       (1'b0),
+`endif
         .mbist_mode    (1'b0),
         .wdt_reset_out (),
+`ifdef SOC_USE_COMMERCIAL_DDR4_IP
+        .ddr_ck_t      (),
+        .ddr_ck_c      (),
+        .ddr_cke       (),
+        .ddr_cs_n      (),
+        .ddr_act_n     (),
+        .ddr_addr      (),
+        .ddr_ba        (),
+        .ddr_bg        (),
+        .ddr_odt       (),
+        .ddr_reset_n   (),
+        .ddr_par       (),
+        .ddr_alert_n   (1'b1),
+        .ddr_dq        (),
+        .ddr_dqs_t     (),
+        .ddr_dqs_c     (),
+        .ddr_dm_n      (),
+`endif
 
         .gpio_pins     (gpio_pins),
         .gpio_in       (32'd0),

@@ -84,10 +84,12 @@ set_input_delay  -clock sys_clk -min 0.200 [get_ports {uart_rx uart_cts_n uart_d
 set_output_delay -clock sys_clk -max 2.500 [get_ports {uart_tx uart_rts_n uart_dtr_n i2c_scl i2c_sda eth_mdc eth_mdio gpio_pins[*]}]
 set_output_delay -clock sys_clk -min 0.200 [get_ports {uart_tx uart_rts_n uart_dtr_n i2c_scl i2c_sda eth_mdc eth_mdio gpio_pins[*]}]
 
-# DDR4 x16 external pads are owned by the foundry DDR4 PHY hard macro (ddr4_phy_wrapper)
-set_false_path -to   [get_ports {ddr_ck_t ddr_ck_c ddr_cke ddr_cs_n ddr_act_n ddr_addr[*] ddr_ba[*] ddr_bg ddr_odt ddr_reset_n ddr_dm_n[*]}]
-set_false_path -from [get_ports {ddr_dq[*] ddr_dqs_t[*] ddr_dqs_c[*]}]
-set_false_path -to   [get_ports {ddr_dq[*] ddr_dqs_t[*] ddr_dqs_c[*]}]
+# DDR4 x40 + ECC + PAR + ALERT_n external pads owned by commercial DDR4 PHY hard macro
+# (u_soc/u_memory_subsystem/u_ddr4_subsys/u_phy/u_io_macro; DDR4-1600 @ 200 MHz dfi_clk / 800 MHz ddr_ck)
+# For DDR4-2400 signoff (300 MHz dfi_clk), see constraints/ddr4_subsys_top.sdc.
+set_false_path -to   [get_ports {ddr_ck_t ddr_ck_c ddr_cke ddr_cs_n ddr_act_n ddr_addr[*] ddr_ba[*] ddr_bg[*] ddr_odt ddr_reset_n ddr_par}]
+set_false_path -from [get_ports {ddr_alert_n ddr_dq[*] ddr_dqs_t[*] ddr_dqs_c[*] ddr_dm_n[*]}]
+set_false_path -to   [get_ports {ddr_dq[*] ddr_dqs_t[*] ddr_dqs_c[*] ddr_dm_n[*]}]
 
 # ------------------------------------------------------------------------------
 # 6. Default Output Load & Driving Cell Placeholders (Foundry Lib Override)

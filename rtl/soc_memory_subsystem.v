@@ -17,12 +17,17 @@ module soc_memory_subsystem #(
     parameter [31:0] DDR_BASE_ADDR = 32'h0800_0000,
     parameter DDR_FAST_MODE = 1'b0,
     parameter integer DDR_DEPTH_WORDS = 4194304,
-    parameter integer S0_DATA_WIDTH = 32
+    parameter integer S0_DATA_WIDTH = 32,
+    parameter integer DDR_SPEED_BIN = 2400
 ) (
     input  wire        clk,
     input  wire        por_n,
     input  wire        rst_n,
     input  wire        mbist_mode,
+`ifdef SOC_USE_COMMERCIAL_DDR4_IP
+    input  wire        scan_mode,
+    input  wire        scan_en,
+`endif
 
     output wire        spi_sclk,
     output wire        spi_cs_n,
@@ -43,7 +48,25 @@ module soc_memory_subsystem #(
     output wire        ddr4_ecc_correctable_error,
     output wire        ddr4_ecc_uncorrectable_error,
     output wire [15:0] ddr4_error_code,
-`ifdef SOC_USE_DFI_DDR_SUBSYS
+`ifdef SOC_USE_COMMERCIAL_DDR4_IP
+    output wire        ddr4_ctrl_irq,
+    output wire        ddr_ck_t,
+    output wire        ddr_ck_c,
+    output wire        ddr_cke,
+    output wire        ddr_cs_n,
+    output wire        ddr_act_n,
+    output wire [16:0] ddr_addr,
+    output wire [1:0]  ddr_ba,
+    output wire [1:0]  ddr_bg,
+    output wire        ddr_odt,
+    output wire        ddr_reset_n,
+    output wire        ddr_par,
+    input  wire        ddr_alert_n,
+    inout  wire [39:0] ddr_dq,
+    inout  wire [4:0]  ddr_dqs_t,
+    inout  wire [4:0]  ddr_dqs_c,
+    inout  wire [4:0]  ddr_dm_n,
+`elsif SOC_USE_DFI_DDR_SUBSYS
     output wire        ddr_ck_t,
     output wire        ddr_ck_c,
     output wire        ddr_cke,
@@ -518,9 +541,11 @@ module soc_memory_subsystem #(
                                                      : {5'b00000, ddr4_cfg_paddr[6:0]};
 
     // Synthesizable Boot Auto-Init & Non-Intrusive Status Poller APB3 Shim:
-    // Automatically writes CTRL_IRQ_EN (ECC IRQs) and CTRL_CFG (zqcs_en | fast_init | ecc_en | init_start)
-    // after reset unless SOC_DDR4IP_MANUAL_INIT is defined, then hands APB3 control to ddr4_cfg_p*
-    // while polling CTRL_STATUS during idle bus intervals to keep SoC status lines live.
+    // Programs speed-bin timings/MRs (DDR4-1600 for 200 MHz dfi_clk or MR6 fix
+    // for DDR4-2400), enables critical CTRL_IRQ_EN (alert|fatal|dbe; SBE stays
+    // status-only per spec), and writes CTRL_CFG (zqcs_en|fast_init|ecc_en|init_start)
+    // after reset unless SOC_DDR4IP_MANUAL_INIT is defined. Then hands APB3 control
+    // to ddr4_cfg_p* while polling CTRL_STATUS during idle bus intervals.
 `ifdef SOC_DDR4IP_NO_FAST_INIT
     localparam DDR4IP_BOOT_FAST_INIT = 1'b0;
 `elsif SYNTHESIS
@@ -529,15 +554,16 @@ module soc_memory_subsystem #(
     localparam DDR4IP_BOOT_FAST_INIT = 1'b1;
 `endif
 
-    localparam [2:0] SHIM_IRQ_SETUP   = 3'd0;
-    localparam [2:0] SHIM_IRQ_ACCESS  = 3'd1;
-    localparam [2:0] SHIM_CFG_SETUP   = 3'd2;
-    localparam [2:0] SHIM_CFG_ACCESS  = 3'd3;
-    localparam [2:0] SHIM_IDLE        = 3'd4;
-    localparam [2:0] SHIM_POLL_SETUP  = 3'd5;
-    localparam [2:0] SHIM_POLL_ACCESS = 3'd6;
+    localparam [3:0] SHIM_INIT_LAST = (DDR_SPEED_BIN == 1600) ? 4'd13 : 4'd3;
+
+    localparam [2:0] SHIM_INIT_SETUP  = 3'd0;
+    localparam [2:0] SHIM_INIT_ACCESS = 3'd1;
+    localparam [2:0] SHIM_IDLE        = 3'd2;
+    localparam [2:0] SHIM_POLL_SETUP  = 3'd3;
+    localparam [2:0] SHIM_POLL_ACCESS = 3'd4;
 
     reg [2:0]  shim_state;
+    reg [3:0]  shim_step;
     reg [4:0]  shim_poll_timer;
     reg        cpu_need_setup;
     reg        ddr4ip_init_done_r;
@@ -553,19 +579,45 @@ module soc_memory_subsystem #(
     wire        ddr4ip_irq_ecc_corr;
     wire        ddr4ip_irq_ecc_uncorr;
 
+    reg [11:0] shim_init_addr;
+    reg [31:0] shim_init_wdata;
+    always @(*) begin
+        if (DDR_SPEED_BIN == 1600) begin
+            // Verified DDR4-1600 (CL=12, CWL=9, 8Gb, 200 MHz dfi_clk / 800 MHz ddr_ck)
+            case (shim_step)
+                4'd0:    begin shim_init_addr = 12'h00C; shim_init_wdata = {8'd39,  8'd28,  8'd12, 8'd12}; end // TIMING0
+                4'd1:    begin shim_init_addr = 12'h010; shim_init_wdata = {8'd4,   8'd20,  8'd5,  8'd4};  end // TIMING1
+                4'd2:    begin shim_init_addr = 12'h014; shim_init_wdata = {8'd9,   8'd6,   8'd2,  8'd5};  end // TIMING2
+                4'd3:    begin shim_init_addr = 12'h018; shim_init_wdata = {8'd9,   8'd12,  8'd12, 8'd6};  end // TIMING3
+                4'd4:    begin shim_init_addr = 12'h01C; shim_init_wdata = {16'd1560, 16'd280};            end // TIMING4
+                4'd5:    begin shim_init_addr = 12'h020; shim_init_wdata = {8'd4,   8'd5,   8'd24, 8'd8};  end // TIMING5
+                4'd6:    begin shim_init_addr = 12'h024; shim_init_wdata = {8'd72,  8'd128, 16'd1024};     end // TIMING6
+                4'd7:    begin shim_init_addr = 12'h028; shim_init_wdata = {4'd0, 4'd6, 4'd6, 4'd0, 8'd8, 8'd9}; end // DFI_TIM
+                4'd8:    begin shim_init_addr = 12'h02C; shim_init_wdata = {16'h0101, 16'h0315};           end // MR01
+                4'd9:    begin shim_init_addr = 12'h030; shim_init_wdata = {16'h0000, 16'h0200};           end // MR23
+                4'd10:   begin shim_init_addr = 12'h034; shim_init_wdata = {16'h0401, 16'h0000};           end // MR45 (MR5: DM_ON + CA_PAR PL=4)
+                4'd11:   begin shim_init_addr = 12'h038; shim_init_wdata = 32'h0000_0418;                  end // MR6 (tCCD_L=5)
+                4'd12:   begin shim_init_addr = 12'h058; shim_init_wdata = 32'h0000_001C;                  end // IRQ_EN: alert|fatal|dbe
+                default: begin shim_init_addr = 12'h004; shim_init_wdata = {19'd0, 1'b1, 4'd0, DDR4IP_BOOT_FAST_INIT, 5'd0, 1'b1, 1'b1}; end
+            endcase
+        end else begin
+            // DDR4-2400 defaults + MR5 CA parity (PL=4) + corrected MR6 tCCD_L=6 (0x0818)
+            case (shim_step)
+                4'd0:    begin shim_init_addr = 12'h034; shim_init_wdata = {16'h0401, 16'h0000};           end // MR45 (MR5: DM_ON + CA_PAR PL=4)
+                4'd1:    begin shim_init_addr = 12'h038; shim_init_wdata = 32'h0000_0818;                  end // MR6 (tCCD_L=6)
+                4'd2:    begin shim_init_addr = 12'h058; shim_init_wdata = 32'h0000_001C;                  end // IRQ_EN: alert|fatal|dbe
+                default: begin shim_init_addr = 12'h004; shim_init_wdata = {19'd0, 1'b1, 4'd0, DDR4IP_BOOT_FAST_INIT, 5'd0, 1'b1, 1'b1}; end
+            endcase
+        end
+    end
+
     wire shim_owns_apb = (shim_state != SHIM_IDLE);
-    wire shim_penable  = (shim_state == SHIM_IRQ_ACCESS) ||
-                         (shim_state == SHIM_CFG_ACCESS) ||
+    wire shim_penable  = (shim_state == SHIM_INIT_ACCESS) ||
                          (shim_state == SHIM_POLL_ACCESS);
-    wire shim_pwrite   = (shim_state == SHIM_IRQ_SETUP)  ||
-                         (shim_state == SHIM_IRQ_ACCESS) ||
-                         (shim_state == SHIM_CFG_SETUP)  ||
-                         (shim_state == SHIM_CFG_ACCESS);
-    wire [11:0] shim_paddr  = ((shim_state == SHIM_IRQ_SETUP) || (shim_state == SHIM_IRQ_ACCESS)) ? 12'h058 :
-                              ((shim_state == SHIM_CFG_SETUP) || (shim_state == SHIM_CFG_ACCESS)) ? 12'h004 :
-                                                                                                    12'h008;
-    wire [31:0] shim_pwdata = ((shim_state == SHIM_IRQ_SETUP) || (shim_state == SHIM_IRQ_ACCESS)) ? 32'h0000_0006 :
-                              {19'd0, 1'b1, 4'd0, DDR4IP_BOOT_FAST_INIT, 5'd0, 1'b1, 1'b1};
+    wire shim_pwrite   = (shim_state == SHIM_INIT_SETUP)  ||
+                         (shim_state == SHIM_INIT_ACCESS);
+    wire [11:0] shim_paddr  = shim_pwrite ? shim_init_addr  : 12'h008;
+    wire [31:0] shim_pwdata = shim_init_wdata;
 
     wire        ddr4ip_psel    = shim_owns_apb ? 1'b1         : ddr4_cfg_psel;
     wire        ddr4ip_penable = shim_owns_apb ? shim_penable : (ddr4_cfg_penable && !cpu_need_setup);
@@ -582,8 +634,9 @@ module soc_memory_subsystem #(
 `ifdef SOC_DDR4IP_MANUAL_INIT
             shim_state         <= SHIM_IDLE;
 `else
-            shim_state         <= SHIM_IRQ_SETUP;
+            shim_state         <= SHIM_INIT_SETUP;
 `endif
+            shim_step          <= 4'd0;
             shim_poll_timer    <= 5'd0;
             cpu_need_setup     <= 1'b0;
             ddr4ip_init_done_r <= 1'b0;
@@ -609,19 +662,19 @@ module soc_memory_subsystem #(
             end
 
             case (shim_state)
-                SHIM_IRQ_SETUP: begin
-                    shim_state <= SHIM_IRQ_ACCESS;
+                SHIM_INIT_SETUP: begin
+                    shim_state <= SHIM_INIT_ACCESS;
                 end
-                SHIM_IRQ_ACCESS: begin
-                    if (ddr4ip_pready) shim_state <= SHIM_CFG_SETUP;
-                end
-                SHIM_CFG_SETUP: begin
-                    shim_state <= SHIM_CFG_ACCESS;
-                end
-                SHIM_CFG_ACCESS: begin
+                SHIM_INIT_ACCESS: begin
                     if (ddr4ip_pready) begin
-                        shim_poll_timer <= 5'd0;
-                        shim_state      <= ddr4_cfg_psel ? SHIM_IDLE : SHIM_POLL_SETUP;
+                        if (shim_step >= SHIM_INIT_LAST) begin
+                            shim_step       <= 4'd0;
+                            shim_poll_timer <= 5'd0;
+                            shim_state      <= ddr4_cfg_psel ? SHIM_IDLE : SHIM_POLL_SETUP;
+                        end else begin
+                            shim_step  <= shim_step + 4'd1;
+                            shim_state <= SHIM_INIT_SETUP;
+                        end
                     end
                 end
                 SHIM_IDLE: begin
@@ -658,70 +711,9 @@ module soc_memory_subsystem #(
     assign ddr4_last_row_hit_i            = 1'b0;
     assign ddr4_last_row_miss_i           = 1'b0;
     assign ddr4_self_refresh_active       = ddr4ip_sr_active_r | (~ddr4ip_init_done_r);
-    wire   _unused_ddr4ip_irq             = ddr4ip_irq;
+    assign ddr4_ctrl_irq                  = ddr4ip_irq;
 
-    // DDR4 x40 Pin Interface (32b DQ + 8b ECC = 40 DQ, 5 DQS pairs, 5 DM_n)
-    wire [0:0]  ddr4ip_ck_t;
-    wire [0:0]  ddr4ip_ck_c;
-    wire [0:0]  ddr4ip_cke;
-    wire [0:0]  ddr4ip_cs_n;
-    wire        ddr4ip_act_n;
-    wire [16:0] ddr4ip_addr;
-    wire [1:0]  ddr4ip_ba;
-    wire [1:0]  ddr4ip_bg;
-    wire [0:0]  ddr4ip_odt;
-    wire        ddr4ip_reset_n;
-    wire        ddr4ip_par;
-`ifdef SYNTHESIS
-    wire        ddr4ip_alert_n = 1'b1;
-`else
-    tri1        ddr4ip_alert_n;
-`endif
-
-`ifdef SOC_USE_DFI_DDR_SUBSYS
-`ifndef SOC_DDR4IP_INTERNAL_PINS
-    wire [23:0] ddr4ip_dq_hi;
-    wire [2:0]  ddr4ip_dqs_t_hi;
-    wire [2:0]  ddr4ip_dqs_c_hi;
-    wire [2:0]  ddr4ip_dm_n_hi;
-    wire [1:0]  ddr4ip_dm_n_lo;
-
-    assign ddr_ck_t    = ddr4ip_ck_t[0];
-    assign ddr_ck_c    = ddr4ip_ck_c[0];
-    assign ddr_cke     = ddr4ip_cke[0];
-    assign ddr_cs_n    = ddr4ip_cs_n[0];
-    assign ddr_act_n   = ddr4ip_act_n;
-    assign ddr_addr    = ddr4ip_addr;
-    assign ddr_ba      = ddr4ip_ba;
-    assign ddr_bg      = ddr4ip_bg[0];
-    assign ddr_odt     = ddr4ip_odt[0];
-    assign ddr_reset_n = ddr4ip_reset_n;
-    assign ddr_dm_n    = ddr4ip_dm_n_lo;
-`else
-    tri  [39:0] ddr4ip_dq;
-    tri  [4:0]  ddr4ip_dqs_t;
-    tri  [4:0]  ddr4ip_dqs_c;
-    tri  [4:0]  ddr4ip_dm_n;
-
-    assign ddr_ck_t    = ddr4ip_ck_t[0];
-    assign ddr_ck_c    = ddr4ip_ck_c[0];
-    assign ddr_cke     = ddr4ip_cke[0];
-    assign ddr_cs_n    = ddr4ip_cs_n[0];
-    assign ddr_act_n   = ddr4ip_act_n;
-    assign ddr_addr    = ddr4ip_addr;
-    assign ddr_ba      = ddr4ip_ba;
-    assign ddr_bg      = ddr4ip_bg[0];
-    assign ddr_odt     = ddr4ip_odt[0];
-    assign ddr_reset_n = ddr4ip_reset_n;
-    assign ddr_dm_n    = ddr4ip_dm_n[1:0];
-`endif
-`else
-    tri  [39:0] ddr4ip_dq;
-    tri  [4:0]  ddr4ip_dqs_t;
-    tri  [4:0]  ddr4ip_dqs_c;
-    tri  [4:0]  ddr4ip_dm_n;
-`endif
-
+    // External DDR4 x40 Pin Interface (32b DQ + 8b ECC = 40 DQ, 5 DQS pairs, 5 DM_n, BG[1:0], PAR, ALERT_n)
     ddr4_subsys_top #(
         .NUM_PORTS   (1),
         .AXI_ID_W    (4),
@@ -738,8 +730,8 @@ module soc_memory_subsystem #(
     ) u_ddr4_subsys (
         .dfi_clk        (clk),
         .dfi_rst_n      (rst_n),
-        .dft_scan_mode  (1'b0),
-        .dft_scan_en    (1'b0),
+        .dft_scan_mode  (scan_mode),
+        .dft_scan_en    (scan_en),
         .dft_rst_n      (rst_n),
         .psel           (ddr4ip_psel),
         .penable        (ddr4ip_penable),
@@ -783,36 +775,22 @@ module soc_memory_subsystem #(
         .s_axi_rlast    (ddr_l2m_rlast),
         .s_axi_rvalid   (ddr_l2m_rvalid),
         .s_axi_rready   (ddr_l2m_rready),
-        .ddr_ck_t       (ddr4ip_ck_t),
-        .ddr_ck_c       (ddr4ip_ck_c),
-        .ddr_cke        (ddr4ip_cke),
-        .ddr_cs_n       (ddr4ip_cs_n),
-        .ddr_act_n      (ddr4ip_act_n),
-        .ddr_addr       (ddr4ip_addr),
-        .ddr_ba         (ddr4ip_ba),
-        .ddr_bg         (ddr4ip_bg),
-        .ddr_odt        (ddr4ip_odt),
-        .ddr_reset_n    (ddr4ip_reset_n),
-        .ddr_par        (ddr4ip_par),
-        .ddr_alert_n    (ddr4ip_alert_n),
-`ifdef SOC_USE_DFI_DDR_SUBSYS
-`ifndef SOC_DDR4IP_INTERNAL_PINS
-        .ddr_dm_n       ({ddr4ip_dm_n_hi, ddr4ip_dm_n_lo}),
-        .ddr_dq         ({ddr4ip_dq_hi, ddr_dq}),
-        .ddr_dqs_t      ({ddr4ip_dqs_t_hi, ddr_dqs_t}),
-        .ddr_dqs_c      ({ddr4ip_dqs_c_hi, ddr_dqs_c})
-`else
-        .ddr_dm_n       (ddr4ip_dm_n),
-        .ddr_dq         (ddr4ip_dq),
-        .ddr_dqs_t      (ddr4ip_dqs_t),
-        .ddr_dqs_c      (ddr4ip_dqs_c)
-`endif
-`else
-        .ddr_dm_n       (ddr4ip_dm_n),
-        .ddr_dq         (ddr4ip_dq),
-        .ddr_dqs_t      (ddr4ip_dqs_t),
-        .ddr_dqs_c      (ddr4ip_dqs_c)
-`endif
+        .ddr_ck_t       (ddr_ck_t),
+        .ddr_ck_c       (ddr_ck_c),
+        .ddr_cke        (ddr_cke),
+        .ddr_cs_n       (ddr_cs_n),
+        .ddr_act_n      (ddr_act_n),
+        .ddr_addr       (ddr_addr),
+        .ddr_ba         (ddr_ba),
+        .ddr_bg         (ddr_bg),
+        .ddr_odt        (ddr_odt),
+        .ddr_reset_n    (ddr_reset_n),
+        .ddr_par        (ddr_par),
+        .ddr_alert_n    (ddr_alert_n),
+        .ddr_dm_n       (ddr_dm_n),
+        .ddr_dq         (ddr_dq),
+        .ddr_dqs_t      (ddr_dqs_t),
+        .ddr_dqs_c      (ddr_dqs_c)
     );
 `elsif SOC_USE_DFI_DDR_SUBSYS
     ddr_subsys_wrapper #(

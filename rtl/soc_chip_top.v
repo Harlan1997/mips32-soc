@@ -5,8 +5,9 @@
 //   Pure-synthesizable ASIC top-level wrapper for the Dual-Core MIPS32r2
 //   Gateway SoC SKU:
 //     - Defaults to Dual-Core SMP (`ENABLE_DUAL_CORE = 1'b1`) + Gateway I2C &
-//       100M RMII Ethernet MAC (`ENABLE_GATEWAY_PERIPHS = 1'b1`) + DFI 4.0 DDR4
-//       controller (`SOC_USE_DFI_DDR_SUBSYS`) + Product Boot ROM / MMU / BPU.
+//       100M RMII Ethernet MAC (`ENABLE_GATEWAY_PERIPHS = 1'b1`) + Commercial
+//       x40 SECDED DDR4 IP (`SOC_USE_COMMERCIAL_DDR4_IP`, DDR4-1600 @ 200 MHz
+//       dfi_clk) + Product Boot ROM / MMU / BPU.
 //     - Instantiates Foundry-replaceable IO Pad Ring cells (`pad_in`, `pad_out`,
 //       `pad_bidir`, `pad_od`) at the chip boundary (`SPLIT_PAD_IF = 1'b1`),
 //       eliminating all internal tristate buses inside SoC core logic.
@@ -61,7 +62,26 @@ module soc_chip_top #(
     input  wire        dft_cg_en,
     input  wire        mbist_mode,
 
-    // External DDR4 x16 Pads (driven directly by vendor DFI PHY macro)
+`ifdef SOC_USE_COMMERCIAL_DDR4_IP
+    // External DDR4 x40 + ECC + PAR + ALERT_n Pads (Commercial DDR4 IP + N28 PHY Macro)
+    output wire        ddr_ck_t,
+    output wire        ddr_ck_c,
+    output wire        ddr_cke,
+    output wire        ddr_cs_n,
+    output wire        ddr_act_n,
+    output wire [16:0] ddr_addr,
+    output wire [1:0]  ddr_ba,
+    output wire [1:0]  ddr_bg,
+    output wire        ddr_odt,
+    output wire        ddr_reset_n,
+    output wire        ddr_par,
+    input  wire        ddr_alert_n,
+    inout  wire [39:0] ddr_dq,
+    inout  wire [4:0]  ddr_dqs_t,
+    inout  wire [4:0]  ddr_dqs_c,
+    inout  wire [4:0]  ddr_dm_n,
+`else
+    // External DDR4 x16 Pads (legacy vendor DFI PHY wrapper)
     output wire        ddr_ck_t,
     output wire        ddr_ck_c,
     output wire        ddr_cke,
@@ -76,6 +96,7 @@ module soc_chip_top #(
     inout  wire [1:0]  ddr_dqs_t,
     inout  wire [1:0]  ddr_dqs_c,
     output wire [1:0]  ddr_dm_n,
+`endif
 
     // External I2C True Open-Drain Bidirectional Pads
     inout  wire        i2c_scl,
@@ -266,12 +287,16 @@ module soc_chip_top #(
         .SPI_READ_TIMEOUT_CYCLES   (512),
         .ENABLE_QSPI_QUAD          (ENABLE_QSPI_QUAD),
         .ENABLE_GATEWAY_PERIPHS    (1'b1),
-        .SPLIT_PAD_IF              (1'b1)
+        .SPLIT_PAD_IF              (1'b1),
+        .DDR_SPEED_BIN             (1600)
     ) u_soc (
         .clk           (chip_sys_clk_root),
         .por_n         (chip_por_pre_n),
         .rst_n         (rst_n_c),
         .scan_mode     (scan_mode_c),
+`ifdef SOC_USE_COMMERCIAL_DDR4_IP
+        .scan_en       (scan_en_c),
+`endif
         .mbist_mode    (mbist_mode_c),
         .wdt_reset_out (chip_wdt_reset),
 
@@ -304,7 +329,24 @@ module soc_chip_top #(
         .tdi           (tdi_c),
         .tdo           (tdo_c),
 
-`ifdef SOC_USE_DFI_DDR_SUBSYS
+`ifdef SOC_USE_COMMERCIAL_DDR4_IP
+        .ddr_ck_t      (ddr_ck_t),
+        .ddr_ck_c      (ddr_ck_c),
+        .ddr_cke       (ddr_cke),
+        .ddr_cs_n      (ddr_cs_n),
+        .ddr_act_n     (ddr_act_n),
+        .ddr_addr      (ddr_addr),
+        .ddr_ba        (ddr_ba),
+        .ddr_bg        (ddr_bg),
+        .ddr_odt       (ddr_odt),
+        .ddr_reset_n   (ddr_reset_n),
+        .ddr_par       (ddr_par),
+        .ddr_alert_n   (ddr_alert_n),
+        .ddr_dq        (ddr_dq),
+        .ddr_dqs_t     (ddr_dqs_t),
+        .ddr_dqs_c     (ddr_dqs_c),
+        .ddr_dm_n      (ddr_dm_n),
+`elsif SOC_USE_DFI_DDR_SUBSYS
         .ddr_ck_t      (ddr_ck_t),
         .ddr_ck_c      (ddr_ck_c),
         .ddr_cke       (ddr_cke),

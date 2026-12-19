@@ -4,6 +4,8 @@
 // Author:    Antigravity
 // =============================================================================
 
+`include "soc_config.vh"
+
 module mips_soc_impl #(
     parameter ENABLE_EXT_AXI_MASTER = 1'b0,
     parameter ENABLE_DUAL_CORE = 1'b0,
@@ -22,12 +24,16 @@ module mips_soc_impl #(
 `else
     parameter ENABLE_GATEWAY_PERIPHS = 1'b0,
 `endif
-    parameter SPLIT_PAD_IF = 1'b0
+    parameter SPLIT_PAD_IF = 1'b0,
+    parameter integer DDR_SPEED_BIN = 2400
 ) (
     input  wire clk,
     input  wire por_n,
     input  wire rst_n,
     input  wire scan_mode,
+`ifdef SOC_USE_COMMERCIAL_DDR4_IP
+    input  wire scan_en,
+`endif
     input  wire mbist_mode,
     output wire wdt_reset_out,
 
@@ -64,7 +70,25 @@ module mips_soc_impl #(
     input  wire        tdi,
     output wire        tdo,
 
-`ifdef SOC_USE_DFI_DDR_SUBSYS
+`ifdef SOC_USE_COMMERCIAL_DDR4_IP
+    // External DDR4 x40 Chip Pins (Commercial ASIC DDR4 IP + ECC + PAR + ALERT_n)
+    output wire        ddr_ck_t,
+    output wire        ddr_ck_c,
+    output wire        ddr_cke,
+    output wire        ddr_cs_n,
+    output wire        ddr_act_n,
+    output wire [16:0] ddr_addr,
+    output wire [1:0]  ddr_ba,
+    output wire [1:0]  ddr_bg,
+    output wire        ddr_odt,
+    output wire        ddr_reset_n,
+    output wire        ddr_par,
+    input  wire        ddr_alert_n,
+    inout  wire [39:0] ddr_dq,
+    inout  wire [4:0]  ddr_dqs_t,
+    inout  wire [4:0]  ddr_dqs_c,
+    inout  wire [4:0]  ddr_dm_n,
+`elsif SOC_USE_DFI_DDR_SUBSYS
     // External DDR4 x16 Chip Pins (product DFI subsystem path)
     output wire        ddr_ck_t,
     output wire        ddr_ck_c,
@@ -576,6 +600,9 @@ module mips_soc_impl #(
     wire        ddr4_controller_present, ddr4_init_done, ddr4_training_done, ddr4_fatal_error;
     wire        ddr4_ecc_correctable_error, ddr4_ecc_uncorrectable_error;
     wire [15:0] ddr4_error_code;
+`ifdef SOC_USE_COMMERCIAL_DDR4_IP
+    wire        ddr4_ctrl_irq;
+`endif
     wire        qspi_controller_present;
     wire        qspi_cmd_sclk;
     wire        qspi_cmd_cs_n;
@@ -743,8 +770,283 @@ module mips_soc_impl #(
     wire c0_scu_inv_snoop = ENABLE_SCU_MESI && c0_scu_snp_valid && (c0_scu_snp_cmd != 2'b00);
     wire c1_scu_inv_snoop = ENABLE_SCU_MESI && c1_scu_snp_valid && (c1_scu_snp_cmd != 2'b00);
 
-    wire ext_dma_snoop_valid = (m2_awvalid && m2_awready) || (jtag_awvalid && jtag_awready);
-    wire [31:0] ext_dma_snoop_addr = (m2_awvalid && m2_awready) ? m2_awaddr : jtag_awaddr;
+    // Multi-beat DMA/ETH (m2) and JTAG write cache-line snoop trackers with
+    // 4-deep non-dropping pending queues so concurrent Core0/Core1/SCU/DMA/JTAG
+    // collisions never lose a 32B cache-line snoop on L1D0, L1D1, or L2 (S0/S3).
+    reg        m2_snoop_active_q;
+    reg [31:0] m2_snoop_addr_q;
+    reg [2:0]  m2_snoop_size_q;
+    reg [1:0]  m2_snoop_burst_q;
+    reg        m2_next_aw_q;
+    reg [31:0] m2_next_aw_addr_q;
+    reg [2:0]  m2_next_aw_size_q;
+    reg [1:0]  m2_next_aw_burst_q;
+    wire       m2_aw_hs = m2_awvalid && m2_awready;
+    wire       m2_w_hs  = m2_wvalid  && m2_wready;
+    wire [31:0] m2_w_cur_addr  = m2_snoop_active_q ? m2_snoop_addr_q  : m2_awaddr;
+    wire [2:0]  m2_w_cur_size  = m2_snoop_active_q ? m2_snoop_size_q  : m2_awsize;
+    wire [1:0]  m2_w_cur_burst = m2_snoop_active_q ? m2_snoop_burst_q : m2_awburst;
+    wire [31:0] m2_w_next_addr = m2_w_cur_addr + (32'd1 << m2_w_cur_size);
+    wire        m2_line_cross  = m2_w_hs && (m2_snoop_active_q || m2_aw_hs) &&
+                                 (m2_w_cur_burst != 2'b00) &&
+                                 !m2_wlast && (m2_w_next_addr[31:5] != m2_w_cur_addr[31:5]);
+    wire        m2_beat_snoop_valid = m2_aw_hs || m2_line_cross;
+    wire [31:0] m2_beat_snoop_addr  = m2_aw_hs ? m2_awaddr : m2_w_next_addr;
+
+    reg        jtag_snoop_active_q;
+    reg [31:0] jtag_snoop_addr_q;
+    reg [2:0]  jtag_snoop_size_q;
+    reg [1:0]  jtag_snoop_burst_q;
+    reg        jtag_next_aw_q;
+    reg [31:0] jtag_next_aw_addr_q;
+    reg [2:0]  jtag_next_aw_size_q;
+    reg [1:0]  jtag_next_aw_burst_q;
+    wire       jtag_aw_hs = jtag_awvalid && jtag_awready;
+    wire       jtag_w_hs  = jtag_wvalid  && jtag_wready;
+    wire [31:0] jtag_w_cur_addr  = jtag_snoop_active_q ? jtag_snoop_addr_q  : jtag_awaddr;
+    wire [2:0]  jtag_w_cur_size  = jtag_snoop_active_q ? jtag_snoop_size_q  : jtag_awsize;
+    wire [1:0]  jtag_w_cur_burst = jtag_snoop_active_q ? jtag_snoop_burst_q : jtag_awburst;
+    wire [31:0] jtag_w_next_addr = jtag_w_cur_addr + (32'd1 << jtag_w_cur_size);
+    wire        jtag_line_cross  = jtag_w_hs && (jtag_snoop_active_q || jtag_aw_hs) &&
+                                   (jtag_w_cur_burst != 2'b00) &&
+                                   !jtag_wlast && (jtag_w_next_addr[31:5] != jtag_w_cur_addr[31:5]);
+    wire        jtag_beat_snoop_valid = jtag_aw_hs || jtag_line_cross;
+    wire [31:0] jtag_beat_snoop_addr  = jtag_aw_hs ? jtag_awaddr : jtag_w_next_addr;
+
+    reg [31:0] jtag_q_mem [0:3];
+    reg [1:0]  jtag_q_wr, jtag_q_rd;
+    reg [2:0]  jtag_q_cnt;
+    wire       jtag_q_empty = (jtag_q_cnt == 3'd0);
+    wire       jtag_push    = m2_beat_snoop_valid && jtag_beat_snoop_valid;
+    wire       jtag_pop     = !m2_beat_snoop_valid && !jtag_beat_snoop_valid && !jtag_q_empty;
+    wire       ext_dma_snoop_valid = m2_beat_snoop_valid || jtag_beat_snoop_valid || !jtag_q_empty;
+    wire [31:0] ext_dma_snoop_addr = m2_beat_snoop_valid   ? m2_beat_snoop_addr :
+                                     jtag_beat_snoop_valid ? jtag_beat_snoop_addr :
+                                                             jtag_q_mem[jtag_q_rd];
+
+    wire c1_store_eff = ENABLE_DUAL_CORE && core1_coh_store_valid;
+
+    // 4-deep pending snoop FIFOs (up to 2 simultaneous losing sources pushed)
+    reg [31:0] c0_q_mem [0:3];
+    reg [1:0]  c0_q_wr, c0_q_rd;
+    reg [2:0]  c0_q_cnt;
+    wire       c0_q_empty = (c0_q_cnt == 3'd0);
+    wire       c0_p0_v = c0_scu_inv_snoop && c1_store_eff;
+    wire       c0_p1_v = (c0_scu_inv_snoop || c1_store_eff) && ext_dma_snoop_valid;
+    wire       c0_pop  = !c0_scu_inv_snoop && !c1_store_eff && !ext_dma_snoop_valid && !c0_q_empty;
+    wire       c0_coh_snoop_v = c0_scu_inv_snoop || c1_store_eff || ext_dma_snoop_valid || !c0_q_empty;
+    wire [31:0] c0_coh_snoop_a = c0_scu_inv_snoop    ? {c0_scu_snp_addr, 5'd0} :
+                                 c1_store_eff        ? core1_coh_store_addr :
+                                 ext_dma_snoop_valid ? ext_dma_snoop_addr :
+                                                       c0_q_mem[c0_q_rd];
+
+    reg [31:0] c1_q_mem [0:3];
+    reg [1:0]  c1_q_wr, c1_q_rd;
+    reg [2:0]  c1_q_cnt;
+    wire       c1_q_empty = (c1_q_cnt == 3'd0);
+    wire       c1_p0_v = ENABLE_DUAL_CORE && c1_scu_inv_snoop && core0_coh_store_valid;
+    wire       c1_p1_v = ENABLE_DUAL_CORE && (c1_scu_inv_snoop || core0_coh_store_valid) && ext_dma_snoop_valid;
+    wire       c1_pop  = ENABLE_DUAL_CORE && !c1_scu_inv_snoop && !core0_coh_store_valid && !ext_dma_snoop_valid && !c1_q_empty;
+    wire       c1_coh_snoop_v = c1_scu_inv_snoop || core0_coh_store_valid || ext_dma_snoop_valid || !c1_q_empty;
+    wire [31:0] c1_coh_snoop_a = c1_scu_inv_snoop      ? {c1_scu_snp_addr, 5'd0} :
+                                 core0_coh_store_valid ? core0_coh_store_addr :
+                                 ext_dma_snoop_valid   ? ext_dma_snoop_addr :
+                                                         c1_q_mem[c1_q_rd];
+
+    reg [31:0] mem_q_mem [0:3];
+    reg [1:0]  mem_q_wr, mem_q_rd;
+    reg [2:0]  mem_q_cnt;
+    wire       mem_q_empty = (mem_q_cnt == 3'd0);
+    wire       mem_p0_v = core0_coh_store_valid && c1_store_eff;
+    wire       mem_p1_v = (core0_coh_store_valid || c1_store_eff) && ext_dma_snoop_valid;
+    wire       mem_pop  = !core0_coh_store_valid && !c1_store_eff && !ext_dma_snoop_valid && !mem_q_empty;
+    wire       mem_coh_snoop_v = core0_coh_store_valid || c1_store_eff || ext_dma_snoop_valid || !mem_q_empty;
+    wire [31:0] mem_coh_snoop_a = core0_coh_store_valid ? core0_coh_store_addr :
+                                  c1_store_eff          ? core1_coh_store_addr :
+                                  ext_dma_snoop_valid   ? ext_dma_snoop_addr :
+                                                          mem_q_mem[mem_q_rd];
+
+    integer sq_i;
+    always @(posedge clk or negedge soc_rst_n) begin
+        if (!soc_rst_n) begin
+            m2_snoop_active_q    <= 1'b0;
+            m2_snoop_addr_q      <= 32'd0;
+            m2_snoop_size_q      <= 3'd2;
+            m2_snoop_burst_q     <= 2'b01;
+            m2_next_aw_q         <= 1'b0;
+            m2_next_aw_addr_q    <= 32'd0;
+            m2_next_aw_size_q    <= 3'd2;
+            m2_next_aw_burst_q   <= 2'b01;
+            jtag_snoop_active_q  <= 1'b0;
+            jtag_snoop_addr_q    <= 32'd0;
+            jtag_snoop_size_q    <= 3'd2;
+            jtag_snoop_burst_q   <= 2'b01;
+            jtag_next_aw_q       <= 1'b0;
+            jtag_next_aw_addr_q  <= 32'd0;
+            jtag_next_aw_size_q  <= 3'd2;
+            jtag_next_aw_burst_q <= 2'b01;
+            jtag_q_wr <= 2'd0; jtag_q_rd <= 2'd0; jtag_q_cnt <= 3'd0;
+            c0_q_wr   <= 2'd0; c0_q_rd   <= 2'd0; c0_q_cnt   <= 3'd0;
+            c1_q_wr   <= 2'd0; c1_q_rd   <= 2'd0; c1_q_cnt   <= 3'd0;
+            mem_q_wr  <= 2'd0; mem_q_rd  <= 2'd0; mem_q_cnt  <= 3'd0;
+            for (sq_i = 0; sq_i < 4; sq_i = sq_i + 1) begin
+                jtag_q_mem[sq_i] <= 32'd0;
+                c0_q_mem[sq_i]   <= 32'd0;
+                c1_q_mem[sq_i]   <= 32'd0;
+                mem_q_mem[sq_i]  <= 32'd0;
+            end
+        end else begin
+            // m2 AW/W burst tracker (safe for pipelined AW overlapping prior W)
+            if (m2_snoop_active_q) begin
+                if (m2_aw_hs) begin
+                    m2_next_aw_q       <= 1'b1;
+                    m2_next_aw_addr_q  <= m2_awaddr;
+                    m2_next_aw_size_q  <= m2_awsize;
+                    m2_next_aw_burst_q <= m2_awburst;
+                end
+                if (m2_w_hs) begin
+                    if (m2_wlast) begin
+                        if (m2_aw_hs) begin
+                            m2_snoop_active_q <= 1'b1;
+                            m2_snoop_addr_q   <= m2_awaddr;
+                            m2_snoop_size_q   <= m2_awsize;
+                            m2_snoop_burst_q  <= m2_awburst;
+                            m2_next_aw_q      <= 1'b0;
+                        end else if (m2_next_aw_q) begin
+                            m2_snoop_active_q <= 1'b1;
+                            m2_snoop_addr_q   <= m2_next_aw_addr_q;
+                            m2_snoop_size_q   <= m2_next_aw_size_q;
+                            m2_snoop_burst_q  <= m2_next_aw_burst_q;
+                            m2_next_aw_q      <= 1'b0;
+                        end else begin
+                            m2_snoop_active_q <= 1'b0;
+                        end
+                    end else begin
+                        m2_snoop_addr_q <= m2_w_next_addr;
+                    end
+                end
+            end else if (m2_aw_hs && m2_w_hs) begin
+                m2_snoop_active_q <= !m2_wlast;
+                m2_snoop_addr_q   <= m2_w_next_addr;
+                m2_snoop_size_q   <= m2_awsize;
+                m2_snoop_burst_q  <= m2_awburst;
+            end else if (m2_aw_hs) begin
+                m2_snoop_active_q <= 1'b1;
+                m2_snoop_addr_q   <= m2_awaddr;
+                m2_snoop_size_q   <= m2_awsize;
+                m2_snoop_burst_q  <= m2_awburst;
+            end
+
+            // jtag AW/W burst tracker (safe for pipelined AW overlapping prior W)
+            if (jtag_snoop_active_q) begin
+                if (jtag_aw_hs) begin
+                    jtag_next_aw_q       <= 1'b1;
+                    jtag_next_aw_addr_q  <= jtag_awaddr;
+                    jtag_next_aw_size_q  <= jtag_awsize;
+                    jtag_next_aw_burst_q <= jtag_awburst;
+                end
+                if (jtag_w_hs) begin
+                    if (jtag_wlast) begin
+                        if (jtag_aw_hs) begin
+                            jtag_snoop_active_q <= 1'b1;
+                            jtag_snoop_addr_q   <= jtag_awaddr;
+                            jtag_snoop_size_q   <= jtag_awsize;
+                            jtag_snoop_burst_q  <= jtag_awburst;
+                            jtag_next_aw_q      <= 1'b0;
+                        end else if (jtag_next_aw_q) begin
+                            jtag_snoop_active_q <= 1'b1;
+                            jtag_snoop_addr_q   <= jtag_next_aw_addr_q;
+                            jtag_snoop_size_q   <= jtag_next_aw_size_q;
+                            jtag_snoop_burst_q  <= jtag_next_aw_burst_q;
+                            jtag_next_aw_q      <= 1'b0;
+                        end else begin
+                            jtag_snoop_active_q <= 1'b0;
+                        end
+                    end else begin
+                        jtag_snoop_addr_q <= jtag_w_next_addr;
+                    end
+                end
+            end else if (jtag_aw_hs && jtag_w_hs) begin
+                jtag_snoop_active_q <= !jtag_wlast;
+                jtag_snoop_addr_q   <= jtag_w_next_addr;
+                jtag_snoop_size_q   <= jtag_awsize;
+                jtag_snoop_burst_q  <= jtag_awburst;
+            end else if (jtag_aw_hs) begin
+                jtag_snoop_active_q <= 1'b1;
+                jtag_snoop_addr_q   <= jtag_awaddr;
+                jtag_snoop_size_q   <= jtag_awsize;
+                jtag_snoop_burst_q  <= jtag_awburst;
+            end
+
+            // JTAG-vs-m2 4-deep queue
+            if (jtag_push && (jtag_q_cnt < 3'd4)) begin
+                jtag_q_mem[jtag_q_wr] <= jtag_beat_snoop_addr;
+                jtag_q_wr             <= jtag_q_wr + 2'd1;
+                jtag_q_cnt            <= jtag_q_cnt + 3'd1;
+            end else if (jtag_pop) begin
+                jtag_q_rd  <= jtag_q_rd + 2'd1;
+                jtag_q_cnt <= jtag_q_cnt - 3'd1;
+            end
+
+            // Core 0 4-deep pending snoop queue (up to 2 pushes/cycle)
+            if (c0_p0_v && c0_p1_v && (c0_q_cnt <= 3'd2)) begin
+                c0_q_mem[c0_q_wr]        <= core1_coh_store_addr;
+                c0_q_mem[c0_q_wr + 2'd1] <= ext_dma_snoop_addr;
+                c0_q_wr                  <= c0_q_wr + 2'd2;
+                c0_q_cnt                 <= c0_q_cnt + 3'd2;
+            end else if (c0_p0_v && (c0_q_cnt < 3'd4)) begin
+                c0_q_mem[c0_q_wr] <= core1_coh_store_addr;
+                c0_q_wr           <= c0_q_wr + 2'd1;
+                c0_q_cnt          <= c0_q_cnt + 3'd1;
+            end else if (c0_p1_v && (c0_q_cnt < 3'd4)) begin
+                c0_q_mem[c0_q_wr] <= ext_dma_snoop_addr;
+                c0_q_wr           <= c0_q_wr + 2'd1;
+                c0_q_cnt          <= c0_q_cnt + 3'd1;
+            end else if (c0_pop) begin
+                c0_q_rd  <= c0_q_rd + 2'd1;
+                c0_q_cnt <= c0_q_cnt - 3'd1;
+            end
+
+            // Core 1 4-deep pending snoop queue (up to 2 pushes/cycle)
+            if (c1_p0_v && c1_p1_v && (c1_q_cnt <= 3'd2)) begin
+                c1_q_mem[c1_q_wr]        <= core0_coh_store_addr;
+                c1_q_mem[c1_q_wr + 2'd1] <= ext_dma_snoop_addr;
+                c1_q_wr                  <= c1_q_wr + 2'd2;
+                c1_q_cnt                 <= c1_q_cnt + 3'd2;
+            end else if (c1_p0_v && (c1_q_cnt < 3'd4)) begin
+                c1_q_mem[c1_q_wr] <= core0_coh_store_addr;
+                c1_q_wr           <= c1_q_wr + 2'd1;
+                c1_q_cnt          <= c1_q_cnt + 3'd1;
+            end else if (c1_p1_v && (c1_q_cnt < 3'd4)) begin
+                c1_q_mem[c1_q_wr] <= ext_dma_snoop_addr;
+                c1_q_wr           <= c1_q_wr + 2'd1;
+                c1_q_cnt          <= c1_q_cnt + 3'd1;
+            end else if (c1_pop) begin
+                c1_q_rd  <= c1_q_rd + 2'd1;
+                c1_q_cnt <= c1_q_cnt - 3'd1;
+            end
+
+            // Memory/L2 4-deep pending snoop queue (up to 2 pushes/cycle)
+            if (mem_p0_v && mem_p1_v && (mem_q_cnt <= 3'd2)) begin
+                mem_q_mem[mem_q_wr]        <= core1_coh_store_addr;
+                mem_q_mem[mem_q_wr + 2'd1] <= ext_dma_snoop_addr;
+                mem_q_wr                   <= mem_q_wr + 2'd2;
+                mem_q_cnt                  <= mem_q_cnt + 3'd2;
+            end else if (mem_p0_v && (mem_q_cnt < 3'd4)) begin
+                mem_q_mem[mem_q_wr] <= core1_coh_store_addr;
+                mem_q_wr            <= mem_q_wr + 2'd1;
+                mem_q_cnt           <= mem_q_cnt + 3'd1;
+            end else if (mem_p1_v && (mem_q_cnt < 3'd4)) begin
+                mem_q_mem[mem_q_wr] <= ext_dma_snoop_addr;
+                mem_q_wr            <= mem_q_wr + 2'd1;
+                mem_q_cnt           <= mem_q_cnt + 3'd1;
+            end else if (mem_pop) begin
+                mem_q_rd  <= mem_q_rd + 2'd1;
+                mem_q_cnt <= mem_q_cnt - 3'd1;
+            end
+        end
+    end
+
     assign m0_awready = 1'b0;
     assign m0_wready  = 1'b0;
     assign m0_bid     = 4'd0;
@@ -772,9 +1074,8 @@ module mips_soc_impl #(
         .perf_mdu_stall_count(perf_mdu_stall_count),
         .coh_store_valid(core0_coh_store_valid),
         .coh_store_addr(core0_coh_store_addr),
-        .coh_snoop_valid((ENABLE_DUAL_CORE && core1_coh_store_valid) || c0_scu_inv_snoop || ext_dma_snoop_valid),
-        .coh_snoop_addr(c0_scu_inv_snoop ? {c0_scu_snp_addr, 5'd0} :
-                        ((ENABLE_DUAL_CORE && core1_coh_store_valid) ? core1_coh_store_addr : ext_dma_snoop_addr)),
+        .coh_snoop_valid(c0_coh_snoop_v),
+        .coh_snoop_addr(c0_coh_snoop_a),
         .scu_req_valid(c0_scu_req_valid),
         .scu_req_ready(c0_scu_req_ready),
         .scu_req_cmd(c0_scu_req_cmd),
@@ -901,9 +1202,8 @@ module mips_soc_impl #(
                 .external_vec_id(vic_vec_id),
                 .sim_exception_req(core1_sim_exception_req), .sim_exception_code(core1_sim_exception_code),
                 .coh_store_valid(core1_coh_store_valid), .coh_store_addr(core1_coh_store_addr),
-                .coh_snoop_valid(core0_coh_store_valid || c1_scu_inv_snoop || ext_dma_snoop_valid),
-                .coh_snoop_addr(c1_scu_inv_snoop ? {c1_scu_snp_addr, 5'd0} :
-                                (core0_coh_store_valid ? core0_coh_store_addr : ext_dma_snoop_addr)),
+                .coh_snoop_valid(c1_coh_snoop_v),
+                .coh_snoop_addr(c1_coh_snoop_a),
                 .scu_req_valid(c1_scu_req_valid), .scu_req_ready(c1_scu_req_ready),
                 .scu_req_cmd(c1_scu_req_cmd), .scu_req_addr(c1_scu_req_addr),
                 .scu_req_wdata(c1_scu_req_wdata), .scu_resp_valid(c1_scu_resp_valid),
@@ -1709,11 +2009,16 @@ module mips_soc_impl #(
         ,.ENABLE_DDR4_STATUS      (ENABLE_DDR4_STATUS)
         ,.ENABLE_DDR4_STATUS_FATAL(ENABLE_DDR4_STATUS_FATAL)
         ,.S0_DATA_WIDTH           (SOC_MAIN_DW)
+        ,.DDR_SPEED_BIN           (DDR_SPEED_BIN)
     ) u_memory_subsystem (
         .clk          (clk),
         .por_n        (soc_por_n),
         .rst_n        (soc_rst_n),
         .mbist_mode   (mbist_mode),
+`ifdef SOC_USE_COMMERCIAL_DDR4_IP
+        .scan_mode    (scan_mode),
+        .scan_en      (scan_en),
+`endif
         .spi_sclk     (mem_spi_sclk),
         .spi_cs_n     (mem_spi_cs_n),
         .spi_mosi     (mem_spi_mosi),
@@ -1741,7 +2046,25 @@ module mips_soc_impl #(
         .ddr4_cfg_pready         (ddr4_cfg_pready),
         .ddr4_cfg_pslverr        (ddr4_cfg_pslverr),
         .ddr4_self_refresh_active(ddr4_self_refresh_active),
-`ifdef SOC_USE_DFI_DDR_SUBSYS
+`ifdef SOC_USE_COMMERCIAL_DDR4_IP
+        .ddr4_ctrl_irq           (ddr4_ctrl_irq),
+        .ddr_ck_t                (ddr_ck_t),
+        .ddr_ck_c                (ddr_ck_c),
+        .ddr_cke                 (ddr_cke),
+        .ddr_cs_n                (ddr_cs_n),
+        .ddr_act_n               (ddr_act_n),
+        .ddr_addr                (ddr_addr),
+        .ddr_ba                  (ddr_ba),
+        .ddr_bg                  (ddr_bg),
+        .ddr_odt                 (ddr_odt),
+        .ddr_reset_n             (ddr_reset_n),
+        .ddr_par                 (ddr_par),
+        .ddr_alert_n             (ddr_alert_n),
+        .ddr_dq                  (ddr_dq),
+        .ddr_dqs_t               (ddr_dqs_t),
+        .ddr_dqs_c               (ddr_dqs_c),
+        .ddr_dm_n                (ddr_dm_n),
+`elsif SOC_USE_DFI_DDR_SUBSYS
         .ddr_ck_t                (ddr_ck_t),
         .ddr_ck_c                (ddr_ck_c),
         .ddr_cke                 (ddr_cke),
@@ -1757,8 +2080,8 @@ module mips_soc_impl #(
         .ddr_dqs_c               (ddr_dqs_c),
         .ddr_dm_n                (ddr_dm_n),
 `endif
-        .coh_snoop_addr          (core0_coh_store_valid ? core0_coh_store_addr : core1_coh_store_addr),
-        .coh_snoop_valid         (core0_coh_store_valid | core1_coh_store_valid),
+        .coh_snoop_addr          (mem_coh_snoop_a),
+        .coh_snoop_valid         (mem_coh_snoop_v),
 
         .s0_awid      (s0_awid),
         .s0_awaddr    (s0_awaddr),
@@ -1994,6 +2317,9 @@ module mips_soc_impl #(
         .ddr4_ecc_correctable_error(ddr4_ecc_correctable_error),
         .ddr4_ecc_uncorrectable_error(ddr4_ecc_uncorrectable_error),
         .ddr4_error_code         (ddr4_error_code),
+`ifdef SOC_USE_COMMERCIAL_DDR4_IP
+        .ddr4_ctrl_irq           (ddr4_ctrl_irq),
+`endif
         .spi_miso     (spi_miso),
         .qspi_cmd_grant (qspi_cmd_grant),
         .spi_sclk     (qspi_cmd_sclk),

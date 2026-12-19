@@ -1,14 +1,17 @@
 // =============================================================================
-// filelists/synth.f — Pure-Synthesizable RTL Filelist for soc_chip_top (WP5)
+// filelists/synth.f — Pure-Synthesizable RTL Filelist for soc_chip_top (v5.0)
 // Strictly excludes all behavioral memory models, tb/models/, and legacy
-// axi_ddr4_controller/ddr4_backing_mem_behavioral.
-// Compile with: +define+SYNTHESIS +define+SOC_USE_DFI_DDR_SUBSYS
+// axi_ddr4_controller / ddr4_backing_mem_behavioral / rtl/ddr/.
+// Uses commercial DDR4 Controller + Digital PHY IP (`rtl/ddr4ip/**`).
+// Compile with: +define+SYNTHESIS +define+SOC_USE_COMMERCIAL_DDR4_IP
 // =============================================================================
 +incdir+rtl/include
 +incdir+rtl/cpu
 +incdir+rtl/axi
 +incdir+rtl/cache
-+incdir+rtl/ddr
++incdir+rtl/ddr4ip
++incdir+rtl/ddr4ip/ctrl
++incdir+rtl/ddr4ip/phy
 +incdir+rtl/perips
 +incdir+rtl/clock
 +incdir+rtl/io
@@ -94,12 +97,24 @@ rtl/cache/l2_cache_caching.v
 rtl/cache/l2_cache_nb.v
 rtl/cache/l2_cache.v
 
-// Pure-synthesizable DDR4 DFI 4.0 subsystem (WP3)
-rtl/ddr/axi_ddr4_dfi_queue.v
-rtl/ddr/axi_ddr4_dfi_controller.v
-rtl/ddr/ddr4_cmd_scheduler.v
-rtl/ddr/ddr4_phy_wrapper.v
-rtl/ddr/ddr_subsys_wrapper.v
+// Commercial ASIC DDR4 Controller + Digital PHY IP (x40 SECDED ECC, DFI 4.0 1:4)
+rtl/ddr4ip/ctrl/ddr4c_csr.v
+rtl/ddr4ip/ctrl/ddr4c_ecc.v
+rtl/ddr4ip/ctrl/ddr4c_addr_map.v
+rtl/ddr4ip/ctrl/ddr4c_axi_frontend.v
+rtl/ddr4ip/ctrl/ddr4c_cmd_queue.v
+rtl/ddr4ip/ctrl/ddr4c_timing_engine.v
+rtl/ddr4ip/ctrl/ddr4c_bank_fsm.v
+rtl/ddr4ip/ctrl/ddr4c_maint_seq.v
+rtl/ddr4ip/ctrl/ddr4c_dfi_adapter.v
+rtl/ddr4ip/ctrl/ddr4c_top.v
+rtl/ddr4ip/phy/ddr4phy_io_macro.v
+rtl/ddr4ip/phy/ddr4phy_csr.v
+rtl/ddr4ip/phy/ddr4phy_ac_lane.v
+rtl/ddr4ip/phy/ddr4phy_dbyte_lane.v
+rtl/ddr4ip/phy/ddr4phy_train_engine.v
+rtl/ddr4ip/phy/ddr4phy_top.v
+rtl/ddr4ip/ddr4_subsys_top.v
 
 // Synthesizable peripherals & on-chip memory controllers (WP1/WP2/WP4)
 rtl/perips/apb_axi_dma.v

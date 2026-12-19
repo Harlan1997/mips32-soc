@@ -153,12 +153,19 @@ module l2_cache_wb_4way #(
     reg [TAG_BITS-1:0]   evict_tag;
     reg [DATA_WIDTH-1:0] evict_buf [0:WORDS_PER_LN-1];
     reg                  uc_ar_sent;
+    reg                  req_uncached;
+    reg [ADDR_WIDTH-1:0] uc_scan_addr;
+    reg [ADDR_WIDTH-1:0] uc_end_addr;
     reg [1:0]            resp_err;
 
     wire [ADDR_WIDTH-1:0] beat_addr    = req_addr + ({24'd0, beat_cnt} << req_size);
-    wire [INDEX_BITS-1:0] beat_index   = beat_addr[OFFSET_BITS +: INDEX_BITS];
-    wire [TAG_BITS-1:0]   beat_tag     = beat_addr[ADDR_WIDTH-1 : INDEX_BITS+OFFSET_BITS];
+    wire [ADDR_WIDTH-1:0] lookup_addr  = req_uncached ? uc_scan_addr : beat_addr;
+    wire [INDEX_BITS-1:0] beat_index   = lookup_addr[OFFSET_BITS +: INDEX_BITS];
+    wire [TAG_BITS-1:0]   beat_tag     = lookup_addr[ADDR_WIDTH-1 : INDEX_BITS+OFFSET_BITS];
     wire [WORD_BITS-1:0]  beat_wordoff = beat_addr[OFFSET_BITS-1:BEAT_SHIFT];
+    wire                  uc_more_lines = req_uncached &&
+                                          (uc_scan_addr[ADDR_WIDTH-1:OFFSET_BITS] < uc_end_addr[ADDR_WIDTH-1:OFFSET_BITS]);
+    wire [ADDR_WIDTH-1:0] uc_next_line  = {uc_scan_addr[ADDR_WIDTH-1:OFFSET_BITS] + 1'b1, {OFFSET_BITS{1'b0}}};
 
     wire [ADDR_WIDTH-1:0] next_beat_addr    = req_addr + (({24'd0, beat_cnt} + 32'd1) << req_size);
     wire [INDEX_BITS-1:0] next_beat_index   = next_beat_addr[OFFSET_BITS +: INDEX_BITS];
@@ -208,28 +215,35 @@ module l2_cache_wb_4way #(
         end
     endfunction
 
-    // SRAM read/write enables
-    wire idle_aw_c = (state == ST_IDLE) && s_awvalid && (s_awcache != 4'b0000);
-    wire idle_ar_c = (state == ST_IDLE) && !s_awvalid && s_arvalid && (s_arcache != 4'b0000);
+    // SRAM read/write enables (lookup tag on ALL requests so uncached/DMA
+    // transactions maintain coherency against dirty L2 lines)
+    wire idle_aw_c = (state == ST_IDLE) && s_awvalid;
+    wire idle_ar_c = (state == ST_IDLE) && !s_awvalid && s_arvalid;
     wire rd_next   = (state == ST_RD_HIT) && s_rready && !is_last_beat;
     wire wr_next   = (state == ST_WR_DATA) && s_wvalid && !s_wlast && !is_last_beat;
     wire refill_we = (state == ST_REFILL_R) && m_rvalid;
     wire refill_tag_we = refill_we && (m_rlast || (line_beat == WORDS_PER_LN - 1));
     wire wr_hit_we = (state == ST_WR_DATA) && s_wvalid;
 
-    wire evict_re  = (state == ST_LOOKUP && !any_hit && valid_arr[vic_way][beat_index] && dirty_arr[vic_way][beat_index]) ||
+    wire evict_hit_uc = req_uncached && any_hit && dirty_arr[hit_way][beat_index];
+    wire evict_re  = (state == ST_LOOKUP &&
+                      (evict_hit_uc || (!req_uncached && !any_hit && valid_arr[vic_way][beat_index] && dirty_arr[vic_way][beat_index]))) ||
                      (state == ST_EVICT_RD && (line_beat < WORDS_PER_LN - 1));
 
+    wire uc_next_tag_re = (state == ST_LOOKUP && req_uncached && !evict_hit_uc && uc_more_lines) ||
+                          (state == ST_EVICT_B && m_bvalid && req_uncached && uc_more_lines);
+
     wire [INDEX_BITS-1:0] tag_addr_mux =
-        refill_tag_we ? beat_index :
-        idle_aw_c     ? s_awaddr[OFFSET_BITS +: INDEX_BITS] :
-        idle_ar_c     ? s_araddr[OFFSET_BITS +: INDEX_BITS] :
+        refill_tag_we  ? beat_index :
+        idle_aw_c      ? s_awaddr[OFFSET_BITS +: INDEX_BITS] :
+        idle_ar_c      ? s_araddr[OFFSET_BITS +: INDEX_BITS] :
+        uc_next_tag_re ? uc_next_line[OFFSET_BITS +: INDEX_BITS] :
         (rd_next || wr_next) ? next_beat_index : beat_index;
 
     wire [INDEX_BITS+WORD_BITS-1:0] data_addr_mux =
         refill_we ? {beat_index, line_beat} :
         wr_hit_we ? {beat_index, beat_wordoff} :
-        (state == ST_LOOKUP && !any_hit) ? {beat_index, {WORD_BITS{1'b0}}} :
+        (state == ST_LOOKUP && (evict_hit_uc || (!req_uncached && !any_hit))) ? {beat_index, {WORD_BITS{1'b0}}} :
         (state == ST_EVICT_RD) ? {beat_index, line_beat + {{(WORD_BITS-1){1'b0}}, 1'b1}} :
         idle_ar_c ? {s_araddr[OFFSET_BITS +: INDEX_BITS], s_araddr[OFFSET_BITS-1:BEAT_SHIFT]} :
         rd_next   ? {next_beat_index, next_beat_wordoff} :
@@ -242,10 +256,10 @@ module l2_cache_wb_4way #(
     generate
         for (gw = 0; gw < 4; gw = gw + 1) begin : g_way
             wire w_tag_we  = refill_tag_we && (active_way == gw[1:0]);
-            wire w_tag_re  = idle_aw_c || idle_ar_c || rd_next || wr_next || (state == ST_RELOAD);
+            wire w_tag_re  = idle_aw_c || idle_ar_c || uc_next_tag_re || rd_next || wr_next || (state == ST_RELOAD);
             wire w_data_we = (refill_we || wr_hit_we) && (active_way == gw[1:0]);
             wire w_data_re = idle_ar_c || rd_next || (state == ST_RELOAD) ||
-                             (evict_re && ((state == ST_LOOKUP) ? (vic_way == gw[1:0]) : (active_way == gw[1:0])));
+                             (evict_re && ((state == ST_LOOKUP) ? ((req_uncached ? hit_way : vic_way) == gw[1:0]) : (active_way == gw[1:0])));
 
             sram_sp_wrapper #(
                 .DEPTH  (NUM_SETS),
@@ -381,6 +395,9 @@ module l2_cache_wb_4way #(
             active_way   <= 2'd0;
             evict_tag    <= {TAG_BITS{1'b0}};
             uc_ar_sent   <= 1'b0;
+            req_uncached <= 1'b0;
+            uc_scan_addr <= {ADDR_WIDTH{1'b0}};
+            uc_end_addr  <= {ADDR_WIDTH{1'b0}};
             resp_err     <= 2'b00;
             for (si = 0; si < 4; si = si + 1) begin
                 valid_arr[si] <= {NUM_SETS{1'b0}};
@@ -410,25 +427,50 @@ module l2_cache_wb_4way #(
                     resp_err   <= 2'b00;
                     if (s_awvalid) begin
                         req_is_write <= 1'b1;
+                        req_uncached <= (s_awcache == 4'b0000);
+                        uc_scan_addr <= s_awaddr;
+                        uc_end_addr  <= (s_awburst == 2'b00) ? s_awaddr : (s_awaddr + ({24'd0, s_awlen} << s_awsize));
                         req_id       <= s_awid;
                         req_addr     <= s_awaddr;
                         req_len      <= s_awlen;
                         req_size     <= s_awsize;
                         req_burst    <= s_awburst;
-                        state        <= (s_awcache == 4'b0000) ? ST_UC_WR_AW : ST_LOOKUP;
+                        state        <= ST_LOOKUP;
                     end else if (s_arvalid) begin
                         req_is_write <= 1'b0;
+                        req_uncached <= (s_arcache == 4'b0000);
+                        uc_scan_addr <= s_araddr;
+                        uc_end_addr  <= (s_arburst == 2'b00) ? s_araddr : (s_araddr + ({24'd0, s_arlen} << s_arsize));
                         req_id       <= s_arid;
                         req_addr     <= s_araddr;
                         req_len      <= s_arlen;
                         req_size     <= s_arsize;
                         req_burst    <= s_arburst;
-                        state        <= (s_arcache == 4'b0000) ? ST_UC_RD : ST_LOOKUP;
+                        state        <= ST_LOOKUP;
                     end
                 end
 
                 ST_LOOKUP: begin
-                    if (any_hit) begin
+                    if (req_uncached) begin
+                        line_beat <= {WORD_BITS{1'b0}};
+                        if (any_hit && dirty_arr[hit_way][beat_index]) begin
+                            // Flush dirty L2 line before bypassing to DRAM so uncached/DMA
+                            // reads see fresh data and uncached/DMA writes never go stale.
+                            active_way <= hit_way;
+                            evict_tag  <= tag_rdata[hit_way];
+                            state      <= ST_EVICT_RD;
+                        end else begin
+                            if (any_hit && req_is_write) begin
+                                valid_arr[hit_way][beat_index] <= 1'b0;
+                            end
+                            if (uc_more_lines) begin
+                                uc_scan_addr <= uc_next_line;
+                                state        <= ST_LOOKUP;
+                            end else begin
+                                state <= req_is_write ? ST_UC_WR_AW : ST_UC_RD;
+                            end
+                        end
+                    end else if (any_hit) begin
                         active_way           <= hit_way;
                         plru_arr[beat_index] <= next_plru(cur_plru, hit_way);
                         state                <= req_is_write ? ST_WR_DATA : ST_RD_HIT;
@@ -475,7 +517,19 @@ module l2_cache_wb_4way #(
                     if (m_bvalid) begin
                         dirty_arr[active_way][beat_index] <= 1'b0;
                         line_beat <= {WORD_BITS{1'b0}};
-                        state     <= ST_REFILL_AR;
+                        if (req_uncached) begin
+                            if (req_is_write) begin
+                                valid_arr[active_way][beat_index] <= 1'b0;
+                            end
+                            if (uc_more_lines) begin
+                                uc_scan_addr <= uc_next_line;
+                                state        <= ST_LOOKUP;
+                            end else begin
+                                state <= req_is_write ? ST_UC_WR_AW : ST_UC_RD;
+                            end
+                        end else begin
+                            state <= ST_REFILL_AR;
+                        end
                     end
                 end
 

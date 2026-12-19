@@ -88,12 +88,12 @@ run_verilator_ddr_dfi() {
 run_verilator_chip_top() {
     local name="soc_chip_top_synth"
     local log="${RUN_ROOT}/${name}.log"
-    echo "--- Verilator lint: ${name} (filelists/synth.f -DSYNTHESIS -DSOC_USE_DFI_DDR_SUBSYS) ---"
+    echo "--- Verilator lint: ${name} (filelists/synth.f -DSYNTHESIS -DSOC_USE_COMMERCIAL_DDR4_IP) ---"
     (
         cd "${ROOT_DIR}"
         verilator --lint-only -Wall --no-std \
             -Wno-DECLFILENAME -Wno-BLKLOOPINIT -Wno-fatal \
-            -DSYNTHESIS -DSOC_USE_DFI_DDR_SUBSYS \
+            -DSYNTHESIS -DSOC_USE_COMMERCIAL_DDR4_IP \
             --top-module soc_chip_top \
             -f filelists/synth.f >"${log}" 2>&1 || true
     )
