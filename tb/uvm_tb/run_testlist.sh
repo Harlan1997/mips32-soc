@@ -13,6 +13,8 @@ ROOT_DIR=$(cd "${SCRIPT_DIR}/../.." && pwd)
 RUN_DIR=${RUN_DIR:-"${ROOT_DIR}/build/uvm/directed"}
 TESTLIST=${TESTLIST:-"${SCRIPT_DIR}/phase2_directed_tests.txt"}
 ENABLE_COV=${ENABLE_COV:-0}
+REUSE_COMPILE=${REUSE_COMPILE:-0}
+SIM_TIMEOUT=${SIM_TIMEOUT:-180s}
 VCS_JOBS=${VCS_JOBS:-1}
 EDA_RUNNER=${EDA_RUNNER:-"${ROOT_DIR}/scripts/run_eda_cgroup.sh"}
 
@@ -76,7 +78,9 @@ fi
 compile_cov_args=()
 run_cov_args=()
 if [ "$ENABLE_COV" = "1" ]; then
-    rm -rf directed.vdb urgReport urg.log simv simv.daidir csrc
+    if [ "$REUSE_COMPILE" != "1" ]; then
+        rm -rf directed.vdb urgReport urg.log simv simv.daidir csrc
+    fi
     compile_cov_args=(-cm line+cond+fsm+tgl+branch -cm_dir directed.vdb -cm_hier "${SCRIPT_DIR}/cov.cfg")
     run_cov_args=(-cm line+cond+fsm+tgl+branch -cm_dir directed.vdb)
 fi
@@ -90,15 +94,19 @@ else
     echo "L2 policy: write-through (default)"
 fi
 
-echo "Compiling UVM testbench with VCS..."
-"${EDA_RUNNER}" vcs -j"${VCS_JOBS}" -full64 -sverilog -ntb_opts uvm -timescale=1ns/1ps -debug_access+all \
-    "${compile_cov_args[@]}" "${l2_define_args[@]}" \
-    +incdir+"${ROOT_DIR}"/rtl/include +incdir+"${ROOT_DIR}"/rtl/cpu +incdir+"${ROOT_DIR}"/rtl/axi +incdir+"${ROOT_DIR}"/rtl/perips +incdir+"${ROOT_DIR}"/rtl/cache \
-    +incdir+"${SCRIPT_DIR}"/agents +incdir+"${SCRIPT_DIR}"/ral +incdir+"${SCRIPT_DIR}"/env +incdir+"${SCRIPT_DIR}"/tests +incdir+"${SCRIPT_DIR}"/seqs +incdir+"${SCRIPT_DIR}"/checkers +incdir+"${SCRIPT_DIR}"/tb_top \
-    "${ROOT_DIR}"/rtl/clock/clkgate_icg.v "${ROOT_DIR}"/rtl/clock/reset_sync.v "${ROOT_DIR}"/rtl/clock/sync_2ff.v "${ROOT_DIR}"/rtl/cpu/*.v "${ROOT_DIR}"/rtl/axi/*.v "${ROOT_DIR}"/rtl/perips/*.v "${ROOT_DIR}"/rtl/cache/*.v \
-    "${ROOT_DIR}"/rtl/soc_fabric.v "${ROOT_DIR}"/rtl/soc_core_subsystem.v "${ROOT_DIR}"/rtl/soc_memory_subsystem.v "${ROOT_DIR}"/rtl/soc_peripheral_subsystem.v "${ROOT_DIR}"/rtl/soc_debug_subsystem.v "${ROOT_DIR}"/rtl/mips_soc_impl.v "${ROOT_DIR}"/rtl/mips_soc.v "${ROOT_DIR}"/rtl/soc_top.v \
-    "${SCRIPT_DIR}"/tb_top/soc_verif_top.sv "${SCRIPT_DIR}"/tb_top/tb_top.sv \
-    -l vcs_testlist_compile.log
+if [ "$REUSE_COMPILE" = "1" ] && [ -x ./simv ]; then
+    echo "Reusing existing compiled UVM simv in ${RUN_DIR}"
+else
+    echo "Compiling UVM testbench with VCS..."
+    "${EDA_RUNNER}" vcs -j"${VCS_JOBS}" -full64 -sverilog -ntb_opts uvm -timescale=1ns/1ps -debug_access+all \
+        "${compile_cov_args[@]}" "${l2_define_args[@]}" \
+        +incdir+"${ROOT_DIR}"/rtl/include +incdir+"${ROOT_DIR}"/rtl/cpu +incdir+"${ROOT_DIR}"/rtl/axi +incdir+"${ROOT_DIR}"/rtl/perips +incdir+"${ROOT_DIR}"/rtl/cache \
+        +incdir+"${SCRIPT_DIR}"/agents +incdir+"${SCRIPT_DIR}"/ral +incdir+"${SCRIPT_DIR}"/env +incdir+"${SCRIPT_DIR}"/tests +incdir+"${SCRIPT_DIR}"/seqs +incdir+"${SCRIPT_DIR}"/checkers +incdir+"${SCRIPT_DIR}"/tb_top \
+        "${ROOT_DIR}"/rtl/clock/clkgate_icg.v "${ROOT_DIR}"/rtl/clock/reset_sync.v "${ROOT_DIR}"/rtl/clock/sync_2ff.v "${ROOT_DIR}"/rtl/cpu/*.v "${ROOT_DIR}"/rtl/axi/*.v "${ROOT_DIR}"/rtl/perips/*.v "${ROOT_DIR}"/rtl/cache/*.v \
+        "${ROOT_DIR}"/rtl/soc_fabric.v "${ROOT_DIR}"/rtl/soc_core_subsystem.v "${ROOT_DIR}"/rtl/soc_memory_subsystem.v "${ROOT_DIR}"/rtl/soc_peripheral_subsystem.v "${ROOT_DIR}"/rtl/soc_debug_subsystem.v "${ROOT_DIR}"/rtl/mips_soc_impl.v "${ROOT_DIR}"/rtl/mips_soc.v "${ROOT_DIR}"/rtl/soc_top.v \
+        "${SCRIPT_DIR}"/tb_top/soc_verif_top.sv "${SCRIPT_DIR}"/tb_top/tb_top.sv \
+        -l vcs_testlist_compile.log
+fi
 
 PASS_COUNT=0
 FAIL_COUNT=0
@@ -133,6 +141,10 @@ check_log_pass() {
     fi
 
     if grep -Eq '^UVM_(ERROR|FATAL)[[:space:]]+(@|/)' "$log_file"; then
+        return 1
+    fi
+
+    if grep -qE 'REGRESSION_TEST_FAILED|SoC Simulation Timeout' "$log_file"; then
         return 1
     fi
 
@@ -179,29 +191,32 @@ while read -r test_name seed fw_variant _; do
 
     TOTAL_COUNT=$((TOTAL_COUNT + 1))
     log_file="test_logs/${TOTAL_COUNT}_${test_name}_seed_${seed}.log"
+    cm_name=$(printf "%03d_%s_s%s_%s" "$TOTAL_COUNT" "$test_name" "$seed" "$fw_variant" | tr -c 'A-Za-z0-9_' '_')
 
     printf "Running %s seed=%s fw=%s... " "$test_name" "$seed" "$fw_variant"
+    t0=$(date +%s)
 
     set +e
-    sim_args=(+UVM_TESTNAME="$test_name" +ntb_random_seed="$seed" +FW_HEX="$test_fw_hex_abs")
+    sim_args=(-no_save +UVM_TESTNAME="$test_name" +ntb_random_seed="$seed" +FW_HEX="$test_fw_hex_abs")
     if [ -n "$FLASH_IMAGE_ABS" ]; then
         sim_args+=(+FLASH_IMAGE="$FLASH_IMAGE_ABS")
     fi
     if [ "$ENABLE_COV" = "1" ]; then
-        "${EDA_RUNNER}" ./simv "${sim_args[@]}" "${run_cov_args[@]}" -cm_name "${test_name}_${seed}" > "$log_file" 2>&1
+        timeout "$SIM_TIMEOUT" "${EDA_RUNNER}" ./simv "${sim_args[@]}" "${run_cov_args[@]}" -cm_name "$cm_name" > "$log_file" 2>&1
     else
-        "${EDA_RUNNER}" ./simv "${sim_args[@]}" > "$log_file" 2>&1
+        timeout "$SIM_TIMEOUT" "${EDA_RUNNER}" ./simv "${sim_args[@]}" > "$log_file" 2>&1
     fi
     sim_status=$?
     set -e
+    dur=$(( $(date +%s) - t0 ))
 
     if check_log_pass "$log_file" "$sim_status"; then
-        echo "PASS"
-        log_summary "${test_name} seed=${seed} fw=${fw_variant} PASS log=${log_file}"
+        echo "PASS (${dur}s)"
+        log_summary "${test_name} seed=${seed} fw=${fw_variant} PASS dur=${dur}s log=${log_file}"
         PASS_COUNT=$((PASS_COUNT + 1))
     else
-        echo "FAIL (status=$sim_status log=$log_file)"
-        log_summary "${test_name} seed=${seed} fw=${fw_variant} FAIL status=${sim_status} log=${log_file}"
+        echo "FAIL (status=$sim_status dur=${dur}s log=$log_file)"
+        log_summary "${test_name} seed=${seed} fw=${fw_variant} FAIL status=${sim_status} dur=${dur}s log=${log_file}"
         FAIL_COUNT=$((FAIL_COUNT + 1))
     fi
 done < "$TESTLIST_ABS"

@@ -1,0 +1,4 @@
+# UVM RAL peripheral verification testlist (compiled once by run_testlist.sh)
+# Format: <UVM_TESTNAME> [seed] [fw_variant]
+soc_ral_hw_reset_test 1 apb_bit_sweep_idle
+soc_ral_bit_bash_test 1 apb_bit_sweep_idle

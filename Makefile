@@ -1248,9 +1248,41 @@ xprop-gate:
 
 uvm-ral-periph-gate:
 	$(MAKE) firmware FW_NAME=apb_bit_sweep_idle
-	FW_HEX=$(BUILD_DIR)/firmware/apb_bit_sweep_idle/firmware.hex TESTNAME=soc_ral_hw_reset_test SEED=1 RUN_DIR=$(BUILD_DIR)/uvm/ral_hw_reset tb/uvm_tb/run_uvm.sh
-	FW_HEX=$(BUILD_DIR)/firmware/apb_bit_sweep_idle/firmware.hex TESTNAME=soc_ral_bit_bash_test SEED=1 RUN_DIR=$(BUILD_DIR)/uvm/ral_bit_bash tb/uvm_tb/run_uvm.sh
+	FW_HEX=$(BUILD_DIR)/firmware/apb_bit_sweep_idle/firmware.hex FW_ROOT_DIR=$(BUILD_DIR)/firmware TESTLIST=tb/uvm_tb/ral_tests.txt RUN_DIR=$(BUILD_DIR)/uvm/ral_periph ENABLE_COV=$(UVM_ENABLE_COV) tb/uvm_tb/run_testlist.sh
 .PHONY: uvm-ral-periph-gate
+
+# =============================================================================
+# Industry-Standard Compile-Once-Per-Config Full-Chip Regression
+#   (Distinct from static/formal/xprop/perf Signoff Gates above)
+# =============================================================================
+REGRESSION_JOBS ?= 1
+REGRESSION_COV ?= --cov
+REGRESSION_RUN_ROOT ?=
+REGRESSION_EXTRA_ARGS ?=
+
+regression-list:
+	python3 scripts/run_full_regression.py --list
+.PHONY: regression-list
+
+smoke-regression:
+	python3 scripts/run_full_regression.py --suite smoke $(REGRESSION_COV) --jobs $(REGRESSION_JOBS) $(if $(REGRESSION_RUN_ROOT),--run-root $(REGRESSION_RUN_ROOT),) $(REGRESSION_EXTRA_ARGS)
+.PHONY: smoke-regression
+
+pr-regression:
+	python3 scripts/run_full_regression.py --suite pr $(REGRESSION_COV) --jobs $(REGRESSION_JOBS) $(if $(REGRESSION_RUN_ROOT),--run-root $(REGRESSION_RUN_ROOT),) $(REGRESSION_EXTRA_ARGS)
+.PHONY: pr-regression
+
+full-regression:
+	python3 scripts/run_full_regression.py --suite full $(REGRESSION_COV) --jobs $(REGRESSION_JOBS) $(if $(REGRESSION_RUN_ROOT),--run-root $(REGRESSION_RUN_ROOT),) $(REGRESSION_EXTRA_ARGS)
+.PHONY: full-regression
+
+nightly-regression:
+	python3 scripts/run_full_regression.py --suite nightly $(REGRESSION_COV) --jobs $(REGRESSION_JOBS) $(if $(REGRESSION_RUN_ROOT),--run-root $(REGRESSION_RUN_ROOT),) $(REGRESSION_EXTRA_ARGS)
+.PHONY: nightly-regression
+
+regression-rerun-failed:
+	python3 scripts/run_full_regression.py --suite $(or $(SUITE),full) --reuse-compile --rerun-failed $(or $(FAILED_FILE),$(BUILD_DIR)/regression/$(or $(SUITE),full)/failed_tests.txt) $(REGRESSION_COV) --jobs $(REGRESSION_JOBS) $(REGRESSION_EXTRA_ARGS)
+.PHONY: regression-rerun-failed
 
 axi-checker-selftest-gate:
 	@mkdir -p $(BUILD_DIR)/unit_tb/axi_checker_selftest

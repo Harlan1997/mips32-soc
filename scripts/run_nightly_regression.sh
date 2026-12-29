@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Nightly Multi-Seed Frontend Regression Orchestrator (Gap #15)
+# Nightly Frontend Signoff Gates + Compile-Once Multi-Seed Regression (Gap #15)
 #
-# Runs static, formal, X-prop, AXI self-test, multi-seed UVM RAL/stress,
-# multi-seed ISG QEMU cosim, performance benchmarks, and vPlan traceability,
-# emitting build/nightly/summary.json and build/nightly/dashboard.md.
+# Separates:
+#   1. Signoff Gates (static/lint/CDC/RDC/formal/X-prop/AXI/vPlan/perf/ISG cosim)
+#   2. Compile-Once-Per-Config Nightly Regression (scripts/run_full_regression.py)
 # =============================================================================
 set -euo pipefail
 
@@ -62,10 +62,9 @@ run_stage "vplan_traceability"  "make -C '${ROOT_DIR}' vplan-traceability-gate"
 run_stage "perf_stream_memcpy"  "make -C '${ROOT_DIR}' perf-stream-memcpy-gate"
 run_stage "isa_compliance_cosim" "SEEDS='${ISG_SEEDS}' INSN_COUNT='${ISG_INSN_COUNT}' make -C '${ROOT_DIR}' isa-compliance-cosim-gate"
 
-for seed in ${UVM_SEEDS}; do
-    run_stage "uvm_ral_seed_${seed}" \
-        "make -C '${ROOT_DIR}' firmware FW_NAME=apb_bit_sweep_idle && FW_HEX='${ROOT_DIR}/build/firmware/apb_bit_sweep_idle/firmware.hex' TESTNAME=soc_ral_bit_bash_test SEED=${seed} RUN_DIR='${RUN_DIR}/uvm_ral_s${seed}' bash '${ROOT_DIR}/tb/uvm_tb/run_uvm.sh'"
-done
+# Compile-once-per-config multi-seed full-chip regression (replaces per-seed recompilation)
+run_stage "full_chip_nightly_regression" \
+    "python3 '${ROOT_DIR}/scripts/run_full_regression.py' --suite nightly --ral-seeds '${UVM_SEEDS}' --run-root '${RUN_DIR}/regression'"
 
 python3 - "${RESULTS_TSV}" "${RUN_DIR}/summary.json" "${RUN_DIR}/dashboard.md" "${ROOT_DIR}" <<'PY'
 import datetime, json, subprocess, sys

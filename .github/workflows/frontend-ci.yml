@@ -45,20 +45,23 @@ jobs:
           make ras-fault-injection-gate
           make xprop-gate
 
-      - name: UVM RAL + peripheral agent gate
-        run: make uvm-ral-periph-gate
+      - name: Compile-once PR full-chip regression (4 hardware buckets, coverage + JUnit)
+        run: make pr-regression
 
       - name: STREAM/memcpy & integer perf baseline
         run: |
           make perf-stream-memcpy-gate
           make perf-benchmark-baseline-gate
 
-      - name: Upload PR verification reports
+      - name: Upload PR verification & regression reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: pr-verification-reports
           path: |
+            build/regression/pr/dashboard.md
+            build/regression/pr/summary.json
+            build/regression/pr/junit.xml
             build/vplan/traceability_report.md
             build/perf/stream_memcpy/stream_memcpy_report.md
             build/perf/benchmark_baseline/completion_report.md
@@ -86,5 +89,8 @@ jobs:
           path: |
             build/nightly/dashboard.md
             build/nightly/summary.json
+            build/nightly/regression/dashboard.md
+            build/nightly/regression/summary.json
+            build/nightly/regression/junit.xml
             build/vc_formal/vc_formal_report.md
             build/vplan/traceability_report.md
