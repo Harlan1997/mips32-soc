@@ -1,0 +1,56 @@
+{
+  "schema": "mips32_soc_single_sku_v1",
+  "sku_id": "dual_core_gateway_asic_v1",
+  "description": "Single uncoupled Commercial Dual-Core Gateway ASIC SKU freeze (matches rtl/include/soc_config.vh SYNTHESIS freeze + filelists/synth.f). Zero cross-ifdef code_union.",
+  "top_module": "soc_chip_top",
+  "filelist": "filelists/synth.f",
+  "parameters": {
+    "ENABLE_DUAL_CORE": 1,
+    "ENABLE_GATEWAY_PERIPHS": 1,
+    "SPLIT_PAD_IF": 1,
+    "ENABLE_DDR4_STATUS": 1,
+    "ENABLE_DDR4_STATUS_FATAL": 0,
+    "ENABLE_EXT_AXI_MASTER": 0,
+    "ENABLE_APB_FAULT_INJECTOR": 0,
+    "ENABLE_FLASH_IMAGE_MODEL": 0,
+    "ENABLE_UART_PINS": 1,
+    "ENABLE_VEIC": 0,
+    "ENABLE_HARDWARE_WALKER": 0,
+    "ENABLE_QSPI_QUAD": 0,
+    "DDR_SPEED_BIN": 1600
+  },
+  "sku_defines": [
+    "SOC_USE_COMMERCIAL_DDR4_IP=1",
+    "SOC_PRODUCT_BOOT_ENABLE=1",
+    "SOC_MMU_ENABLE=1",
+    "SOC_MICRO_TLB_ENABLE=1",
+    "SOC_PERF_COUNTERS=1",
+    "SOC_BPU_ENABLE=1",
+    "SOC_ENABLE_DUAL_CORE=1",
+    "SOC_EJTAG_ENABLE=1",
+    "SOC_GATEWAY_PERIPHS_ENABLE=1",
+    "SOC_L2_CACHING=1",
+    "SOC_L2_WB_4WAY=1"
+  ],
+  "verif_only_defines": [
+    "SVA_ENABLE"
+  ],
+  "forbidden_cross_sku_defines": [
+    "SOC_L1_NONBLOCKING_ENABLE",
+    "SOC_CPU_NONBLOCKING_ENABLE",
+    "SOC_ROB_FIFO_ENABLE",
+    "SOC_L1_NONBLOCKING_DDR_ENABLE",
+    "SOC_LINUX_BOOT_ENABLE",
+    "SOC_LINUX_GUEST_ENABLE",
+    "SOC_L2_NONBLOCKING",
+    "SOC_L2_WRITEBACK",
+    "SOC_USE_DFI_DDR_SUBSYS",
+    "SOC_CP0_RETIRE_COUNT_ENABLE",
+    "SOC_AXI_RESP_ERROR_INJECT_ENABLE",
+    "SOC_AXI_RESP_ERROR_INJECT_TWO_ENABLE",
+    "TB_LINUX_DIFF_UART_TIMING"
+  ],
+  "cov_metrics": "line+cond+fsm+tgl+branch+assert",
+  "cov_hier": "tb/coverage/cov_dual_core_sku.cfg",
+  "code_union_allowed": false
+}
