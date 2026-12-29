@@ -10,7 +10,10 @@
 
 `include "../include/soc_config.vh"
 
-module mips_id_stage (
+module mips_id_stage #(
+    parameter         ENABLE_CTX_IMAGE = 1,
+    parameter integer CTX_W            = (ENABLE_CTX_IMAGE != 0) ? 1024 : 1
+) (
     input  wire        clk,
     input  wire        rst_n,
 
@@ -22,12 +25,12 @@ module mips_id_stage (
     input  wire [4:0]  rf_waddr,
     input  wire [31:0] rf_wdata,
     input  wire        rf_we,
-    input  wire        ctx_save_req,
-    output wire        ctx_save_done,
-    output wire [1023:0] ctx_save_data,
-    input  wire        ctx_restore_req,
-    input  wire [1023:0] ctx_restore_data,
-    output wire        ctx_restore_done,
+    input  wire             ctx_save_req,
+    output wire             ctx_save_done,
+    output wire [CTX_W-1:0] ctx_save_data,
+    input  wire             ctx_restore_req,
+    input  wire [CTX_W-1:0] ctx_restore_data,
+    output wire             ctx_restore_done,
     
     // Forwarding paths from downstream stages for ID stage branch comparison
     input  wire        fw_ex_we,
@@ -123,7 +126,8 @@ module mips_id_stage (
 
     // Instantiate General-Purpose Register File (WB forwarding is explicit below)
     mips_regfile #(
-        .INTERNAL_BYPASS(0)
+        .INTERNAL_BYPASS (0),
+        .ENABLE_CTX_IMAGE(ENABLE_CTX_IMAGE)
     ) u_mips_regfile (
         .clk             (clk),
         .rst_n           (rst_n),

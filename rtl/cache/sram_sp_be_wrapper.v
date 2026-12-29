@@ -171,6 +171,7 @@ module sram_sp_be_wrapper #(
     assign mbist_rdata = rdata;
 
 `ifndef SYNTHESIS
+    // VCS coverage off
     // Simulation-only unified probe mirror & hex preload helper for testbenches
     reg [DATA_W-1:0] ram [0:DEPTH-1];
     integer sim_b;
@@ -267,6 +268,7 @@ module sram_sp_be_wrapper #(
             end
         end
     end
+    // VCS coverage on
 `endif
 
 endmodule

@@ -458,7 +458,7 @@ module soc_fabric #(
 
     generate
         if (MAIN_DW == 64) begin : g_m_upsize
-            axi_upsizer_32_to_64 #(.IDW(4), .AW(32)) u_up_m0 (
+            axi_upsizer_32_to_64 #(.IDW(4), .AW(32), .READ_ONLY(1'b1)) u_up_m0 (
                 .clk(clk), .rst_n(rst_n),
                 .s_awid(4'd0), .s_awaddr(32'd0), .s_awlen(8'd0), .s_awsize(3'd2), .s_awburst(2'b01),
                 .s_awlock(2'b00), .s_awcache(4'd0), .s_awprot(3'd0), .s_awvalid(1'b0), .s_awready(),
@@ -518,27 +518,44 @@ module soc_fabric #(
                 .m_arvalid(um3_arvalid), .m_arready(um3_arready),
                 .m_rid(um3_rid), .m_rdata(um3_rdata), .m_rresp(um3_rresp), .m_rlast(um3_rlast), .m_rvalid(um3_rvalid), .m_rready(um3_rready)
             );
-            axi_upsizer_32_to_64 #(.IDW(4), .AW(32)) u_up_m4 (
-                .clk(clk), .rst_n(rst_n),
-                .s_awid(ext_awid), .s_awaddr(ext_awaddr), .s_awlen(ext_awlen), .s_awsize(ext_awsize),
-                .s_awburst(ext_awburst), .s_awlock(ext_awlock), .s_awcache(ext_awcache), .s_awprot(ext_awprot),
-                .s_awvalid(ext_awvalid), .s_awready(ext_awready),
-                .s_wdata(ext_wdata), .s_wstrb(ext_wstrb), .s_wlast(ext_wlast), .s_wvalid(ext_wvalid), .s_wready(ext_wready),
-                .s_bid(ext_bid), .s_bresp(ext_bresp), .s_bvalid(ext_bvalid), .s_bready(ext_bready),
-                .s_arid(ext_arid), .s_araddr(ext_araddr), .s_arlen(ext_arlen), .s_arsize(ext_arsize),
-                .s_arburst(ext_arburst), .s_arlock(ext_arlock), .s_arcache(ext_arcache), .s_arprot(ext_arprot),
-                .s_arvalid(ext_arvalid), .s_arready(ext_arready),
-                .s_rid(ext_rid), .s_rdata(ext_rdata), .s_rresp(ext_rresp), .s_rlast(ext_rlast), .s_rvalid(ext_rvalid), .s_rready(ext_rready),
-                .m_awid(um4_awid), .m_awaddr(um4_awaddr), .m_awlen(um4_awlen), .m_awsize(um4_awsize),
-                .m_awburst(um4_awburst), .m_awlock(um4_awlock), .m_awcache(um4_awcache), .m_awprot(um4_awprot),
-                .m_awvalid(um4_awvalid), .m_awready(um4_awready),
-                .m_wdata(um4_wdata), .m_wstrb(um4_wstrb), .m_wlast(um4_wlast), .m_wvalid(um4_wvalid), .m_wready(um4_wready),
-                .m_bid(um4_bid), .m_bresp(um4_bresp), .m_bvalid(um4_bvalid), .m_bready(um4_bready),
-                .m_arid(um4_arid), .m_araddr(um4_araddr), .m_arlen(um4_arlen), .m_arsize(um4_arsize),
-                .m_arburst(um4_arburst), .m_arlock(um4_arlock), .m_arcache(um4_arcache), .m_arprot(um4_arprot),
-                .m_arvalid(um4_arvalid), .m_arready(um4_arready),
-                .m_rid(um4_rid), .m_rdata(um4_rdata), .m_rresp(um4_rresp), .m_rlast(um4_rlast), .m_rvalid(um4_rvalid), .m_rready(um4_rready)
-            );
+            if (ENABLE_EXT_AXI_MASTER) begin : g_up_m4
+                axi_upsizer_32_to_64 #(.IDW(4), .AW(32)) u_up_m4 (
+                    .clk(clk), .rst_n(rst_n),
+                    .s_awid(ext_awid), .s_awaddr(ext_awaddr), .s_awlen(ext_awlen), .s_awsize(ext_awsize),
+                    .s_awburst(ext_awburst), .s_awlock(ext_awlock), .s_awcache(ext_awcache), .s_awprot(ext_awprot),
+                    .s_awvalid(ext_awvalid), .s_awready(ext_awready),
+                    .s_wdata(ext_wdata), .s_wstrb(ext_wstrb), .s_wlast(ext_wlast), .s_wvalid(ext_wvalid), .s_wready(ext_wready),
+                    .s_bid(ext_bid), .s_bresp(ext_bresp), .s_bvalid(ext_bvalid), .s_bready(ext_bready),
+                    .s_arid(ext_arid), .s_araddr(ext_araddr), .s_arlen(ext_arlen), .s_arsize(ext_arsize),
+                    .s_arburst(ext_arburst), .s_arlock(ext_arlock), .s_arcache(ext_arcache), .s_arprot(ext_arprot),
+                    .s_arvalid(ext_arvalid), .s_arready(ext_arready),
+                    .s_rid(ext_rid), .s_rdata(ext_rdata), .s_rresp(ext_rresp), .s_rlast(ext_rlast), .s_rvalid(ext_rvalid), .s_rready(ext_rready),
+                    .m_awid(um4_awid), .m_awaddr(um4_awaddr), .m_awlen(um4_awlen), .m_awsize(um4_awsize),
+                    .m_awburst(um4_awburst), .m_awlock(um4_awlock), .m_awcache(um4_awcache), .m_awprot(um4_awprot),
+                    .m_awvalid(um4_awvalid), .m_awready(um4_awready),
+                    .m_wdata(um4_wdata), .m_wstrb(um4_wstrb), .m_wlast(um4_wlast), .m_wvalid(um4_wvalid), .m_wready(um4_wready),
+                    .m_bid(um4_bid), .m_bresp(um4_bresp), .m_bvalid(um4_bvalid), .m_bready(um4_bready),
+                    .m_arid(um4_arid), .m_araddr(um4_araddr), .m_arlen(um4_arlen), .m_arsize(um4_arsize),
+                    .m_arburst(um4_arburst), .m_arlock(um4_arlock), .m_arcache(um4_arcache), .m_arprot(um4_arprot),
+                    .m_arvalid(um4_arvalid), .m_arready(um4_arready),
+                    .m_rid(um4_rid), .m_rdata(um4_rdata), .m_rresp(um4_rresp), .m_rlast(um4_rlast), .m_rvalid(um4_rvalid), .m_rready(um4_rready)
+                );
+            end else begin : g_no_up_m4
+                assign ext_awready = 1'b0; assign ext_wready = 1'b0;
+                assign ext_bid = 4'd0; assign ext_bresp = 2'b00; assign ext_bvalid = 1'b0;
+                assign ext_arready = 1'b0;
+                assign ext_rid = 4'd0; assign ext_rdata = 32'd0; assign ext_rresp = 2'b00;
+                assign ext_rlast = 1'b0; assign ext_rvalid = 1'b0;
+                assign um4_awid = 4'd0; assign um4_awaddr = 32'd0; assign um4_awlen = 8'd0;
+                assign um4_awsize = 3'd2; assign um4_awburst = 2'b01; assign um4_awlock = 2'b00;
+                assign um4_awcache = 4'd0; assign um4_awprot = 3'd0; assign um4_awvalid = 1'b0;
+                assign um4_wdata = {XDW{1'b0}}; assign um4_wstrb = {XSW{1'b0}};
+                assign um4_wlast = 1'b0; assign um4_wvalid = 1'b0; assign um4_bready = 1'b0;
+                assign um4_arid = 4'd0; assign um4_araddr = 32'd0; assign um4_arlen = 8'd0;
+                assign um4_arsize = 3'd2; assign um4_arburst = 2'b01; assign um4_arlock = 2'b00;
+                assign um4_arcache = 4'd0; assign um4_arprot = 3'd0; assign um4_arvalid = 1'b0;
+                assign um4_rready = 1'b0;
+            end
             axi_upsizer_32_to_64 #(.IDW(4), .AW(32)) u_up_m5 (
                 .clk(clk), .rst_n(rst_n),
                 .s_awid(m5_awid), .s_awaddr(m5_awaddr), .s_awlen(m5_awlen), .s_awsize(m5_awsize),

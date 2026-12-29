@@ -7,12 +7,14 @@
 `include "soc_config.vh"
 
 module mips_core #(
-    parameter ENABLE_COHERENCY = 1'b0,
-    parameter ENABLE_SCU_MESI  = 1'b0,
-    parameter ENABLE_SCHEDULER = 1'b0,
-    parameter ENABLE_VEIC = 1'b0,
-    parameter [9:0] CPUNUM = 10'd0,
-    parameter ENABLE_PERF_COUNTERS = (`SOC_PERF_COUNTERS != 0)
+    parameter ENABLE_COHERENCY       = 1'b0,
+    parameter ENABLE_SCU_MESI        = 1'b0,
+    parameter ENABLE_SCHEDULER       = 1'b0,
+    parameter ENABLE_HARDWARE_WALKER = 1'b1,
+    parameter ENABLE_EJTAG_HW_BP     = 1'b0,
+    parameter ENABLE_VEIC            = 1'b0,
+    parameter [9:0] CPUNUM           = 10'd0,
+    parameter ENABLE_PERF_COUNTERS   = (`SOC_PERF_COUNTERS != 0)
 ) (
     input  wire        clk,
     input  wire        rst_n,
@@ -217,55 +219,88 @@ module mips_core #(
 
     wire        icache_cpu_req = cpu_inst_req & ~cpu_data_cache_op_valid;
 
-    wire sched_enable_i = ENABLE_SCHEDULER && scheduler_enable;
-    wire [3:0] sched_active_mask_i = sched_enable_i ? scheduler_active_mask : 4'b0001;
+    localparam integer CTX_W = (ENABLE_SCHEDULER != 0) ? 1024 : 1;
     wire sched_save_req, sched_save_done;
-    wire [7:0] sched_save_task;
-    wire [31:0] sched_save_pc, sched_save_sp, sched_save_status;
+    wire [31:0] sched_save_pc, sched_save_status;
     wire [7:0] sched_save_asid;
     wire [31:0] sched_save_ptebase;
     wire [31:0] sched_save_userlocal;
-    wire [1023:0] sched_save_gpr;
+    wire [CTX_W-1:0] sched_save_gpr;
     wire sched_restore_req, sched_restore_ack;
-    wire [7:0] sched_restore_task;
-    wire [31:0] sched_restore_pc, sched_restore_sp, sched_restore_status;
+    wire [31:0] sched_restore_pc, sched_restore_status;
     wire [7:0] sched_restore_asid;
     wire [31:0] sched_restore_ptebase;
     wire sched_restore_ptebase_valid;
     wire [31:0] sched_restore_userlocal;
-    wire [1023:0] sched_restore_gpr;
-    wire sched_unused_ack;
+    wire [CTX_W-1:0] sched_restore_gpr;
 
-    assign sched_save_sp = sched_save_gpr[29*32 +: 32];
+    generate
+        if (ENABLE_SCHEDULER != 0) begin : g_cpu_scheduler
+            wire sched_enable_i = scheduler_enable;
+            wire [3:0] sched_active_mask_i = sched_enable_i ? scheduler_active_mask : 4'b0001;
+            wire [1024:0] sched_save_gpr_pad = {{((1024 > CTX_W) ? (1024 - CTX_W) : 1){1'b0}}, sched_save_gpr};
+            wire [1023:0] sched_save_gpr_full = sched_save_gpr_pad[1023:0];
+            wire [1023:0] sched_restore_gpr_full;
+            wire [7:0] sched_save_task;
+            wire [31:0] sched_save_sp = sched_save_gpr_full[29*32 +: 32];
+            wire [7:0] sched_restore_task;
+            wire [31:0] sched_restore_sp;
+            wire sched_unused_ack;
+            assign sched_restore_gpr = sched_restore_gpr_full[CTX_W-1:0];
 
-    cpu_scheduler #(.TASKS(4)) u_cpu_scheduler (
-        .clk(clk), .rst_n(rst_n), .enable(sched_enable_i),
-        .timer_tick(scheduler_timer_tick),
-        .ipi_resched(scheduler_ipi_resched),
-        .yield_req(scheduler_yield_req),
-        .active_mask(sched_active_mask_i),
-        .resched_ack(sched_unused_ack), .scheduler_busy(), .current_task(),
-        .switch_valid(), .switch_from(), .switch_to(),
-        .ctx_save_req(sched_save_req), .ctx_save_task(sched_save_task),
-        .ctx_save_done(sched_save_done), .ctx_save_pc(sched_save_pc),
-        .ctx_save_sp(sched_save_sp), .ctx_save_status(sched_save_status),
-        .ctx_save_asid(sched_save_asid),
-        .ctx_save_userlocal(sched_save_userlocal),
-        .ctx_save_ptebase(sched_save_ptebase),
-        .ctx_save_gpr(sched_save_gpr),
-        .ctx_restore_req(sched_restore_req), .ctx_restore_task(sched_restore_task),
-        .ctx_restore_ack(sched_restore_ack), .ctx_restore_pc(sched_restore_pc),
-        .ctx_restore_sp(sched_restore_sp), .ctx_restore_status(sched_restore_status),
-        .ctx_restore_asid(sched_restore_asid),
-        .ctx_restore_userlocal(sched_restore_userlocal),
-        .ctx_restore_ptebase(sched_restore_ptebase),
-        .ctx_restore_ptebase_valid(sched_restore_ptebase_valid),
-        .ctx_restore_gpr(sched_restore_gpr)
-    );
+            cpu_scheduler #(.TASKS(4)) u_cpu_scheduler (
+                .clk(clk), .rst_n(rst_n), .enable(sched_enable_i),
+                .timer_tick(scheduler_timer_tick),
+                .ipi_resched(scheduler_ipi_resched),
+                .yield_req(scheduler_yield_req),
+                .active_mask(sched_active_mask_i),
+                .resched_ack(sched_unused_ack), .scheduler_busy(), .current_task(),
+                .switch_valid(), .switch_from(), .switch_to(),
+                .ctx_save_req(sched_save_req), .ctx_save_task(sched_save_task),
+                .ctx_save_done(sched_save_done), .ctx_save_pc(sched_save_pc),
+                .ctx_save_sp(sched_save_sp), .ctx_save_status(sched_save_status),
+                .ctx_save_asid(sched_save_asid),
+                .ctx_save_userlocal(sched_save_userlocal),
+                .ctx_save_ptebase(sched_save_ptebase),
+                .ctx_save_gpr(sched_save_gpr_full),
+                .ctx_restore_req(sched_restore_req), .ctx_restore_task(sched_restore_task),
+                .ctx_restore_ack(sched_restore_ack), .ctx_restore_pc(sched_restore_pc),
+                .ctx_restore_sp(sched_restore_sp), .ctx_restore_status(sched_restore_status),
+                .ctx_restore_asid(sched_restore_asid),
+                .ctx_restore_userlocal(sched_restore_userlocal),
+                .ctx_restore_ptebase(sched_restore_ptebase),
+                .ctx_restore_ptebase_valid(sched_restore_ptebase_valid),
+                .ctx_restore_gpr(sched_restore_gpr_full)
+            );
+        end else begin : g_no_cpu_scheduler
+            wire _unused_sched = &{1'b0, scheduler_enable, scheduler_timer_tick,
+                                   scheduler_ipi_resched, scheduler_yield_req,
+                                   scheduler_active_mask, sched_save_done,
+                                   sched_save_pc, sched_save_status,
+                                   sched_save_asid, sched_save_ptebase,
+                                   sched_save_userlocal, sched_save_gpr,
+                                   sched_restore_ack};
+            assign sched_save_req              = 1'b0;
+            assign sched_restore_req           = 1'b0;
+            assign sched_restore_pc            = 32'd0;
+            assign sched_restore_status        = 32'd0;
+            assign sched_restore_asid          = 8'd0;
+            assign sched_restore_ptebase       = 32'd0;
+            assign sched_restore_ptebase_valid = 1'b0;
+            assign sched_restore_userlocal     = 32'd0;
+            assign sched_restore_gpr           = {CTX_W{1'b0}};
+        end
+    endgenerate
     
     // Instantiating the CPU Pipeline
-    mips_cpu #(.ENABLE_VEIC(ENABLE_VEIC), .CPUNUM(CPUNUM),
-               .ENABLE_PERF_COUNTERS(ENABLE_PERF_COUNTERS)) u_cpu (
+    mips_cpu #(
+        .ENABLE_VEIC           (ENABLE_VEIC),
+        .CPUNUM                (CPUNUM),
+        .ENABLE_PERF_COUNTERS  (ENABLE_PERF_COUNTERS),
+        .ENABLE_SCHEDULER      (ENABLE_SCHEDULER),
+        .ENABLE_HARDWARE_WALKER(ENABLE_HARDWARE_WALKER),
+        .ENABLE_EJTAG_HW_BP    (ENABLE_EJTAG_HW_BP)
+    ) u_cpu (
         .clk             (clk),
         .rst_n           (rst_n),
         

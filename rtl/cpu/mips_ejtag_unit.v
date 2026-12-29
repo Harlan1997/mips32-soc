@@ -14,7 +14,9 @@
 //     - Standard EJTAG vectors: 0xBFC0_0480 (normal) / 0xFF20_0200 (ProbTrap=1)
 // =============================================================================
 
-module mips_ejtag_unit (
+module mips_ejtag_unit #(
+    parameter ENABLE_HW_BP = 1'b1
+) (
     input  wire        clk,
     input  wire        rst_n,
 
@@ -101,26 +103,49 @@ module mips_ejtag_unit (
     reg [31:0] desave_r;
 
     // Hardware breakpoint comparators (active only outside Debug Mode)
-    wire ibp0_hit = !dbg_dm && inst_valid && ibp0_en &&
-                    ((inst_pc & ~ibp0_mask) == (ibp0_addr & ~ibp0_mask));
-    wire ibp1_hit = !dbg_dm && inst_valid && ibp1_en &&
-                    ((inst_pc & ~ibp1_mask) == (ibp1_addr & ~ibp1_mask));
-    wire ibp_hit  = ibp0_hit || ibp1_hit;
+    wire ibp_hit;
+    wire dbp_ld_hit;
+    wire dbp_st_hit;
+    wire dint_hit;
+    wire [31:0] vec_addr;
 
-    wire dbp0_ld_hit = !dbg_dm && mem_valid && !mem_is_write && dbp0_ld_en &&
-                       ((mem_addr & ~dbp0_mask) == (dbp0_addr & ~dbp0_mask));
-    wire dbp0_st_hit = !dbg_dm && mem_valid &&  mem_is_write && dbp0_st_en &&
-                       ((mem_addr & ~dbp0_mask) == (dbp0_addr & ~dbp0_mask));
-    wire dbp1_ld_hit = !dbg_dm && mem_valid && !mem_is_write && dbp1_ld_en &&
-                       ((mem_addr & ~dbp1_mask) == (dbp1_addr & ~dbp1_mask));
-    wire dbp1_st_hit = !dbg_dm && mem_valid &&  mem_is_write && dbp1_st_en &&
-                       ((mem_addr & ~dbp1_mask) == (dbp1_addr & ~dbp1_mask));
-    wire dbp_ld_hit  = dbp0_ld_hit || dbp1_ld_hit;
-    wire dbp_st_hit  = dbp0_st_hit || dbp1_st_hit;
+    generate
+        if (ENABLE_HW_BP != 0) begin : g_hw_bp
+            wire ibp0_hit = !dbg_dm && inst_valid && ibp0_en &&
+                            ((inst_pc & ~ibp0_mask) == (ibp0_addr & ~ibp0_mask));
+            wire ibp1_hit = !dbg_dm && inst_valid && ibp1_en &&
+                            ((inst_pc & ~ibp1_mask) == (ibp1_addr & ~ibp1_mask));
+            assign ibp_hit = ibp0_hit || ibp1_hit;
+
+            wire dbp0_ld_hit = !dbg_dm && mem_valid && !mem_is_write && dbp0_ld_en &&
+                               ((mem_addr & ~dbp0_mask) == (dbp0_addr & ~dbp0_mask));
+            wire dbp0_st_hit = !dbg_dm && mem_valid &&  mem_is_write && dbp0_st_en &&
+                               ((mem_addr & ~dbp0_mask) == (dbp0_addr & ~dbp0_mask));
+            wire dbp1_ld_hit = !dbg_dm && mem_valid && !mem_is_write && dbp1_ld_en &&
+                               ((mem_addr & ~dbp1_mask) == (dbp1_addr & ~dbp1_mask));
+            wire dbp1_st_hit = !dbg_dm && mem_valid &&  mem_is_write && dbp1_st_en &&
+                               ((mem_addr & ~dbp1_mask) == (dbp1_addr & ~dbp1_mask));
+            assign dbp_ld_hit = dbp0_ld_hit || dbp1_ld_hit;
+            assign dbp_st_hit = dbp0_st_hit || dbp1_st_hit;
+            assign dint_hit   = !dbg_dm && ejtag_dint;
+            assign vec_addr   = ejtag_prob_trap ? EJTAG_VEC_DMSEG : EJTAG_VEC_NORMAL;
+        end else begin : g_no_hw_bp
+            wire _unused_hw_bp = &{1'b0, mem_valid, mem_is_write, mem_addr,
+                                   ejtag_dint, ejtag_prob_trap,
+                                   ibp0_en, ibp0_addr, ibp0_mask,
+                                   ibp1_en, ibp1_addr, ibp1_mask,
+                                   dbp0_ld_en, dbp0_st_en, dbp0_addr, dbp0_mask,
+                                   dbp1_ld_en, dbp1_st_en, dbp1_addr, dbp1_mask};
+            assign ibp_hit    = 1'b0;
+            assign dbp_ld_hit = 1'b0;
+            assign dbp_st_hit = 1'b0;
+            assign dint_hit   = 1'b0;
+            assign vec_addr   = EJTAG_VEC_NORMAL;
+        end
+    endgenerate
 
     // Single-step triggers on the first non-debug instruction after DERET
     wire dss_hit  = !dbg_dm && inst_valid && dbg_sst && sst_armed && !is_sdbbp;
-    wire dint_hit = !dbg_dm && ejtag_dint;
     wire dbp_hit  = !dbg_dm && is_sdbbp;
 
     assign debug_mode    = dbg_dm;
@@ -128,7 +153,6 @@ module mips_ejtag_unit (
     assign deret_valid   = dbg_dm && is_deret;
     assign deret_illegal = !dbg_dm && is_deret;
 
-    wire [31:0] vec_addr = ejtag_prob_trap ? EJTAG_VEC_DMSEG : EJTAG_VEC_NORMAL;
     assign debug_target_pc = deret_valid ? depc_r : vec_addr;
 
     // Assemble CP0 Debug (23,0) value per MIPS32 EJTAG 4.10

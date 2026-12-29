@@ -35,6 +35,7 @@ module rom_sp_wrapper #(
 
 `ifndef SYNTHESIS
     reg [DATA_WIDTH-1:0] rom [0:DEPTH_WORDS-1];
+    // VCS coverage off
     integer i;
     reg [4095:0] image_hex;
 
@@ -51,6 +52,7 @@ module rom_sp_wrapper #(
             $readmemh(image_hex, rom);
         end
     end
+    // VCS coverage on
 
     always @(posedge clk) begin
         if (ret1n && eff_en) begin

@@ -375,12 +375,14 @@ module soc_memory_subsystem #(
 
 `ifndef SYNTHESIS
     // synopsys translate_off
+    // VCS coverage off
     task preload_sram_hex;
         input [4095:0] hex_path;
         begin
             u_axi_sram.load_hex(hex_path);
         end
     endtask
+    // VCS coverage on
     // synopsys translate_on
 `endif
 

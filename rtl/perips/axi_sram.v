@@ -193,12 +193,14 @@ module axi_sram #(
     assign s_rdata = sram_rdata;
 
 `ifndef SYNTHESIS
+    // VCS coverage off
     task load_hex;
         input [4095:0] hex_path;
         begin
             u_sram_macro.load_hex(hex_path);
         end
     endtask
+    // VCS coverage on
 `endif
 
     wire w_blocks_ar = (w_state == W_WAIT_RD) ||

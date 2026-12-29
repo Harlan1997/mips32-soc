@@ -7,9 +7,13 @@
 `include "soc_config.vh"
 
 module mips_cpu #(
-    parameter ENABLE_VEIC = 1'b0,
-    parameter [9:0] CPUNUM = 10'd0,
-    parameter ENABLE_PERF_COUNTERS = (`SOC_PERF_COUNTERS != 0)
+    parameter ENABLE_VEIC            = 1'b0,
+    parameter [9:0] CPUNUM           = 10'd0,
+    parameter ENABLE_PERF_COUNTERS   = (`SOC_PERF_COUNTERS != 0),
+    parameter ENABLE_SCHEDULER       = 1'b1,
+    parameter ENABLE_HARDWARE_WALKER = 1'b1,
+    parameter ENABLE_EJTAG_HW_BP     = 1'b0,
+    parameter integer CTX_W          = (ENABLE_SCHEDULER != 0) ? 1024 : 1
 ) (
     input  wire        clk,
     input  wire        rst_n,
@@ -74,17 +78,17 @@ module mips_cpu #(
     output wire [31:0] ctx_save_status,
     output wire [7:0]  ctx_save_asid,
     output wire [31:0] ctx_save_ptebase,
-    output wire [31:0] ctx_save_userlocal,
-    output wire [1023:0] ctx_save_gpr,
-    input  wire        ctx_restore_req,
-    input  wire [31:0] ctx_restore_pc,
-    input  wire [31:0] ctx_restore_status,
-    input  wire [7:0]  ctx_restore_asid,
-    input  wire [31:0] ctx_restore_ptebase,
-    input  wire        ctx_restore_ptebase_valid,
-    input  wire [31:0] ctx_restore_userlocal,
-    input  wire [1023:0] ctx_restore_gpr,
-    output wire        ctx_restore_ack,
+    output wire [31:0]      ctx_save_userlocal,
+    output wire [CTX_W-1:0] ctx_save_gpr,
+    input  wire             ctx_restore_req,
+    input  wire [31:0]      ctx_restore_pc,
+    input  wire [31:0]      ctx_restore_status,
+    input  wire [7:0]       ctx_restore_asid,
+    input  wire [31:0]      ctx_restore_ptebase,
+    input  wire             ctx_restore_ptebase_valid,
+    input  wire [31:0]      ctx_restore_userlocal,
+    input  wire [CTX_W-1:0] ctx_restore_gpr,
+    output wire             ctx_restore_ack,
 
     input  wire        hardware_walker_enable,
     input  wire [31:0] hardware_walker_ptbr,
@@ -165,10 +169,8 @@ module mips_cpu #(
     wire data_bus_error_current = data_bus_error && !tagged_data_response;
     wire data_cache_error_current = data_cache_error && !tagged_data_response;
 
-    reg ptw_busy;
-    reg ptw_refill_pending;
-    reg ptw_fault_pending;
-    reg ptw_fault_is_data;
+    wire ptw_busy;
+    wire ptw_refill_pending;
     reg wait_state;
     reg [31:0] wait_resume_pc;
     wire walker_d_stall;
@@ -249,12 +251,21 @@ module mips_cpu #(
     // a bundle is actually committed, so CP0 and redirect logic must use that
     // transaction boundary.
     wire wb_arch_valid = wb_valid;
+    wire ejtag_debug_mode;
+`ifdef SOC_EJTAG_ENABLE
+    wire wb_deret_illegal_arch = wb_arch_valid && !wb_except_req &&
+                                 !ejtag_debug_mode &&
+                                 (wb_inst == 32'h4200_001f);
+`else
+    wire wb_deret_illegal_arch = 1'b0;
+`endif
     // EXL suppresses CP0 state overwrite inside mips_cp0, but it must not
     // suppress the architectural redirect: nested synchronous faults (the
     // product refill ROM deliberately uses SYSCALL to enter its general
     // handler) still need to reach the general vector.  wb_arch_valid is the
     // precise-retirement guard against replaying a flushed fault.
-    wire effective_except_req = (wb_except_req && wb_arch_valid) |
+    wire effective_except_req = ((wb_except_req && wb_arch_valid) |
+                                 wb_deret_illegal_arch) |
                                 sim_exception_active;
     // A delay-slot interrupt restarts at the branch PC and re-executes the
     // slot after ERET. Keep the WB bundle visible for EPC/BD bookkeeping,
@@ -267,7 +278,8 @@ module mips_cpu #(
     wire wb_commit_valid = wb_arch_valid &&
                             ((`SOC_DELAY_SLOT_ROLLBACK_ENABLE == 0) ||
                              !wb_interrupt_delay_slot_commit);
-    wire [4:0] effective_except_code = sim_exception_active ? sim_exception_code : wb_except_code;
+    wire [4:0] effective_except_code = sim_exception_active  ? sim_exception_code :
+                                       wb_deret_illegal_arch ? 5'h0a : wb_except_code;
     // Decode DI/EI at the architectural WB boundary. These signals are
     // declared before interrupt arbitration because an EI commit must not
     // accept a pending interrupt on the same edge.  EI needs a separate
@@ -411,7 +423,6 @@ module mips_cpu #(
         end
     end
     // EJTAG 4.10 Debug Unit forward wires (active only when SOC_EJTAG_ENABLE is defined)
-    wire        ejtag_debug_mode;
     wire        ejtag_debug_exc_req;
     wire        ejtag_deret_valid;
     wire        ejtag_deret_illegal;
@@ -509,12 +520,15 @@ module mips_cpu #(
     wire [1:0]  id_bpu_type;
     wire        bpu_mispredict;
     wire [31:0] bpu_actual_next_pc = id_branch_likely_annul ? (id_pc_plus_4 + 32'd4) :
-                                     (id_control_taken ? id_control_target : id_pc_plus_4);
+                                     (id_control_taken ? id_control_target : (id_pc_plus_4 + 32'd4));
     wire [31:0] bpu_predicted_next_pc = id_bpu_taken ? id_bpu_target :
-                                        id_pc_plus_4;
+                                        (id_pc_plus_4 + 32'd4);
     assign bpu_mispredict = (`SOC_BPU_ENABLE != 0) && id_control_valid &&
                             id_bpu_valid &&
                             (bpu_actual_next_pc != bpu_predicted_next_pc);
+
+    // PC and IF/ID stall if global_stall or load-use hazard
+    wire stall_pc = global_stall | stall_req_id;
 
     mips_perf_counters u_perf_counters (
         .clk(clk), .rst_n(rst_n), .enable(ENABLE_PERF_COUNTERS), .clear(1'b0),
@@ -525,7 +539,7 @@ module mips_cpu #(
         .retire_event(wb_valid),
         .icache_miss_event(inst_req && inst_addr_ok && !inst_data_ok),
         .dcache_miss_event(data_req && data_addr_ok && !data_data_ok_current),
-        .branch_mispredict_event(bpu_mispredict),
+        .branch_mispredict_event(bpu_mispredict & ~stall_pc),
         .mdu_stall_event(!mdu_ready),
         .cycle_count(perf_cycle_count), .retire_count(perf_retire_count),
         .icache_miss_count(perf_icache_miss_count),
@@ -541,9 +555,6 @@ module mips_cpu #(
     wire [4:0]  wb_cp0_raddr;
     wire [31:0] wb_wdata;
 
-    // PC and IF/ID stall if global_stall or load-use hazard
-    wire stall_pc = global_stall | stall_req_id;
-    
     // IF flush on exception/eret
     wire if_flush = exception_flush | ctx_restore_req;
     assign inst_flush = if_flush;
@@ -624,63 +635,16 @@ module mips_cpu #(
     wire [19:0] mmu_dlookup_pfn;
     wire dmem_translate_req;
 
-    wire hw_walker_i_miss = hardware_walker_enable &&
-                             inst_req && !mmu_i_ok &&
-                             (mmu_i_fault_type == 3'b001);
-    wire hw_walker_d_miss = hardware_walker_enable &&
-                             dmem_translate_req && !mmu_d_ok &&
-                             ((mmu_d_fault_type == 3'b001) ||
-                             (mmu_d_fault_type == 3'b010));
-    assign walker_d_stall = hw_walker_d_miss && !ptw_fault_pending;
-    wire ptw_req_valid = !ptw_busy && !ptw_refill_pending && !ptw_fault_pending &&
-                         ((hw_walker_i_miss && !take_interrupt) || hw_walker_d_miss);
-    wire ptw_req_ready;
-    wire ptw_resp_valid;
-    wire [31:0] ptw_pa;
-    wire ptw_fault_i;
-    wire [2:0] ptw_fault_code_i;
-    wire [31:0] ptw_leaf_pte;
-    // The walker must see the original effective VA.  mem_vaddr is the
-    // word-aligned address emitted by the MEM formatter and loses the page
-    // offset needed to classify a merge access at a page boundary.
-    wire [31:0] ptw_req_va = hw_walker_i_miss ? if_vaddr : mem_access_addr;
-    wire [1:0] ptw_req_access = hw_walker_i_miss ? 2'd0 :
-                                 (mem_mem_write ? 2'd2 : 2'd1);
-    wire ptw_req_user = !cpu_kernel_mode;
-    reg [31:0] ptw_va_q;
-    wire hw_tlb_wr_ready;
-    wire hw_tlb_wr_en = ptw_refill_pending && hw_tlb_wr_ready;
-    // Use the low VPN2 bits as a deterministic hardware-refill slot.  A
-    // fixed slot lets an instruction refill evict the D-side translation
-    // immediately (and vice versa), preventing the original operation from
-    // retrying when both pages are active.
-    wire [5:0] hw_tlb_wr_index = {2'b00, ptw_va_q[16:13]};
-    wire hw_walker_i_fault = ptw_fault_pending && !ptw_fault_is_data;
-    wire hw_walker_d_fault = ptw_fault_pending && ptw_fault_is_data;
-    // The walker owns one 4KB leaf at a time.  Do not mirror that PFN into
-    // both halves of the 8KB TLB pair: doing so aliases the adjacent page and
-    // prevents a later fault/refill for the other half.
-    wire [31:0] hw_tlb_entrylo_leaf = {2'b0, 4'b0, ptw_leaf_pte[31:12],
-                                       3'b011, ptw_leaf_pte[1], ptw_leaf_pte[0], 1'b0};
-    function automatic [5:0] hw_page_odd_bit;
-        input [15:0] mask;
-        begin
-            case (mask)
-                16'h0003: hw_page_odd_bit = 6'd14;
-                16'h000f: hw_page_odd_bit = 6'd16;
-                16'h003f: hw_page_odd_bit = 6'd18;
-                16'h00ff: hw_page_odd_bit = 6'd20;
-                16'h03ff: hw_page_odd_bit = 6'd22;
-                16'h0fff: hw_page_odd_bit = 6'd24;
-                16'h3fff: hw_page_odd_bit = 6'd26;
-                16'hffff: hw_page_odd_bit = 6'd28;
-                default:  hw_page_odd_bit = 6'd12;
-            endcase
-        end
-    endfunction
-    wire hw_tlb_odd = ptw_va_q[hw_page_odd_bit(`SOC_HARDWARE_WALKER_PAGE_MASK)];
-    wire [31:0] hw_tlb_entrylo0 = hw_tlb_odd ? 32'd0 : hw_tlb_entrylo_leaf;
-    wire [31:0] hw_tlb_entrylo1 = hw_tlb_odd ? hw_tlb_entrylo_leaf : 32'd0;
+    wire        hw_walker_i_miss;
+    wire        hw_walker_d_miss;
+    wire        hw_walker_i_fault;
+    wire        hw_walker_d_fault;
+    wire        hw_tlb_wr_ready;
+    wire        hw_tlb_wr_en;
+    wire [5:0]  hw_tlb_wr_index;
+    wire [18:0] hw_tlb_wr_vpn2;
+    wire [31:0] hw_tlb_entrylo0;
+    wire [31:0] hw_tlb_entrylo1;
     
     // =========================================================================
     // IF Stage
@@ -985,7 +949,9 @@ module mips_cpu #(
                           cp0_read_hazard |
                           nb_load_use_hazard;
 
-    mips_id_stage u_mips_id_stage (
+    mips_id_stage #(
+        .ENABLE_CTX_IMAGE(ENABLE_SCHEDULER)
+    ) u_mips_id_stage (
         .clk             (clk),
         .rst_n           (rst_n),
         .inst            (id_inst),
@@ -1528,12 +1494,16 @@ module mips_cpu #(
     assert property (p_d_fault_owner_stable)
         else $error("pending D fault owner changed before commit or squash");
 
-    property p_d_fault_context_restore_clear;
-        @(posedge clk) disable iff (!rst_n)
-            (ctx_restore_req && d_fault_vaddr_pending_q) |=> !d_fault_vaddr_pending_q;
-    endproperty
-    assert property (p_d_fault_context_restore_clear)
-        else $error("context restore retained a stale D fault owner");
+    generate
+        if (ENABLE_SCHEDULER != 0) begin : g_sva_ctx_restore
+            property p_d_fault_context_restore_clear;
+                @(posedge clk) disable iff (!rst_n)
+                    (ctx_restore_req && d_fault_vaddr_pending_q) |=> !d_fault_vaddr_pending_q;
+            endproperty
+            assert property (p_d_fault_context_restore_clear)
+                else $error("context restore retained a stale D fault owner");
+        end
+    endgenerate
 
     property p_d_fault_capture_has_owner;
         @(posedge clk) disable iff (!rst_n)
@@ -1998,19 +1968,23 @@ module mips_cpu #(
     end
 
 `ifdef SVA_ENABLE
-    property p_rob_bundle_one_allocation;
-        @(posedge clk) disable iff (!rst_n)
-            rob_mem_bundle_already_allocated |-> !rob_alloc_valid;
-    endproperty
-    assert property (p_rob_bundle_one_allocation)
-        else $error("same MEM bundle was presented for a second ROB allocation");
+    generate
+        if (`SOC_CPU_NONBLOCKING_ENABLE != 0) begin : g_sva_nb_rob
+            property p_rob_bundle_one_allocation;
+                @(posedge clk) disable iff (!rst_n)
+                    rob_mem_bundle_already_allocated |-> !rob_alloc_valid;
+            endproperty
+            assert property (p_rob_bundle_one_allocation)
+                else $error("same MEM bundle was presented for a second ROB allocation");
 
-    property p_nb_load_one_issue_per_mem_bundle;
-        @(posedge clk) disable iff (!rst_n)
-            nb_mem_issue_active |-> !data_req;
-    endproperty
-    assert property (p_nb_load_one_issue_per_mem_bundle)
-        else $error("nonblocking MEM load was re-issued after ROB allocation");
+            property p_nb_load_one_issue_per_mem_bundle;
+                @(posedge clk) disable iff (!rst_n)
+                    nb_mem_issue_active |-> !data_req;
+            endproperty
+            assert property (p_nb_load_one_issue_per_mem_bundle)
+                else $error("nonblocking MEM load was re-issued after ROB allocation");
+        end
+    endgenerate
 `endif
 
     // Track only loads that have left MEM before their data response. The
@@ -2238,7 +2212,9 @@ module mips_cpu #(
     wire [31:0] ejtag_target_pc_unused;
     wire [31:0] ejtag_debug_reg_unused;
     wire [31:0] ejtag_desave_unused;
-    mips_ejtag_unit u_mips_ejtag (
+    mips_ejtag_unit #(
+        .ENABLE_HW_BP(ENABLE_EJTAG_HW_BP)
+    ) u_mips_ejtag (
         .clk             (clk),
         .rst_n           (rst_n),
         .inst_valid      (wb_commit_valid && !(wb_except_req && wb_arch_valid)),
@@ -2766,7 +2742,7 @@ module mips_cpu #(
     wire [31:0] except_pc = sim_exception_active ? inst_addr :
                              ((interrupt_accept && wait_state) ?
                               wait_interrupt_epc :
-                             ((wb_except_req && wb_arch_valid) ? wb_pc :
+                             (((wb_except_req && wb_arch_valid) || wb_deret_illegal_arch) ? wb_pc :
                              (interrupt_wb_sequential_epc ? (wb_pc + 32'd4) :
                              (interrupt_after_prior_wb_non_delay ?
                               (prior_wb_arch_valid &&
@@ -2844,7 +2820,7 @@ module mips_cpu #(
         .ctx_restore_done(),
         .hw_tlb_wr_en(hw_tlb_wr_en),
         .hw_tlb_wr_index(hw_tlb_wr_index),
-        .hw_tlb_wr_vpn2(ptw_va_q[31:13]),
+        .hw_tlb_wr_vpn2(hw_tlb_wr_vpn2),
         .hw_tlb_wr_asid(cp0_asid),
         .hw_tlb_wr_mask(`SOC_HARDWARE_WALKER_PAGE_MASK),
         .hw_tlb_wr_entrylo0(hw_tlb_entrylo0),
@@ -2994,63 +2970,147 @@ module mips_cpu #(
     wire [31:0] data_phys_word_addr = {mmu_d_pa[31:2], 2'b00};
     assign data_addr = canonical_linux_phys_addr(data_phys_word_addr);
 
-    // A fixed integration root remains the compatibility override.  A zero
-    // root selects Context.PTEBase so an OS can change the page-table root
-    // with MTC0 without rebuilding the SoC.  This path is only observable
-    // when the hardware walker is explicitly enabled.
-    wire [31:0] hardware_walker_root = (hardware_walker_ptbr != 32'd0) ?
-                                        hardware_walker_ptbr : cp0_ptebase;
+    generate
+        if (ENABLE_HARDWARE_WALKER != 0) begin : g_hw_walker
+            reg ptw_busy_r;
+            reg ptw_refill_pending_r;
+            reg ptw_fault_pending;
+            reg ptw_fault_is_data;
+            reg [31:0] ptw_va_q;
+            wire ptw_req_ready;
+            wire ptw_resp_valid;
+            wire [31:0] ptw_pa;
+            wire ptw_fault_i;
+            wire [2:0] ptw_fault_code_i;
+            wire [31:0] ptw_leaf_pte;
 
-    mips_page_table_walker #(.PAGE_MASK(`SOC_HARDWARE_WALKER_PAGE_MASK),
-                             .ENABLE_AD_UPDATE(`SOC_HARDWARE_WALKER_AD_ENABLE)) u_hardware_walker (
-        .clk(clk), .rst_n(rst_n),
-        .req_valid(ptw_req_valid), .req_ready(ptw_req_ready),
-        .ptbr(hardware_walker_root), .va(ptw_req_va),
-        .access(ptw_req_access), .user_mode(ptw_req_user),
-        .mem_valid(ptw_mem_valid), .mem_addr(ptw_mem_addr),
-        .mem_ready(ptw_mem_ready), .mem_rdata(ptw_mem_rdata),
-        .mem_error(ptw_mem_error), .resp_valid(ptw_resp_valid),
-        .pa(ptw_pa), .fault_valid(ptw_fault_i),
-        .fault_code(ptw_fault_code_i), .leaf_pte(ptw_leaf_pte),
-        .pte_update_valid(ptw_mem_write_valid),
-        .pte_update_addr(ptw_mem_write_addr),
-        .pte_update_data(ptw_mem_write_data),
-        .pte_update_ready(ptw_mem_write_ready),
-        .pte_update_error(ptw_mem_write_error)
-    );
+            assign ptw_busy           = ptw_busy_r;
+            assign ptw_refill_pending = ptw_refill_pending_r;
+            assign hw_walker_i_miss   = hardware_walker_enable &&
+                                        inst_req && !mmu_i_ok &&
+                                        (mmu_i_fault_type == 3'b001);
+            assign hw_walker_d_miss   = hardware_walker_enable &&
+                                        dmem_translate_req && !mmu_d_ok &&
+                                        ((mmu_d_fault_type == 3'b001) ||
+                                         (mmu_d_fault_type == 3'b010));
+            assign walker_d_stall     = hw_walker_d_miss && !ptw_fault_pending;
 
-    assign ptw_fault_valid = ptw_resp_valid && ptw_fault_i;
-    assign ptw_fault_code = ptw_fault_code_i;
+            wire ptw_req_valid = !ptw_busy_r && !ptw_refill_pending_r && !ptw_fault_pending &&
+                                 ((hw_walker_i_miss && !take_interrupt) || hw_walker_d_miss);
+            wire [31:0] ptw_req_va     = hw_walker_i_miss ? if_vaddr : mem_access_addr;
+            wire [1:0]  ptw_req_access = hw_walker_i_miss ? 2'd0 :
+                                         (mem_mem_write ? 2'd2 : 2'd1);
+            wire        ptw_req_user   = !cpu_kernel_mode;
 
-    always @(posedge clk or negedge rst_n) begin
-        if (!rst_n) begin
-            ptw_busy <= 1'b0;
-            ptw_refill_pending <= 1'b0;
-            ptw_fault_pending <= 1'b0;
-            ptw_fault_is_data <= 1'b0;
-            ptw_va_q <= 32'd0;
-        end else begin
-            if (ptw_req_valid && ptw_req_ready) begin
-                ptw_busy <= 1'b1;
-                ptw_va_q <= ptw_req_va;
-            end
-            if (ptw_busy && ptw_resp_valid) begin
-                if (ptw_fault_i) begin
-                    ptw_busy <= 1'b0;
-                    ptw_fault_pending <= 1'b1;
-                    ptw_fault_is_data <= hw_walker_d_miss;
+            assign hw_tlb_wr_en       = ptw_refill_pending_r && hw_tlb_wr_ready;
+            assign hw_tlb_wr_index    = {2'b00, ptw_va_q[16:13]};
+            assign hw_tlb_wr_vpn2     = ptw_va_q[31:13];
+            assign hw_walker_i_fault  = ptw_fault_pending && !ptw_fault_is_data;
+            assign hw_walker_d_fault  = ptw_fault_pending && ptw_fault_is_data;
+
+            wire [31:0] hw_tlb_entrylo_leaf = {2'b0, 4'b0, ptw_leaf_pte[31:12],
+                                               3'b011, ptw_leaf_pte[1], ptw_leaf_pte[0], 1'b0};
+            function automatic [5:0] hw_page_odd_bit;
+                input [15:0] mask;
+                begin
+                    case (mask)
+                        16'h0003: hw_page_odd_bit = 6'd14;
+                        16'h000f: hw_page_odd_bit = 6'd16;
+                        16'h003f: hw_page_odd_bit = 6'd18;
+                        16'h00ff: hw_page_odd_bit = 6'd20;
+                        16'h03ff: hw_page_odd_bit = 6'd22;
+                        16'h0fff: hw_page_odd_bit = 6'd24;
+                        16'h3fff: hw_page_odd_bit = 6'd26;
+                        16'hffff: hw_page_odd_bit = 6'd28;
+                        default:  hw_page_odd_bit = 6'd12;
+                    endcase
+                end
+            endfunction
+            wire hw_tlb_odd = ptw_va_q[hw_page_odd_bit(`SOC_HARDWARE_WALKER_PAGE_MASK)];
+            assign hw_tlb_entrylo0 = hw_tlb_odd ? 32'd0 : hw_tlb_entrylo_leaf;
+            assign hw_tlb_entrylo1 = hw_tlb_odd ? hw_tlb_entrylo_leaf : 32'd0;
+
+            wire [31:0] hardware_walker_root = (hardware_walker_ptbr != 32'd0) ?
+                                                hardware_walker_ptbr : cp0_ptebase;
+
+            mips_page_table_walker #(
+                .PAGE_MASK       (`SOC_HARDWARE_WALKER_PAGE_MASK),
+                .ENABLE_AD_UPDATE(`SOC_HARDWARE_WALKER_AD_ENABLE)
+            ) u_hardware_walker (
+                .clk(clk), .rst_n(rst_n),
+                .req_valid(ptw_req_valid), .req_ready(ptw_req_ready),
+                .ptbr(hardware_walker_root), .va(ptw_req_va),
+                .access(ptw_req_access), .user_mode(ptw_req_user),
+                .mem_valid(ptw_mem_valid), .mem_addr(ptw_mem_addr),
+                .mem_ready(ptw_mem_ready), .mem_rdata(ptw_mem_rdata),
+                .mem_error(ptw_mem_error), .resp_valid(ptw_resp_valid),
+                .pa(ptw_pa), .fault_valid(ptw_fault_i),
+                .fault_code(ptw_fault_code_i), .leaf_pte(ptw_leaf_pte),
+                .pte_update_valid(ptw_mem_write_valid),
+                .pte_update_addr(ptw_mem_write_addr),
+                .pte_update_data(ptw_mem_write_data),
+                .pte_update_ready(ptw_mem_write_ready),
+                .pte_update_error(ptw_mem_write_error)
+            );
+
+            assign ptw_fault_valid = ptw_resp_valid && ptw_fault_i;
+            assign ptw_fault_code  = ptw_fault_code_i;
+
+            always @(posedge clk or negedge rst_n) begin
+                if (!rst_n) begin
+                    ptw_busy_r           <= 1'b0;
+                    ptw_refill_pending_r <= 1'b0;
+                    ptw_fault_pending    <= 1'b0;
+                    ptw_fault_is_data    <= 1'b0;
+                    ptw_va_q             <= 32'd0;
                 end else begin
-                    ptw_refill_pending <= 1'b1;
+                    if (ptw_req_valid && ptw_req_ready) begin
+                        ptw_busy_r <= 1'b1;
+                        ptw_va_q   <= ptw_req_va;
+                    end
+                    if (ptw_busy_r && ptw_resp_valid) begin
+                        if (ptw_fault_i) begin
+                            ptw_busy_r        <= 1'b0;
+                            ptw_fault_pending <= 1'b1;
+                            ptw_fault_is_data <= hw_walker_d_miss;
+                        end else begin
+                            ptw_refill_pending_r <= 1'b1;
+                        end
+                    end
+                    if (ptw_refill_pending_r && hw_tlb_wr_ready) begin
+                        ptw_refill_pending_r <= 1'b0;
+                        ptw_busy_r           <= 1'b0;
+                    end
+                    if (ptw_fault_pending && wb_except_req)
+                        ptw_fault_pending <= 1'b0;
                 end
             end
-            if (ptw_refill_pending && hw_tlb_wr_ready) begin
-                ptw_refill_pending <= 1'b0;
-                ptw_busy <= 1'b0;
-            end
-            if (ptw_fault_pending && wb_except_req)
-                ptw_fault_pending <= 1'b0;
+        end else begin : g_no_hw_walker
+            wire _unused_ptw_in = &{1'b0, hardware_walker_enable, hardware_walker_ptbr,
+                                    ptw_mem_ready, ptw_mem_rdata, ptw_mem_error,
+                                    ptw_mem_write_ready, ptw_mem_write_error,
+                                    hw_tlb_wr_ready, cp0_ptebase};
+            assign ptw_busy            = 1'b0;
+            assign ptw_refill_pending  = 1'b0;
+            assign walker_d_stall      = 1'b0;
+            assign hw_walker_i_miss    = 1'b0;
+            assign hw_walker_d_miss    = 1'b0;
+            assign hw_walker_i_fault   = 1'b0;
+            assign hw_walker_d_fault   = 1'b0;
+            assign hw_tlb_wr_en        = 1'b0;
+            assign hw_tlb_wr_index     = 6'd0;
+            assign hw_tlb_wr_vpn2      = 19'd0;
+            assign hw_tlb_entrylo0     = 32'd0;
+            assign hw_tlb_entrylo1     = 32'd0;
+            assign ptw_mem_valid       = 1'b0;
+            assign ptw_mem_addr        = 32'd0;
+            assign ptw_mem_write_valid = 1'b0;
+            assign ptw_mem_write_addr  = 32'd0;
+            assign ptw_mem_write_data  = 32'd0;
+            assign ptw_fault_valid     = 1'b0;
+            assign ptw_fault_code      = 3'd0;
         end
-    end
+    endgenerate
 
     // D-cache consumes the MIPS C=2 uncached attribute. In the prototype
     // (MMU disabled), the translation path strips kseg1's A-segment bit before

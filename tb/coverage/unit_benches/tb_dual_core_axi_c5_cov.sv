@@ -55,14 +55,30 @@ module tb_dual_core_axi_c5_cov;
         rom[3] = 32'h3C08_4000; // lui $t0, 0x4000
         rom[4] = 32'h3508_A000; // ori $t0, $t0, 0xA000
         rom[5] = 32'h8D09_0000; // lw  $t1, 0($t0)
+        // Wave S1: full 32-bit walking 0xFFFF_FFFF / 0x0000_0000 / 0xAAAA_5555 / 0x5555_AAAA
+        // across dwdata, drdata, idata_rdata, icpu_rdata, daddr
+        rom[6]  = 32'h3C0A_A000; // lui $t2, 0xA000
+        rom[7]  = 32'h354A_8000; // ori $t2, $t2, 0x8000
+        rom[8]  = 32'h240B_FFFF; // addiu $t3, $0, -1 (0xFFFF_FFFF)
+        rom[9]  = 32'hAD4B_0000; // sw $t3, 0($t2)
+        rom[10] = 32'h8D4C_0000; // lw $t4, 0($t2)
+        rom[11] = 32'hAD40_0004; // sw $0, 4($t2)
+        rom[12] = 32'h8D4C_0004; // lw $t4, 4($t2)
+        rom[13] = 32'h3C0B_AAAA; // lui $t3, 0xAAAA
+        rom[14] = 32'h356B_5555; // ori $t3, $t3, 0x5555
+        rom[15] = 32'hAD4B_0008; // sw $t3, 8($t2)
+        rom[16] = 32'h8D4C_0008; // lw $t4, 8($t2)
+        rom[17] = 32'h000B_5827; // nor $t3, $0, $t3 (0x5555_AAAA)
+        rom[18] = 32'hAD4B_000C; // sw $t3, 12($t2)
+        rom[19] = 32'h8D4C_000C; // lw $t4, 12($t2)
         // Signal done write to 0xA000_FFFC = 0xDEAD_BEEF
-        rom[6] = 32'h3C0A_A000; // lui $t2, 0xA000
-        rom[7] = 32'h354A_FFFC; // ori $t2, $t2, 0xFFFC
-        rom[8] = 32'h3C0B_DEAD; // lui $t3, 0xDEAD
-        rom[9] = 32'h356B_BEEF; // ori $t3, $t3, 0xBEEF
-        rom[10]= 32'hAD4B_0000; // sw  $t3, 0($t2)
-        rom[11]= 32'h1000_FFFF; // beq $0,$0, .
-        rom[12]= 32'h0000_0000; // nop
+        rom[20] = 32'h3C0A_A000; // lui $t2, 0xA000
+        rom[21] = 32'h354A_FFFC; // ori $t2, $t2, 0xFFFC
+        rom[22] = 32'h3C0B_DEAD; // lui $t3, 0xDEAD
+        rom[23] = 32'h356B_BEEF; // ori $t3, $t3, 0xBEEF
+        rom[24] = 32'hAD4B_0000; // sw  $t3, 0($t2)
+        rom[25] = 32'h1000_FFFF; // beq $0,$0, .
+        rom[26] = 32'h0000_0000; // nop
     end
 
     reg r_act = 0; reg [31:0] ra = 0; reg [7:0] rl = 0, rc = 0; reg [3:0] rid_q = 0;
@@ -103,7 +119,10 @@ module tb_dual_core_axi_c5_cov;
             if (ext_arv && ext_arr && !r_act) begin
                 r_act <= 1'b1; ra <= ext_ara; rl <= ext_arl; rc <= 0; rid_q <= ext_arid;
                 ext_rv <= 1'b1; ext_rid <= ext_arid;
-                ext_rd <= (ext_ara[31:16] == 16'h0000) ? rom[ext_ara[7:2]] : 32'h0000_0000;
+                ext_rd <= (ext_ara[31:16] == 16'h0000) ? rom[ext_ara[7:2]] :
+                          (ext_ara[3:2] == 2'b00) ? 32'hFFFF_FFFF :
+                          (ext_ara[3:2] == 2'b01) ? 32'h0000_0000 :
+                          (ext_ara[3:2] == 2'b10) ? 32'hAAAA_5555 : 32'h5555_AAAA;
                 ext_rl <= (ext_arl == 0);
             end else if (ext_rv && ext_rrdy) begin
                 if (rc == rl) begin ext_rv <= 0; ext_rl <= 0; r_act <= 0; end

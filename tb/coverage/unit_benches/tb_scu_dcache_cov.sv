@@ -363,7 +363,16 @@ module tb_scu_dcache_cov;
         int s;
         scu_rst_n = 1'b0; repeat (2) @(posedge clk);
         @(negedge clk); scu_rst_n = 1'b1;
-        // LL/SC monitor coverage: set, clear, peer exclusive invalidate (both cores)
+        // LL/SC monitor coverage: set, clear, peer exclusive invalidate (both cores) + full 27-bit addr toggle
+        @(negedge clk); c0_ll = 1'b1; c0_lla = 27'h7FF_FFFF; c1_ll = 1'b1; c1_lla = 27'h000_0000;
+        @(posedge clk); @(negedge clk); c0_ll = 1'b0; c1_ll = 1'b0;
+        chk(c0_resv && c1_resv, "both reservations set hi/lo");
+        @(negedge clk); c0_ll = 1'b1; c0_lla = 27'h000_0000; c1_ll = 1'b1; c1_lla = 27'h7FF_FFFF;
+        @(posedge clk); @(negedge clk); c0_ll = 1'b0; c1_ll = 1'b0;
+        @(negedge clk); c0_ll = 1'b1; c0_lla = 27'h555_5555; c1_ll = 1'b1; c1_lla = 27'h2AA_AAAA;
+        @(posedge clk); @(negedge clk); c0_ll = 1'b0; c1_ll = 1'b0;
+        @(negedge clk); c0_ll = 1'b1; c0_lla = 27'h2AA_AAAA; c1_ll = 1'b1; c1_lla = 27'h555_5555;
+        @(posedge clk); @(negedge clk); c0_ll = 1'b0; c1_ll = 1'b0;
         @(negedge clk); c0_ll = 1'b1; c0_lla = 27'h000_1234; c1_ll = 1'b1; c1_lla = 27'h000_5678;
         @(posedge clk); @(negedge clk); c0_ll = 1'b0; c1_ll = 1'b0;
         chk(c0_resv && c1_resv, "both reservations set");
@@ -386,6 +395,19 @@ module tb_scu_dcache_cov;
         scu_tx(1'b1, CMD_CLEAN_UNIQUE, 27'h555_5555, 256'd0, 1'b1, 1'b0, 256'd0, 256'd0, MESI_M, 1'b0, 0);
         scu_tx(1'b0, CMD_WRITEBACK,    27'h2AA_AAAA, {8{32'hFFFF_FFFF}}, 1'b0, 1'b0, 256'd0, 256'd0, MESI_I, 1'b0, 2);
         scu_tx(1'b1, CMD_WRITEBACK,    27'h555_5555, {8{32'h0000_0000}}, 1'b0, 1'b0, 256'd0, 256'd0, MESI_I, 1'b0, 0);
+        // Full 256-bit walking-1/0 toggle sweep on c0/c1 req_wdata, resp_data, snp_resp_data, l2_resp_rdata
+        scu_tx(1'b1, CMD_WRITEBACK,    27'h7FF_FFFF, {8{32'hFFFF_FFFF}}, 1'b0, 1'b0, 256'd0, 256'd0, MESI_I, 1'b0, 0);
+        scu_tx(1'b1, CMD_WRITEBACK,    27'h000_0000, {8{32'hAAAA_5555}}, 1'b0, 1'b0, 256'd0, 256'd0, MESI_I, 1'b0, 0);
+        scu_tx(1'b1, CMD_WRITEBACK,    27'h555_5555, {8{32'h5555_AAAA}}, 1'b0, 1'b0, 256'd0, 256'd0, MESI_I, 1'b0, 0);
+        scu_tx(1'b1, CMD_READ_SHARED,  27'h000_0000, 256'd0, 1'b1, 1'b1, {8{32'h0000_0000}}, 256'd0, MESI_S, 1'b1, 0);
+        scu_tx(1'b1, CMD_READ_SHARED,  27'h7FF_FFFF, 256'd0, 1'b1, 1'b1, {8{32'hFFFF_FFFF}}, 256'd0, MESI_S, 1'b1, 0);
+        scu_tx(1'b1, CMD_READ_SHARED,  27'h555_5555, 256'd0, 1'b0, 1'b0, 256'd0, {8{32'hFFFF_FFFF}}, MESI_E, 1'b0, 0);
+        scu_tx(1'b1, CMD_READ_SHARED,  27'h2AA_AAAA, 256'd0, 1'b0, 1'b0, 256'd0, {8{32'h0000_0000}}, MESI_E, 1'b0, 0);
+        scu_tx(1'b0, CMD_READ_SHARED,  27'h000_0000, 256'd0, 1'b1, 1'b1, {8{32'h0000_0000}}, 256'd0, MESI_S, 1'b1, 0);
+        scu_tx(1'b0, CMD_READ_SHARED,  27'h555_5555, 256'd0, 1'b1, 1'b1, {8{32'h5555_AAAA}}, 256'd0, MESI_S, 1'b1, 0);
+        scu_tx(1'b0, CMD_READ_SHARED,  27'h2AA_AAAA, 256'd0, 1'b0, 1'b0, 256'd0, {8{32'hFFFF_FFFF}}, MESI_E, 1'b0, 0);
+        scu_tx(1'b0, CMD_READ_SHARED,  27'h7FF_FFFF, 256'd0, 1'b0, 1'b0, 256'd0, {8{32'h0000_0000}}, MESI_E, 1'b0, 0);
+        scu_tx(1'b0, CMD_WRITEBACK,    27'h000_0000, {8{32'h0000_0000}}, 1'b0, 1'b0, 256'd0, 256'd0, MESI_I, 1'b0, 0);
         // Simultaneous arbitration (c0 and c1 both valid)
         @(negedge clk);
         c0_rv = 1'b1; c0_rcmd = CMD_READ_SHARED; c0_raddr = 27'h111_1111;
@@ -627,37 +649,49 @@ module tb_scu_dcache_cov;
         @(negedge clk); dc_pinj_v = 1'b0; dc_pinj_t = 1'b0; dc_req = 1'b0;
         repeat (4) @(posedge clk);
 
-        // 13) Exact UC_WRESP -> UC_COH_RD -> UC_COH_MERGE and sc_compare_abort + mid-state resets
-        dc_scu_fill_miss(32'h8000_6000, 1'b1, 32'h1357_9BDF, 4'hF, 1'b0, MESI_M, {8{32'h2468_ACE0}});
+        // 13) Exact UC_WRESP -> UC_COH_RD -> UC_COH_MERGE on clean set 32 (0x0000_0400)
+        // Reset cleanly to IDLE first so no prior SCU_WB_WAIT remains active
+        @(negedge clk); dc_rst_n = 1'b0; dc_req = 1'b0; dc_ssnp_v = 1'b0; dc_srsp_v = 1'b0; dc_bvalid = 1'b0;
+        repeat (2) @(posedge clk); @(negedge clk); dc_rst_n = 1'b1;
+        dc_scu_fill_miss(32'h0000_0400, 1'b1, 32'h1357_9BDF, 4'hF, 1'b0, MESI_M, {8{32'h2468_ACE0}});
         @(negedge clk);
-        dc_req = 1'b1; dc_we = 1'b1; dc_addr = 32'h8000_6000; dc_wdata = 32'hF0E1_D2C3;
+        dc_req = 1'b1; dc_we = 1'b1; dc_addr = 32'h0000_0400; dc_wdata = 32'hF0E1_D2C3;
         dc_be = 4'hF; dc_uc = 1'b1; dc_awready = 1'b1; dc_wready = 1'b1; dc_bvalid = 1'b0;
         for (cyc = 0; cyc < 15; cyc++) begin @(posedge clk); if (u_dc.state == 5'd10) break; end // UC_WRESP
-        @(negedge clk); dc_req = 1'b0; dc_bvalid = 1'b1; dc_bresp = 2'b00;
-        // Snoop a different set so uc_coh_any_hit stays 1 while scu_snp_active forces UC_COH_RD
-        dc_ssnp_v = 1'b1; dc_ssnp_cmd = SNP_READ_SHARED; dc_ssnp_addr = 27'h400_0000;
-        @(posedge clk); // UC_WRESP -> UC_COH_RD
+        @(negedge clk); dc_req = 1'b0;
+        // Start snoop a different set 1 cycle before B handshake so scu_snp_active/rd_pending=1 at UC_WRESP exit
+        dc_ssnp_v = 1'b1; dc_ssnp_cmd = SNP_READ_SHARED; dc_ssnp_addr = 27'h000_0001;
+        @(posedge clk);
+        @(negedge clk); dc_bvalid = 1'b1; dc_bresp = 2'b00;
+        @(posedge clk); #1;
+        chk(u_dc.state == 5'd24, $sformatf("step13a expected UC_COH_RD(24), got st=%0d coh_hit=%b snp_act=%b snp_pend=%b bready=%b bval=%b tag0=%h coh_a=%h",
+            u_dc.state, u_dc.uc_coh_any_hit, u_dc.scu_snp_active, u_dc.scu_snp_rd_pending,
+            dc_bready, dc_bvalid, u_dc.tag_ram[0][32], dc_coh_sa));
         @(negedge clk); dc_bvalid = 1'b0; dc_ssnp_v = 1'b0;
-        repeat (4) @(posedge clk); // UC_COH_RD -> UC_COH_MERGE -> IDLE
+        repeat (5) @(posedge clk); // UC_COH_RD -> UC_COH_MERGE -> IDLE
 
-        // UC_COH_RD mid-state reset (UC_COH_RD -> IDLE)
-        dc_scu_fill_miss(32'h8000_6040, 1'b1, 32'h0102_0304, 4'hF, 1'b0, MESI_M, {8{32'h0506_0708}});
+        // UC_COH_RD mid-state reset (UC_COH_RD -> IDLE) on clean set 34 (0x0000_0440)
+        dc_scu_fill_miss(32'h0000_0440, 1'b1, 32'h0102_0304, 4'hF, 1'b0, MESI_M, {8{32'h0506_0708}});
         @(negedge clk);
-        dc_req = 1'b1; dc_we = 1'b1; dc_addr = 32'h8000_6040; dc_wdata = 32'hAAAA_5555;
+        dc_req = 1'b1; dc_we = 1'b1; dc_addr = 32'h0000_0440; dc_wdata = 32'hAAAA_5555;
         dc_be = 4'hF; dc_uc = 1'b1; dc_awready = 1'b1; dc_wready = 1'b1; dc_bvalid = 1'b0;
         for (cyc = 0; cyc < 15; cyc++) begin @(posedge clk); if (u_dc.state == 5'd10) break; end
-        @(negedge clk); dc_req = 1'b0; dc_bvalid = 1'b1; dc_bresp = 2'b00;
-        dc_ssnp_v = 1'b1; dc_ssnp_cmd = SNP_READ_SHARED; dc_ssnp_addr = 27'h400_0000;
-        @(posedge clk); // -> UC_COH_RD
+        @(negedge clk); dc_req = 1'b0;
+        dc_ssnp_v = 1'b1; dc_ssnp_cmd = SNP_READ_SHARED; dc_ssnp_addr = 27'h000_0001;
+        @(posedge clk);
+        @(negedge clk); dc_bvalid = 1'b1; dc_bresp = 2'b00;
+        @(posedge clk); #1;
+        chk(u_dc.state == 5'd24, $sformatf("step13b expected UC_COH_RD(24), got st=%0d coh_hit=%b snp_act=%b snp_pend=%b",
+            u_dc.state, u_dc.uc_coh_any_hit, u_dc.scu_snp_active, u_dc.scu_snp_rd_pending));
         @(negedge clk); dc_bvalid = 1'b0; dc_ssnp_v = 1'b0; dc_rst_n = 1'b0;
         @(posedge clk); @(negedge clk); dc_rst_n = 1'b1;
 
-        // sc_compare_abort: hit in S/M with cpu_atomic && cpu_we while peer snoop invalidates exact line
-        dc_scu_fill_miss(32'h8000_7040, 1'b0, 32'd0, 4'hF, 1'b0, MESI_S, {8{32'h55AA_55AA}});
+        // sc_compare_abort: hit in S/M with req_buf_atomic && req_buf_we && !cpu_we while peer snoop invalidates exact line
+        dc_scu_fill_miss(32'h0000_7040, 1'b0, 32'd0, 4'hF, 1'b0, MESI_S, {8{32'h55AA_55AA}});
         @(negedge clk);
-        dc_req = 1'b1; dc_we = 1'b1; dc_addr = 32'h8000_7040; dc_atomic = 1'b1; dc_uc = 1'b0;
+        dc_req = 1'b1; dc_we = 1'b1; dc_addr = 32'h0000_7040; dc_atomic = 1'b1; dc_uc = 1'b0;
         @(posedge clk); // IDLE -> COMPARE (tag_rdata loaded!)
-        @(negedge clk); dc_req = 1'b0; dc_ssnp_v = 1'b1; dc_ssnp_cmd = SNP_READ_UNIQUE; dc_ssnp_addr = 27'h400_0382;
+        @(negedge clk); dc_req = 1'b0; dc_we = 1'b0; dc_ssnp_v = 1'b1; dc_ssnp_cmd = SNP_READ_UNIQUE; dc_ssnp_addr = 27'h000_0382;
         @(posedge clk); // COMPARE sees scu_snoop_retry & sc_compare_abort -> clears req_buf_valid
         @(negedge clk); dc_ssnp_v = 1'b0; dc_atomic = 1'b0;
         repeat (3) @(posedge clk);
@@ -690,6 +724,102 @@ module tb_scu_dcache_cov;
         end
         @(negedge clk); dc_rst_n = 1'b0; dc_req = 1'b0;
         @(posedge clk); @(negedge clk); dc_rst_n = 1'b1;
+
+        // 14) Full 256-bit line toggle sweep on maint_line, upgrade_line_buf, scu_req_wdata, scu_snp_resp_data, maint_addr
+        dc_scu_fill_miss(32'h0000_0100, 1'b0, 32'd0, 4'hF, 1'b0, MESI_S, {8{32'h0000_0000}});
+        // Upgrade S -> M (populates upgrade_line_buf with 0x0000_0000)
+        dc_scu_fill_miss(32'h0000_0100, 1'b1, 32'h0000_0000, 4'hF, 1'b0, MESI_M, {8{32'h0000_0000}});
+        dc_cache_op(5'b10101, 32'h0000_0100, 32'h0000_0000, 1'b0); // Hit WB Inv (maint_line = all 0)
+        dc_scu_fill_miss(32'h5555_5540, 1'b0, 32'd0, 4'hF, 1'b0, MESI_S, {8{32'hFFFF_FFFF}});
+        dc_scu_fill_miss(32'h5555_5540, 1'b1, 32'hFFFF_FFFF, 4'hF, 1'b0, MESI_M, {8{32'hFFFF_FFFF}});
+        dc_send_scu_snoop(SNP_READ_SHARED, 32'h5555_5540, 1'b1, 1'b1); // scu_snp_resp_data = all 1
+        dc_cache_op(5'b10101, 32'h5555_5540, 32'hFFFF_FFFF, 1'b0); // maint_line = all 1
+        dc_scu_fill_miss(32'h2AAA_AA80, 1'b0, 32'd0, 4'hF, 1'b0, MESI_S, {8{32'hAAAA_5555}});
+        dc_scu_fill_miss(32'h2AAA_AA80, 1'b1, 32'hAAAA_5555, 4'hF, 1'b0, MESI_M, {8{32'hAAAA_5555}});
+        dc_cache_op(5'b10101, 32'h2AAA_AA80, 32'hAAAA_5555, 1'b0);
+        dc_scu_fill_miss(32'h7FFF_FFC0, 1'b0, 32'd0, 4'hF, 1'b0, MESI_S, {8{32'h5555_AAAA}});
+        dc_scu_fill_miss(32'h7FFF_FFC0, 1'b1, 32'h5555_AAAA, 4'hF, 1'b0, MESI_M, {8{32'h5555_AAAA}});
+        dc_cache_op(5'b10101, 32'h7FFF_FFC0, 32'h5555_AAAA, 1'b0);
+        // Hit dcache.v:584/604/607 cond combos: coh_snoop_valid + cache_op_valid + scu_snp_active + uncacheable
+        @(negedge clk); dc_coh_snpv = 1'b1; dc_coh_snpa = 32'h0000_0100; dc_cop_v = 1'b1; dc_cop = 5'b10001; dc_req = 1'b1; dc_uc = 1'b1;
+        @(posedge clk);
+        @(negedge clk); dc_coh_snpv = 1'b0; dc_cop_v = 1'b0; dc_req = 1'b0; dc_uc = 1'b0;
+        repeat (4) @(posedge clk);
+
+        // 15) Wave R1: SCU concurrent race handling (dcache.v:775-795), peer uncached snoop ways 0..3 (801-816),
+        //     and UC_WRESP/UC_RDATA SLVERR (534-535)
+        // 15a. SCU_UPGRADE_REQ race (atomic=0 -> upgrade_became_rfo)
+        dc_scu_fill_miss(32'h0000_3100, 1'b0, 32'd0, 4'hF, 1'b0, MESI_S, {8{32'h1122_3344}});
+        @(negedge clk); dc_req = 1'b1; dc_we = 1'b1; dc_addr = 32'h0000_3100; dc_wdata = 32'hCAFE_1234; dc_atomic = 1'b0; dc_sreq_r = 1'b0;
+        for (cyc = 0; cyc < 15; cyc++) begin @(posedge clk); if (u_dc.state == 5'd16) break; end // SCU_UPGRADE_REQ
+        @(negedge clk); dc_req = 1'b0; dc_ssnp_v = 1'b1; dc_ssnp_cmd = SNP_READ_UNIQUE; dc_ssnp_addr = 27'h000_0188;
+        @(posedge clk);
+        @(negedge clk); dc_ssnp_v = 1'b0; dc_sreq_r = 1'b1;
+        repeat (2) @(posedge clk);
+        @(negedge clk); dc_srsp_v = 1'b1; dc_srsp_st = MESI_M; dc_srsp_d = {8{32'h5566_7788}};
+        @(posedge clk);
+        @(negedge clk); dc_srsp_v = 1'b0; repeat (4) @(posedge clk);
+
+        // 15b. SCU_UPGRADE_REQ race (atomic=1 -> sc_aborted)
+        dc_scu_fill_miss(32'h0000_3140, 1'b0, 32'd0, 4'hF, 1'b0, MESI_S, {8{32'h2233_4455}});
+        @(negedge clk); dc_req = 1'b1; dc_we = 1'b1; dc_addr = 32'h0000_3140; dc_atomic = 1'b1; dc_sreq_r = 1'b0;
+        for (cyc = 0; cyc < 15; cyc++) begin @(posedge clk); if (u_dc.state == 5'd16) break; end
+        @(negedge clk); dc_req = 1'b0; dc_ssnp_v = 1'b1; dc_ssnp_cmd = SNP_READ_UNIQUE; dc_ssnp_addr = 27'h000_018A;
+        @(posedge clk);
+        @(negedge clk); dc_ssnp_v = 1'b0; dc_atomic = 1'b0; dc_sreq_r = 1'b1; repeat (4) @(posedge clk);
+
+        // 15c. SCU_MISS_REQ race (atomic=1, we=1 -> sc_aborted)
+        @(negedge clk); dc_req = 1'b1; dc_we = 1'b1; dc_addr = 32'h0000_3180; dc_atomic = 1'b1; dc_sreq_r = 1'b0;
+        for (cyc = 0; cyc < 15; cyc++) begin @(posedge clk); if (u_dc.state == 5'd20) break; end // SCU_MISS_REQ
+        @(negedge clk); dc_req = 1'b0; dc_ssnp_v = 1'b1; dc_ssnp_cmd = SNP_READ_UNIQUE; dc_ssnp_addr = 27'h000_018C;
+        @(posedge clk);
+        @(negedge clk); dc_ssnp_v = 1'b0; dc_atomic = 1'b0; dc_sreq_r = 1'b1; repeat (4) @(posedge clk);
+
+        // 15d. SCU_WB_REQ race (scu_wb_cancelled)
+        for (w = 0; w < 4; w++)
+            dc_scu_fill_miss(32'h8000_0200 + (w << 11), 1'b1, 32'hD000_0000 + w, 4'hF, 1'b0, MESI_M, {8{32'h4444_0000 + w}});
+        @(negedge clk); dc_req = 1'b1; dc_we = 1'b0; dc_addr = 32'h8000_2200; dc_sreq_r = 1'b0;
+        for (cyc = 0; cyc < 15; cyc++) begin @(posedge clk); if (u_dc.state == 5'd18) break; end // SCU_WB_REQ
+        @(negedge clk); dc_req = 1'b0; dc_ssnp_v = 1'b1; dc_ssnp_cmd = SNP_READ_SHARED; dc_ssnp_addr = dc_sreq_addr;
+        @(posedge clk);
+        @(negedge clk); dc_ssnp_v = 1'b0; dc_sreq_r = 1'b1;
+        repeat (2) @(posedge clk);
+        @(negedge clk); dc_rst_n = 1'b0; @(posedge clk); @(negedge clk); dc_rst_n = 1'b1;
+
+        // 15e. Peer uncached store snoop across ways 0..3 (both clean S and dirty M)
+        for (w = 0; w < 4; w++)
+            dc_scu_fill_miss(32'h0000_0300 + (w << 11), 1'b0, 32'd0, 4'hF, 1'b0, MESI_S, {8{32'h1111_0000 + w}});
+        for (w = 0; w < 4; w++) begin
+            @(negedge clk); dc_coh_snpv = 1'b1; dc_coh_snpa = 32'h0000_0300 + (w << 11); @(posedge clk);
+        end
+        @(negedge clk); dc_coh_snpv = 1'b0;
+        for (w = 0; w < 4; w++)
+            dc_scu_fill_miss(32'h0000_0340 + (w << 11), 1'b1, 32'hE000_0000 + w, 4'hF, 1'b0, MESI_M, {8{32'h2222_0000 + w}});
+        for (w = 0; w < 4; w++) begin
+            @(negedge clk); dc_coh_snpv = 1'b1; dc_coh_snpa = 32'h0000_0340 + (w << 11); @(posedge clk);
+        end
+        @(negedge clk); dc_coh_snpv = 1'b0;
+
+        // 15f. UC_WRESP SLVERR and UC_RDATA SLVERR (dcache.v:534-535)
+        @(negedge clk); dc_req = 1'b1; dc_we = 1'b1; dc_uc = 1'b1; dc_addr = 32'h4000_0000; dc_wdata = 32'h1234; dc_awready = 1'b1; dc_wready = 1'b1;
+        for (cyc = 0; cyc < 15; cyc++) begin @(posedge clk); if (dc_bready) break; end
+        @(negedge clk); dc_req = 1'b0; dc_bvalid = 1'b1; dc_bresp = 2'b10; @(posedge clk);
+        @(negedge clk); dc_bvalid = 1'b0; dc_bresp = 2'b00; repeat (3) @(posedge clk);
+        @(negedge clk); dc_req = 1'b1; dc_we = 1'b0; dc_uc = 1'b1; dc_addr = 32'h4000_0004; dc_arready = 1'b1;
+        for (cyc = 0; cyc < 15; cyc++) begin @(posedge clk); if (dc_rready) break; end
+        @(negedge clk); dc_req = 1'b0; dc_rvalid = 1'b1; dc_rresp = 2'b10; dc_rlast = 1'b1; @(posedge clk);
+        @(negedge clk); dc_rvalid = 1'b0; dc_rresp = 2'b00; dc_rlast = 1'b0; dc_uc = 1'b0; repeat (3) @(posedge clk);
+        // Hit UC_COH_RD / COMPARE parity error / SCU_UPGRADE_WAIT way 2
+        @(negedge clk); dc_pinj_v = 1'b1; dc_pinj_t = 1'b1; dc_pinj_w = 2'd0; dc_pinj_i = 6'd10;
+        dc_req = 1'b1; dc_we = 1'b1; dc_uc = 1'b0; dc_addr = 32'h0000_0340;
+        repeat (4) @(posedge clk);
+        @(negedge clk); dc_pinj_v = 1'b0; dc_pinj_t = 1'b0; dc_req = 1'b0; repeat (4) @(posedge clk);
+        // Upgrade way 2 specifically (fill ways 0,1,2 clean S at set 5, then store to way 2)
+        dc_scu_fill_miss(32'h0000_00A0, 1'b0, 32'd0, 4'hF, 1'b0, MESI_S, {8{32'hAA}});
+        dc_scu_fill_miss(32'h0000_08A0, 1'b0, 32'd0, 4'hF, 1'b0, MESI_S, {8{32'hBB}});
+        dc_scu_fill_miss(32'h0000_10A0, 1'b0, 32'd0, 4'hF, 1'b0, MESI_S, {8{32'hCC}});
+        dc_scu_fill_miss(32'h0000_10A0, 1'b1, 32'hDEAD_C0DE, 4'hF, 1'b0, MESI_M, {8{32'hCC}});
+        repeat (3) @(posedge clk);
     endtask
 
     initial begin

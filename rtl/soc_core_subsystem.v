@@ -140,28 +140,6 @@ module soc_core_subsystem #(
     wire [2:0] core_ptw_fault_code;
     wire core_data_awvalid, core_data_awready;
     wire core_data_wlast, core_data_wvalid, core_data_wready;
-    reg ptw_axi_busy;
-    reg ptw_axi_write_busy;
-    reg ptw_axi_write_aw_done;
-    reg ptw_axi_write_w_done;
-    reg core_axi_write_busy;
-    reg core_axi_write_aw_done;
-    reg core_axi_write_w_done;
-    wire ptw_axi_response = ptw_axi_busy && data_rvalid && data_rlast;
-    // The D-cache and the page-table walker share one AXI write channel.
-    // Once either AW or W has been accepted, the cache owns the channel until
-    // its B response; a walker request may only claim it between transactions.
-    wire ptw_write_selected = ptw_axi_write_busy ||
-                              (core_ptw_mem_write_valid && !ptw_axi_busy &&
-                               !core_axi_write_busy);
-    wire ptw_write_b_response = ptw_axi_write_busy && data_bvalid;
-    wire ptw_write_aw_fire = ptw_write_selected && !ptw_axi_write_aw_done && data_awready;
-    wire ptw_write_w_fire = ptw_write_selected && !ptw_axi_write_w_done && data_wready;
-    wire core_write_selected = !ptw_write_selected && !ptw_axi_busy;
-    wire core_write_aw_fire = core_write_selected && core_data_awvalid &&
-                              !core_axi_write_aw_done && data_awready;
-    wire core_write_w_fire = core_write_selected && core_data_wvalid &&
-                             !core_axi_write_w_done && data_wready;
 
     wire [3:0] core_data_awid;
     wire [31:0] core_data_awaddr;
@@ -190,7 +168,14 @@ module soc_core_subsystem #(
     wire [1:0] core_data_rresp;
     wire core_data_rlast, core_data_rvalid, core_data_rready;
 
-    mips_core #(.ENABLE_COHERENCY(ENABLE_COHERENCY), .ENABLE_SCU_MESI(ENABLE_SCU_MESI), .ENABLE_VEIC(ENABLE_VEIC)) u_core (
+    mips_core #(
+        .ENABLE_COHERENCY      (ENABLE_COHERENCY),
+        .ENABLE_SCU_MESI       (ENABLE_SCU_MESI),
+        .ENABLE_SCHEDULER      (1'b0),
+        .ENABLE_HARDWARE_WALKER(ENABLE_HARDWARE_WALKER),
+        .ENABLE_EJTAG_HW_BP    (1'b0),
+        .ENABLE_VEIC           (ENABLE_VEIC)
+    ) u_core (
         .clk             (clk),
         .rst_n           (rst_n),
         .ext_int         ({5'd0, cpu_int}),
@@ -297,94 +282,172 @@ module soc_core_subsystem #(
         .perf_mdu_stall_count(perf_mdu_stall_count)
     );
 
-    assign data_awid = ptw_write_selected ? 4'd0 : core_data_awid;
-    assign data_awaddr = ptw_write_selected ? core_ptw_mem_write_addr : core_data_awaddr;
-    assign data_awlen = ptw_write_selected ? 8'd0 : core_data_awlen;
-    assign data_awsize = ptw_write_selected ? 3'd2 : core_data_awsize;
-    assign data_awburst = ptw_write_selected ? 2'd1 : core_data_awburst;
-    assign data_awlock = ptw_write_selected ? 2'd0 : core_data_awlock;
-    assign data_awcache = ptw_write_selected ? 4'd0 : core_data_awcache;
-    assign data_awprot = ptw_write_selected ? 3'b010 : core_data_awprot;
-    assign data_awvalid = ptw_write_selected ? !ptw_axi_write_aw_done :
-                          core_write_selected && core_data_awvalid &&
-                          (!core_axi_write_busy || !core_axi_write_aw_done);
-    assign core_data_awready = core_write_selected &&
-                               (!core_axi_write_busy || !core_axi_write_aw_done) &&
-                               data_awready;
-    assign data_wdata = ptw_write_selected ? core_ptw_mem_write_data : core_data_wdata;
-    assign data_wstrb = ptw_write_selected ? 4'b1111 : core_data_wstrb;
-    assign data_wlast = ptw_write_selected ? 1'b1 : core_data_wlast;
-    assign data_wvalid = ptw_write_selected ? !ptw_axi_write_w_done :
-                         core_write_selected && core_data_wvalid &&
-                         (!core_axi_write_busy || !core_axi_write_w_done);
-    assign core_data_wready = core_write_selected &&
-                              (!core_axi_write_busy || !core_axi_write_w_done) &&
-                              data_wready;
-    assign core_data_bid = data_bid;
-    assign core_data_bresp = data_bresp;
-    assign core_data_bvalid = data_bvalid && !ptw_axi_write_busy;
-    assign data_bready = ptw_axi_write_busy ? 1'b1 : core_data_bready;
-    assign core_ptw_mem_write_ready = ptw_write_b_response &&
-                                      ptw_axi_write_aw_done && ptw_axi_write_w_done;
-    assign core_ptw_mem_write_error = (data_bresp != 2'b00);
-    assign data_arid = core_ptw_mem_valid ? 4'd0 : core_data_arid;
-    assign data_araddr = core_ptw_mem_valid ? core_ptw_mem_addr : core_data_araddr;
-    assign data_arlen = core_ptw_mem_valid ? 8'd0 : core_data_arlen;
-    assign data_arsize = core_ptw_mem_valid ? 3'd2 : core_data_arsize;
-    assign data_arburst = core_ptw_mem_valid ? 2'd1 : core_data_arburst;
-    assign data_arlock = core_ptw_mem_valid ? 2'd0 : core_data_arlock;
-    assign data_arcache = core_ptw_mem_valid ? 4'd0 : core_data_arcache;
-    assign data_arprot = core_ptw_mem_valid ? 3'b010 : core_data_arprot;
-    assign data_arvalid = core_ptw_mem_valid && !ptw_axi_busy ? 1'b1 : core_data_arvalid && !ptw_axi_busy;
-    assign core_data_arready = !ptw_axi_busy && !core_ptw_mem_valid && data_arready;
-    assign core_data_rid = data_rid; assign core_data_rdata = data_rdata;
-    assign core_data_rresp = data_rresp; assign core_data_rlast = data_rlast;
-    assign core_data_rvalid = data_rvalid && !ptw_axi_busy;
-    assign data_rready = ptw_axi_busy ? 1'b1 : core_data_rready;
-    assign core_ptw_mem_ready = ptw_axi_response;
-    assign core_ptw_mem_rdata = data_rdata;
-    assign core_ptw_mem_error = data_rresp != 2'b00;
-    always @(posedge clk or negedge rst_n) begin
-        if (!rst_n) begin
-            ptw_axi_busy <= 1'b0;
-            ptw_axi_write_busy <= 1'b0;
-            ptw_axi_write_aw_done <= 1'b0;
-            ptw_axi_write_w_done <= 1'b0;
-            core_axi_write_busy <= 1'b0;
-            core_axi_write_aw_done <= 1'b0;
-            core_axi_write_w_done <= 1'b0;
-        end
-        else begin
-            if (!ptw_axi_busy && ENABLE_HARDWARE_WALKER && core_ptw_mem_valid && data_arready)
-                ptw_axi_busy <= 1'b1;
-            else if (ptw_axi_response)
-                ptw_axi_busy <= 1'b0;
+    generate
+        if (ENABLE_HARDWARE_WALKER != 0) begin : g_ptw_axi_mux
+            reg ptw_axi_busy;
+            reg ptw_axi_write_busy;
+            reg ptw_axi_write_aw_done;
+            reg ptw_axi_write_w_done;
+            reg core_axi_write_busy;
+            reg core_axi_write_aw_done;
+            reg core_axi_write_w_done;
+            wire ptw_axi_response = ptw_axi_busy && data_rvalid && data_rlast;
+            // The D-cache and the page-table walker share one AXI write channel.
+            // Once either AW or W has been accepted, the cache owns the channel until
+            // its B response; a walker request may only claim it between transactions.
+            wire ptw_write_selected = ptw_axi_write_busy ||
+                                      (core_ptw_mem_write_valid && !ptw_axi_busy &&
+                                       !core_axi_write_busy);
+            wire ptw_write_b_response = ptw_axi_write_busy && data_bvalid;
+            wire ptw_write_aw_fire = ptw_write_selected && !ptw_axi_write_aw_done && data_awready;
+            wire ptw_write_w_fire = ptw_write_selected && !ptw_axi_write_w_done && data_wready;
+            wire core_write_selected = !ptw_write_selected && !ptw_axi_busy;
+            wire core_write_aw_fire = core_write_selected && core_data_awvalid &&
+                                      !core_axi_write_aw_done && data_awready;
+            wire core_write_w_fire = core_write_selected && core_data_wvalid &&
+                                     !core_axi_write_w_done && data_wready;
 
-            if (ptw_write_selected && !ptw_axi_write_busy) begin
-                ptw_axi_write_busy <= 1'b1;
-                ptw_axi_write_aw_done <= ptw_write_aw_fire;
-                ptw_axi_write_w_done <= ptw_write_w_fire;
-            end else if (ptw_axi_write_busy) begin
-                if (ptw_write_aw_fire) ptw_axi_write_aw_done <= 1'b1;
-                if (ptw_write_w_fire) ptw_axi_write_w_done <= 1'b1;
-                if (ptw_write_b_response && ptw_axi_write_aw_done && ptw_axi_write_w_done) begin
+            assign data_awid = ptw_write_selected ? 4'd0 : core_data_awid;
+            assign data_awaddr = ptw_write_selected ? core_ptw_mem_write_addr : core_data_awaddr;
+            assign data_awlen = ptw_write_selected ? 8'd0 : core_data_awlen;
+            assign data_awsize = ptw_write_selected ? 3'd2 : core_data_awsize;
+            assign data_awburst = ptw_write_selected ? 2'd1 : core_data_awburst;
+            assign data_awlock = ptw_write_selected ? 2'd0 : core_data_awlock;
+            assign data_awcache = ptw_write_selected ? 4'd0 : core_data_awcache;
+            assign data_awprot = ptw_write_selected ? 3'b010 : core_data_awprot;
+            assign data_awvalid = ptw_write_selected ? !ptw_axi_write_aw_done :
+                                  core_write_selected && core_data_awvalid &&
+                                  (!core_axi_write_busy || !core_axi_write_aw_done);
+            assign core_data_awready = core_write_selected &&
+                                       (!core_axi_write_busy || !core_axi_write_aw_done) &&
+                                       data_awready;
+            assign data_wdata = ptw_write_selected ? core_ptw_mem_write_data : core_data_wdata;
+            assign data_wstrb = ptw_write_selected ? 4'b1111 : core_data_wstrb;
+            assign data_wlast = ptw_write_selected ? 1'b1 : core_data_wlast;
+            assign data_wvalid = ptw_write_selected ? !ptw_axi_write_w_done :
+                                 core_write_selected && core_data_wvalid &&
+                                 (!core_axi_write_busy || !core_axi_write_w_done);
+            assign core_data_wready = core_write_selected &&
+                                      (!core_axi_write_busy || !core_axi_write_w_done) &&
+                                      data_wready;
+            assign core_data_bid = data_bid;
+            assign core_data_bresp = data_bresp;
+            assign core_data_bvalid = data_bvalid && !ptw_axi_write_busy;
+            assign data_bready = ptw_axi_write_busy ? 1'b1 : core_data_bready;
+            assign core_ptw_mem_write_ready = ptw_write_b_response &&
+                                              ptw_axi_write_aw_done && ptw_axi_write_w_done;
+            assign core_ptw_mem_write_error = (data_bresp != 2'b00);
+            assign data_arid = core_ptw_mem_valid ? 4'd0 : core_data_arid;
+            assign data_araddr = core_ptw_mem_valid ? core_ptw_mem_addr : core_data_araddr;
+            assign data_arlen = core_ptw_mem_valid ? 8'd0 : core_data_arlen;
+            assign data_arsize = core_ptw_mem_valid ? 3'd2 : core_data_arsize;
+            assign data_arburst = core_ptw_mem_valid ? 2'd1 : core_data_arburst;
+            assign data_arlock = core_ptw_mem_valid ? 2'd0 : core_data_arlock;
+            assign data_arcache = core_ptw_mem_valid ? 4'd0 : core_data_arcache;
+            assign data_arprot = core_ptw_mem_valid ? 3'b010 : core_data_arprot;
+            assign data_arvalid = core_ptw_mem_valid && !ptw_axi_busy ? 1'b1 : core_data_arvalid && !ptw_axi_busy;
+            assign core_data_arready = !ptw_axi_busy && !core_ptw_mem_valid && data_arready;
+            assign core_data_rid = data_rid; assign core_data_rdata = data_rdata;
+            assign core_data_rresp = data_rresp; assign core_data_rlast = data_rlast;
+            assign core_data_rvalid = data_rvalid && !ptw_axi_busy;
+            assign data_rready = ptw_axi_busy ? 1'b1 : core_data_rready;
+            assign core_ptw_mem_ready = ptw_axi_response;
+            assign core_ptw_mem_rdata = data_rdata;
+            assign core_ptw_mem_error = data_rresp != 2'b00;
+
+            always @(posedge clk or negedge rst_n) begin
+                if (!rst_n) begin
+                    ptw_axi_busy <= 1'b0;
                     ptw_axi_write_busy <= 1'b0;
                     ptw_axi_write_aw_done <= 1'b0;
                     ptw_axi_write_w_done <= 1'b0;
+                    core_axi_write_busy <= 1'b0;
+                    core_axi_write_aw_done <= 1'b0;
+                    core_axi_write_w_done <= 1'b0;
+                end
+                else begin
+                    if (!ptw_axi_busy && core_ptw_mem_valid && data_arready)
+                        ptw_axi_busy <= 1'b1;
+                    else if (ptw_axi_response)
+                        ptw_axi_busy <= 1'b0;
+
+                    if (ptw_write_selected && !ptw_axi_write_busy) begin
+                        ptw_axi_write_busy <= 1'b1;
+                        ptw_axi_write_aw_done <= ptw_write_aw_fire;
+                        ptw_axi_write_w_done <= ptw_write_w_fire;
+                    end else if (ptw_axi_write_busy) begin
+                        if (ptw_write_aw_fire) ptw_axi_write_aw_done <= 1'b1;
+                        if (ptw_write_w_fire) ptw_axi_write_w_done <= 1'b1;
+                        if (ptw_write_b_response && ptw_axi_write_aw_done && ptw_axi_write_w_done) begin
+                            ptw_axi_write_busy <= 1'b0;
+                            ptw_axi_write_aw_done <= 1'b0;
+                            ptw_axi_write_w_done <= 1'b0;
+                        end
+                    end
+
+                    if (!core_axi_write_busy) begin
+                        if (core_write_aw_fire) core_axi_write_aw_done <= 1'b1;
+                        if (core_write_w_fire) core_axi_write_w_done <= 1'b1;
+                        if (core_write_aw_fire || core_write_w_fire)
+                            core_axi_write_busy <= 1'b1;
+                    end else if (data_bvalid && data_bready && !ptw_axi_write_busy) begin
+                        core_axi_write_busy <= 1'b0;
+                        core_axi_write_aw_done <= 1'b0;
+                        core_axi_write_w_done <= 1'b0;
+                    end
                 end
             end
+        end else begin : g_no_ptw_axi_mux
+            wire _unused_ptw = &{1'b0, core_ptw_mem_valid, core_ptw_mem_addr,
+                                 core_ptw_mem_write_valid, core_ptw_mem_write_addr,
+                                 core_ptw_mem_write_data, core_ptw_fault_valid,
+                                 core_ptw_fault_code};
+            assign core_ptw_mem_ready       = 1'b0;
+            assign core_ptw_mem_rdata       = 32'd0;
+            assign core_ptw_mem_error       = 1'b0;
+            assign core_ptw_mem_write_ready = 1'b0;
+            assign core_ptw_mem_write_error = 1'b0;
 
-            if (!core_axi_write_busy) begin
-                if (core_write_aw_fire) core_axi_write_aw_done <= 1'b1;
-                if (core_write_w_fire) core_axi_write_w_done <= 1'b1;
-                if (core_write_aw_fire || core_write_w_fire)
-                    core_axi_write_busy <= 1'b1;
-            end else if (data_bvalid && data_bready && !ptw_axi_write_busy) begin
-                core_axi_write_busy <= 1'b0;
-                core_axi_write_aw_done <= 1'b0;
-                core_axi_write_w_done <= 1'b0;
-            end
+            assign data_awid         = core_data_awid;
+            assign data_awaddr       = core_data_awaddr;
+            assign data_awlen        = core_data_awlen;
+            assign data_awsize       = core_data_awsize;
+            assign data_awburst      = core_data_awburst;
+            assign data_awlock       = core_data_awlock;
+            assign data_awcache      = core_data_awcache;
+            assign data_awprot       = core_data_awprot;
+            assign data_awvalid      = core_data_awvalid;
+            assign core_data_awready = data_awready;
+
+            assign data_wdata        = core_data_wdata;
+            assign data_wstrb        = core_data_wstrb;
+            assign data_wlast        = core_data_wlast;
+            assign data_wvalid       = core_data_wvalid;
+            assign core_data_wready  = data_wready;
+
+            assign core_data_bid     = data_bid;
+            assign core_data_bresp   = data_bresp;
+            assign core_data_bvalid  = data_bvalid;
+            assign data_bready       = core_data_bready;
+
+            assign data_arid         = core_data_arid;
+            assign data_araddr       = core_data_araddr;
+            assign data_arlen        = core_data_arlen;
+            assign data_arsize       = core_data_arsize;
+            assign data_arburst      = core_data_arburst;
+            assign data_arlock       = core_data_arlock;
+            assign data_arcache      = core_data_arcache;
+            assign data_arprot       = core_data_arprot;
+            assign data_arvalid      = core_data_arvalid;
+            assign core_data_arready = data_arready;
+
+            assign core_data_rid     = data_rid;
+            assign core_data_rdata   = data_rdata;
+            assign core_data_rresp   = data_rresp;
+            assign core_data_rlast   = data_rlast;
+            assign core_data_rvalid  = data_rvalid;
+            assign data_rready       = core_data_rready;
         end
-    end
+    endgenerate
 
 endmodule

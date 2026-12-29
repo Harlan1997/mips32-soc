@@ -291,6 +291,71 @@ module tb_periph_gap_cov;
                 chk(rd[1] == 1'b1 && rd[2] == 1'b0, $sformatf("dma clean DONE ch=%0d rd=%h st=%0d err=%0d", ch, rd, u_dma.ch_state[ch], u_dma.err_code_r[ch]));
             apb_wr(base + 12'h00, 32'h0000_0018); // W1C DONE+ERR
         end
+
+        // Direct 2-word copy (ST_IDLE->ST_EXEC_R, ST_EXEC_W->ST_EXEC_R)
+        apb_wr(12'h044, 32'h0000_2000);
+        apb_wr(12'h048, 32'h0000_3000);
+        apb_wr(12'h04C, 32'h0000_0008);
+        apb_wr(12'h040, 32'h0000_0005); // EN + INT_EN (direct)
+        serve_dma_word_rd(32'h1122_3344, 2'b00);
+        serve_dma_word_wr(2'b00);
+        serve_dma_word_rd(32'h5566_7788, 2'b00);
+        serve_dma_word_wr(2'b00);
+        repeat (8) @(posedge clk);
+        apb_rd(12'h054, rd);
+        chk(rd[1] == 1'b1 && rd[2] == 1'b0, "dma direct 2-word copy DONE");
+        apb_wr(12'h040, 32'h0000_0018);
+
+        // Legacy v1 alias trigger (hits line 449 sg_mode_r[0] <= 1'b0)
+        apb_wr(12'h000, 32'h0000_2000);
+        apb_wr(12'h004, 32'h0000_3000);
+        apb_wr(12'h008, 32'h0000_0004);
+        apb_wr(12'h00C, 32'h0000_0001);
+        serve_dma_word_rd(32'hA5A5_5A5A, 2'b00);
+        serve_dma_word_wr(2'b00);
+        repeat (6) @(posedge clk);
+
+        // 2-descriptor SG chain (ST_NEXT_CHK->ST_LOAD_SRC)
+        apb_wr(12'h050, 32'h0000_1000);
+        apb_wr(12'h040, 32'h0000_0007);
+        serve_dma_word_rd(32'h0000_2000, 2'b00); // desc0 SRC
+        serve_dma_word_rd(32'h0000_3000, 2'b00); // desc0 DST
+        serve_dma_word_rd(32'h0000_0004, 2'b00); // desc0 LEN
+        serve_dma_word_rd(32'h0000_1020, 2'b00); // desc0 NEXT -> desc1
+        serve_dma_word_rd(32'hDEAD_BEEF, 2'b00); // desc0 data R
+        serve_dma_word_wr(2'b00);                // desc0 data W
+        serve_dma_word_rd(32'h0000_2004, 2'b00); // desc1 SRC
+        serve_dma_word_rd(32'h0000_3004, 2'b00); // desc1 DST
+        serve_dma_word_rd(32'h0000_0004, 2'b00); // desc1 LEN
+        serve_dma_word_rd(32'h0000_0000, 2'b00); // desc1 NEXT = 0
+        serve_dma_word_rd(32'hBEEF_CAFE, 2'b00); // desc1 data R
+        serve_dma_word_wr(2'b00);                // desc1 data W
+        repeat (10) @(posedge clk);
+        apb_rd(12'h054, rd);
+        chk(rd[1] == 1'b1 && rd[2] == 1'b0, "dma 2-desc SG chain DONE");
+
+        // Mid-state resets for ST_LOAD_SRC(1), ST_LOAD_DST(2), ST_LOAD_LEN(3), ST_LOAD_NEXT(4), ST_DESC_CHK(5), ST_EXEC_R(6), ST_EXEC_W(7)
+        for (ch = 1; ch <= 7; ch++) begin
+            int cyc;
+            @(negedge clk); dma_rst_n = 1'b0; repeat (2) @(posedge clk); @(negedge clk); dma_rst_n = 1'b1;
+            apb_wr(12'h100, 32'h0000_0001);
+            apb_wr(12'h050, 32'h0000_1000);
+            apb_wr(12'h040, 32'h0000_0003); // EN + SG_MODE
+            if (ch >= 2) serve_dma_word_rd(32'h0000_2000, 2'b00);
+            if (ch >= 3) serve_dma_word_rd(32'h0000_3000, 2'b00);
+            if (ch >= 4) serve_dma_word_rd(32'h0000_0004, 2'b00);
+            if (ch >= 5) serve_dma_word_rd(32'h0000_0000, 2'b00);
+            if (ch >= 7) serve_dma_word_rd(32'h1234_5678, 2'b00);
+            d_arready = (ch != 1 && ch != 2 && ch != 3 && ch != 4 && ch != 6);
+            d_awready = (ch != 7);
+            for (cyc = 0; cyc < 15; cyc++) begin
+                @(posedge clk);
+                if (u_dma.ch_state[0] == ch[3:0]) break;
+            end
+            @(negedge clk); dma_rst_n = 1'b0; d_arready = 1'b1; d_awready = 1'b1;
+            @(posedge clk);
+        end
+        @(negedge clk); dma_rst_n = 1'b1;
     endtask
 
     initial begin

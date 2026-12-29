@@ -21,7 +21,8 @@
 
 module axi_upsizer_32_to_64 #(
     parameter integer IDW = 4,
-    parameter integer AW  = 32
+    parameter integer AW  = 32,
+    parameter         READ_ONLY = 1'b0
 ) (
     input  wire           clk,
     input  wire           rst_n,
@@ -44,9 +45,9 @@ module axi_upsizer_32_to_64 #(
     input  wire           s_wvalid,
     output wire           s_wready,
 
-    output reg  [IDW-1:0] s_bid,
-    output reg  [1:0]     s_bresp,
-    output reg            s_bvalid,
+    output wire [IDW-1:0] s_bid,
+    output wire [1:0]     s_bresp,
+    output wire           s_bvalid,
     input  wire           s_bready,
 
     input  wire [IDW-1:0] s_arid,
@@ -68,15 +69,15 @@ module axi_upsizer_32_to_64 #(
     input  wire           s_rready,
 
     // 64-bit AXI4 Master Interface
-    output reg  [IDW-1:0] m_awid,
-    output reg  [AW-1:0]  m_awaddr,
-    output reg  [7:0]     m_awlen,
-    output reg  [2:0]     m_awsize,
-    output reg  [1:0]     m_awburst,
-    output reg  [1:0]     m_awlock,
-    output reg  [3:0]     m_awcache,
-    output reg  [2:0]     m_awprot,
-    output reg            m_awvalid,
+    output wire [IDW-1:0] m_awid,
+    output wire [AW-1:0]  m_awaddr,
+    output wire [7:0]     m_awlen,
+    output wire [2:0]     m_awsize,
+    output wire [1:0]     m_awburst,
+    output wire [1:0]     m_awlock,
+    output wire [3:0]     m_awcache,
+    output wire [2:0]     m_awprot,
+    output wire           m_awvalid,
     input  wire           m_awready,
 
     output wire [63:0]    m_wdata,
@@ -112,98 +113,151 @@ module axi_upsizer_32_to_64 #(
     // =========================================================================
     // Write Channel Upsizer (32b -> 64b lane-steered)
     // =========================================================================
-    localparam [1:0] W_IDLE = 2'd0;
-    localparam [1:0] W_AW   = 2'd1;
-    localparam [1:0] W_DATA = 2'd2;
-    localparam [1:0] W_B    = 2'd3;
+    generate
+        if (READ_ONLY == 1'b0) begin : g_wr_upsize
+            localparam [1:0] W_IDLE = 2'd0;
+            localparam [1:0] W_AW   = 2'd1;
+            localparam [1:0] W_DATA = 2'd2;
+            localparam [1:0] W_B    = 2'd3;
 
-    reg [1:0]    w_state;
-    reg [AW-1:0] w_addr;
-    reg [2:0]    w_size;
-    reg [1:0]    w_burst;
+            reg [1:0]     w_state;
+            reg [AW-1:0]  w_addr;
+            reg [2:0]     w_size;
+            reg [1:0]     w_burst;
+            reg [IDW-1:0] m_awid_r;
+            reg [AW-1:0]  m_awaddr_r;
+            reg [7:0]     m_awlen_r;
+            reg [2:0]     m_awsize_r;
+            reg [1:0]     m_awburst_r;
+            reg [1:0]     m_awlock_r;
+            reg [3:0]     m_awcache_r;
+            reg [2:0]     m_awprot_r;
+            reg           m_awvalid_r;
+            reg [IDW-1:0] s_bid_r;
+            reg [1:0]     s_bresp_r;
+            reg           s_bvalid_r;
 
-    wire [AW-1:0] w_stride = ({{(AW-1){1'b0}}, 1'b1} << w_size);
+            wire [AW-1:0] w_stride = ({{(AW-1){1'b0}}, 1'b1} << w_size);
 
-    assign s_awready = (w_state == W_IDLE);
-    assign m_wvalid  = (w_state == W_DATA) && s_wvalid;
-    assign s_wready  = (w_state == W_DATA) && m_wready;
-    assign m_wdata   = w_addr[2] ? {s_wdata, 32'd0} : {32'd0, s_wdata};
-    assign m_wstrb   = w_addr[2] ? {s_wstrb, 4'h0}  : {4'h0, s_wstrb};
-    assign m_wlast   = s_wlast;
-    assign m_bready  = (w_state == W_B) && !s_bvalid;
+            assign m_awid    = m_awid_r;
+            assign m_awaddr  = m_awaddr_r;
+            assign m_awlen   = m_awlen_r;
+            assign m_awsize  = m_awsize_r;
+            assign m_awburst = m_awburst_r;
+            assign m_awlock  = m_awlock_r;
+            assign m_awcache = m_awcache_r;
+            assign m_awprot  = m_awprot_r;
+            assign m_awvalid = m_awvalid_r;
+            assign s_bid     = s_bid_r;
+            assign s_bresp   = s_bresp_r;
+            assign s_bvalid  = s_bvalid_r;
 
-    always @(posedge clk or negedge rst_n) begin
-        if (!rst_n) begin
-            w_state   <= W_IDLE;
-            w_addr    <= {AW{1'b0}};
-            w_size    <= 3'd2;
-            w_burst   <= 2'b01;
-            m_awid    <= {IDW{1'b0}};
-            m_awaddr  <= {AW{1'b0}};
-            m_awlen   <= 8'd0;
-            m_awsize  <= 3'd2;
-            m_awburst <= 2'b01;
-            m_awlock  <= 2'b00;
-            m_awcache <= 4'b0000;
-            m_awprot  <= 3'b000;
-            m_awvalid <= 1'b0;
-            s_bid     <= {IDW{1'b0}};
-            s_bresp   <= 2'b00;
-            s_bvalid  <= 1'b0;
-        end else begin
-            case (w_state)
-                W_IDLE: begin
-                    if (s_awvalid) begin
-                        m_awid    <= s_awid;
-                        m_awaddr  <= s_awaddr;
-                        m_awlen   <= s_awlen;
-                        m_awsize  <= s_awsize;
-                        m_awburst <= s_awburst;
-                        m_awlock  <= s_awlock;
-                        m_awcache <= s_awcache;
-                        m_awprot  <= s_awprot;
-                        m_awvalid <= 1'b1;
-                        w_addr    <= s_awaddr;
-                        w_size    <= s_awsize;
-                        w_burst   <= s_awburst;
-                        w_state   <= W_AW;
-                    end
-                end
+            assign s_awready = (w_state == W_IDLE);
+            assign m_wvalid  = (w_state == W_DATA) && s_wvalid;
+            assign s_wready  = (w_state == W_DATA) && m_wready;
+            assign m_wdata   = w_addr[2] ? {s_wdata, 32'd0} : {32'd0, s_wdata};
+            assign m_wstrb   = w_addr[2] ? {s_wstrb, 4'h0}  : {4'h0, s_wstrb};
+            assign m_wlast   = s_wlast;
+            assign m_bready  = (w_state == W_B) && !s_bvalid_r;
 
-                W_AW: begin
-                    if (m_awvalid && m_awready) begin
-                        m_awvalid <= 1'b0;
-                        w_state   <= W_DATA;
-                    end
-                end
-
-                W_DATA: begin
-                    if (s_wvalid && m_wready) begin
-                        if (s_wlast) begin
-                            w_state <= W_B;
-                        end else if (w_burst != 2'b00) begin
-                            w_addr <= w_addr + w_stride;
+            always @(posedge clk or negedge rst_n) begin
+                if (!rst_n) begin
+                    w_state     <= W_IDLE;
+                    w_addr      <= {AW{1'b0}};
+                    w_size      <= 3'd2;
+                    w_burst     <= 2'b01;
+                    m_awid_r    <= {IDW{1'b0}};
+                    m_awaddr_r  <= {AW{1'b0}};
+                    m_awlen_r   <= 8'd0;
+                    m_awsize_r  <= 3'd2;
+                    m_awburst_r <= 2'b01;
+                    m_awlock_r  <= 2'b00;
+                    m_awcache_r <= 4'b0000;
+                    m_awprot_r  <= 3'b000;
+                    m_awvalid_r <= 1'b0;
+                    s_bid_r     <= {IDW{1'b0}};
+                    s_bresp_r   <= 2'b00;
+                    s_bvalid_r  <= 1'b0;
+                end else begin
+                    case (w_state)
+                        W_IDLE: begin
+                            if (s_awvalid) begin
+                                m_awid_r    <= s_awid;
+                                m_awaddr_r  <= s_awaddr;
+                                m_awlen_r   <= s_awlen;
+                                m_awsize_r  <= s_awsize;
+                                m_awburst_r <= s_awburst;
+                                m_awlock_r  <= s_awlock;
+                                m_awcache_r <= s_awcache;
+                                m_awprot_r  <= s_awprot;
+                                m_awvalid_r <= 1'b1;
+                                w_addr      <= s_awaddr;
+                                w_size      <= s_awsize;
+                                w_burst     <= s_awburst;
+                                w_state     <= W_AW;
+                            end
                         end
-                    end
-                end
 
-                W_B: begin
-                    if (!s_bvalid && m_bvalid) begin
-                        s_bid    <= m_bid;
-                        s_bresp  <= m_bresp;
-                        s_bvalid <= 1'b1;
-                    end else if (s_bvalid && s_bready) begin
-                        s_bvalid <= 1'b0;
-                        w_state  <= W_IDLE;
-                    end
-                end
+                        W_AW: begin
+                            if (m_awvalid_r && m_awready) begin
+                                m_awvalid_r <= 1'b0;
+                                w_state     <= W_DATA;
+                            end
+                        end
 
-                default: begin
-                    w_state <= W_IDLE;
+                        W_DATA: begin
+                            if (s_wvalid && m_wready) begin
+                                if (s_wlast) begin
+                                    w_state <= W_B;
+                                end else if (w_burst != 2'b00) begin
+                                    w_addr <= w_addr + w_stride;
+                                end
+                            end
+                        end
+
+                        W_B: begin
+                            if (!s_bvalid_r && m_bvalid) begin
+                                s_bid_r    <= m_bid;
+                                s_bresp_r  <= m_bresp;
+                                s_bvalid_r <= 1'b1;
+                            end else if (s_bvalid_r && s_bready) begin
+                                s_bvalid_r <= 1'b0;
+                                w_state    <= W_IDLE;
+                            end
+                        end
+
+                        default: begin
+                            w_state <= W_IDLE;
+                        end
+                    endcase
                 end
-            endcase
+            end
+        end else begin : g_ro_tieoff
+            wire _unused_ro = &{1'b0, s_awid, s_awaddr, s_awlen, s_awsize, s_awburst,
+                                s_awlock, s_awcache, s_awprot, s_awvalid,
+                                s_wdata, s_wstrb, s_wlast, s_wvalid, s_bready,
+                                m_awready, m_wready, m_bid, m_bresp, m_bvalid};
+            assign s_awready = 1'b0;
+            assign s_wready  = 1'b0;
+            assign s_bid     = {IDW{1'b0}};
+            assign s_bresp   = 2'b00;
+            assign s_bvalid  = 1'b0;
+            assign m_awid    = {IDW{1'b0}};
+            assign m_awaddr  = {AW{1'b0}};
+            assign m_awlen   = 8'd0;
+            assign m_awsize  = 3'd2;
+            assign m_awburst = 2'b01;
+            assign m_awlock  = 2'b00;
+            assign m_awcache = 4'b0000;
+            assign m_awprot  = 3'b000;
+            assign m_awvalid = 1'b0;
+            assign m_wdata   = 64'd0;
+            assign m_wstrb   = 8'd0;
+            assign m_wlast   = 1'b0;
+            assign m_wvalid  = 1'b0;
+            assign m_bready  = 1'b0;
         end
-    end
+    endgenerate
 
     // =========================================================================
     // Read Channel Upsizer (64b -> 32b lane-extracted)
@@ -313,9 +367,9 @@ module axi_downsizer_64_to_32 #(
     input  wire           s_wvalid,
     output wire           s_wready,
 
-    output reg  [IDW-1:0] s_bid,
-    output reg  [1:0]     s_bresp,
-    output reg            s_bvalid,
+    output wire [IDW-1:0] s_bid,
+    output wire [1:0]     s_bresp,
+    output wire           s_bvalid,
     input  wire           s_bready,
 
     input  wire [IDW-1:0] s_arid,

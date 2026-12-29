@@ -52,15 +52,13 @@ module dual_core_axi_subsystem #(
     output wire [31:0] perf_branch_mispredict_count,
     output wire [31:0] perf_mdu_stall_count
 );
-    wire [3:0] iawid, iawcache, idata_bid, darid, did;
+    wire [3:0] darid;
     wire [3:0] iarid, icache;
-    wire [31:0] iawaddr, iwdata, iaddr, daddr, dwdata, idata_rdata, drdata;
-    wire [7:0] iawlen, ilen, dlen;
-    wire [2:0] iawsize, iawprot, isize, dsize;
-    wire [1:0] iawburst, iawlock, iburst, ilock, dburst, dlock, idata_rresp, drresp;
-    wire [3:0] iwstrb;
+    wire [31:0] iaddr, daddr;
+    wire [7:0] ilen, dlen;
+    wire [2:0] isize, dsize;
+    wire [1:0] iburst, ilock, dburst, dlock;
     wire [2:0] iprot, dprot;
-    wire iawvalid, iwlast, iwvalid, ibready;
     wire iarvalid, iarready, irvalid, irready, irlast;
     wire dawvalid, dwlast, dwvalid, darvalid, darready, drvalid, drready, drlast;
     wire [3:0] dawid, dawcache, darcache;
@@ -72,11 +70,9 @@ module dual_core_axi_subsystem #(
     wire dbready;
     wire [1:0] ibresp, dbresp;
     wire [3:0] irid, drid;
-    wire [31:0] irdata, drdata_wire;
-    wire iaddr_ok, idata_ok, ibus_error, icache_error;
-    wire daddr_ok, ddata_ok, dbus_error, dcache_error;
-    wire [31:0] icpu_rdata, dcpu_rdata;
+    wire [31:0] irdata, dcpu_rdata;
     reg rd_busy, rd_owner;
+    reg ar_hold, ar_hold_owner;
 
     function [31:0] core1_ipi_alias;
         input [31:0] addr;
@@ -88,7 +84,15 @@ module dual_core_axi_subsystem #(
         end
     endfunction
 
-    mips_core #(.ENABLE_COHERENCY(1'b1), .ENABLE_SCU_MESI(ENABLE_SCU_MESI), .ENABLE_VEIC(ENABLE_VEIC), .CPUNUM(10'd1)) u_core1 (
+    mips_core #(
+        .ENABLE_COHERENCY      (1'b1),
+        .ENABLE_SCU_MESI       (ENABLE_SCU_MESI),
+        .ENABLE_SCHEDULER      (1'b0),
+        .ENABLE_HARDWARE_WALKER(1'b0),
+        .ENABLE_EJTAG_HW_BP    (1'b0),
+        .ENABLE_VEIC           (ENABLE_VEIC),
+        .CPUNUM                (10'd1)
+    ) u_core1 (
         .clk(clk), .rst_n(rst_n), .ext_int(ext_int),
         .tlb_inv_en(tlb_inv_en), .tlb_inv_vpn2(tlb_inv_vpn2),
         .tlb_inv_asid(tlb_inv_asid), .tlb_inv_scope(tlb_inv_scope),
@@ -117,12 +121,12 @@ module dual_core_axi_subsystem #(
         .ptw_mem_write_ready(1'b0), .ptw_mem_write_error(1'b0),
         .ptw_fault_valid(), .ptw_fault_code(),
         .tlb_inv_applied(tlb_inv_applied),
-        .inst_awid(iawid), .inst_awaddr(iawaddr), .inst_awlen(iawlen),
-        .inst_awsize(iawsize), .inst_awburst(iawburst), .inst_awlock(iawlock),
-        .inst_awcache(iawcache), .inst_awprot(iawprot), .inst_awvalid(iawvalid),
-        .inst_awready(1'b0), .inst_wdata(iwdata), .inst_wstrb(iwstrb),
-        .inst_wlast(iwlast), .inst_wvalid(iwvalid), .inst_wready(1'b0),
-        .inst_bid(4'd0), .inst_bresp(2'd0), .inst_bvalid(1'b0), .inst_bready(ibready),
+        .inst_awid(), .inst_awaddr(), .inst_awlen(),
+        .inst_awsize(), .inst_awburst(), .inst_awlock(),
+        .inst_awcache(), .inst_awprot(), .inst_awvalid(),
+        .inst_awready(1'b0), .inst_wdata(), .inst_wstrb(),
+        .inst_wlast(), .inst_wvalid(), .inst_wready(1'b0),
+        .inst_bid(4'd0), .inst_bresp(2'd0), .inst_bvalid(1'b0), .inst_bready(),
         .inst_arid(iarid), .inst_araddr(iaddr), .inst_arlen(ilen),
         .inst_arsize(isize), .inst_arburst(iburst), .inst_arlock(ilock),
         .inst_arcache(icache), .inst_arprot(iprot), .inst_arvalid(iarvalid),
@@ -152,13 +156,13 @@ module dual_core_axi_subsystem #(
     assign ext_awcache = dawcache; assign ext_awprot = dawprot; assign ext_awvalid = dawvalid;
     assign ext_wdata = ddata; assign ext_wstrb = dstrb; assign ext_wlast = dwlast;
     assign ext_wvalid = dwvalid; assign ext_bready = dbready;
-    // Before AR handshake, select the D-side request whenever it is pending;
-    // after handshake, keep the registered owner for response routing.
-    // While no response is outstanding, select the request that is currently
-    // valid. Do not retain rd_owner here: after a D response completes it is
-    // still 1 until the next AR handshake, and using it for an I-only request
-    // would put the stale D address on the shared AR channel.
-    wire rd_req_owner = rd_busy ? rd_owner : (darvalid ? 1'b1 : 1'b0);
+    // Before AR handshake, select the D-side request whenever it is pending,
+    // and lock that choice in ar_hold/ar_hold_owner while ext_arvalid && !ext_arready
+    // so D-side cannot preempt an unaccepted I-side AR mid-handshake (AXI4 A3.2.1).
+    // After handshake, keep the registered rd_owner for response routing.
+    wire rd_req_owner = rd_busy ? rd_owner :
+                        ar_hold ? ar_hold_owner :
+                        (darvalid ? 1'b1 : 1'b0);
     assign ext_arid = (rd_req_owner == 1'b0) ? iarid : darid;
     assign ext_araddr = (rd_req_owner == 1'b0) ? iaddr : core1_ipi_alias(daddr);
     assign ext_arlen = (rd_req_owner == 1'b0) ? ilen : dlen;
@@ -167,9 +171,11 @@ module dual_core_axi_subsystem #(
     assign ext_arlock = (rd_req_owner == 1'b0) ? ilock : dlock;
     assign ext_arcache = (rd_req_owner == 1'b0) ? icache : darcache;
     assign ext_arprot = (rd_req_owner == 1'b0) ? iprot : dprot;
-    assign ext_arvalid = rd_busy ? 1'b0 : (darvalid | iarvalid);
-    assign iarready = !rd_busy && !darvalid && ext_arready;
-    assign darready = !rd_busy && darvalid && ext_arready;
+    assign ext_arvalid = rd_busy ? 1'b0 :
+                         ar_hold ? (ar_hold_owner ? darvalid : iarvalid) :
+                                   (darvalid | iarvalid);
+    assign iarready = !rd_busy && (rd_req_owner == 1'b0) && iarvalid && ext_arready;
+    assign darready = !rd_busy && (rd_req_owner == 1'b1) && darvalid && ext_arready;
     assign irid = ext_rid; assign irdata = ext_rdata; assign ibresp = ext_rresp;
     assign irlast = ext_rlast; assign irvalid = ext_rvalid && (rd_owner == 1'b0);
     assign drid = ext_rid; assign dcpu_rdata = ext_rdata; assign dbresp = ext_rresp;
@@ -178,11 +184,19 @@ module dual_core_axi_subsystem #(
     assign ext_rready = (rd_owner == 1'b0) ? irready : drready;
 
     always @(posedge clk or negedge rst_n) begin
-        if (!rst_n) begin rd_busy <= 1'b0; rd_owner <= 1'b0; end
-        else begin
+        if (!rst_n) begin
+            rd_busy       <= 1'b0;
+            rd_owner      <= 1'b0;
+            ar_hold       <= 1'b0;
+            ar_hold_owner <= 1'b0;
+        end else begin
             if (!rd_busy && ext_arvalid && ext_arready) begin
-                rd_busy <= 1'b1;
-                rd_owner <= darvalid ? 1'b1 : 1'b0;
+                rd_busy  <= 1'b1;
+                rd_owner <= rd_req_owner;
+                ar_hold  <= 1'b0;
+            end else if (!rd_busy && ext_arvalid && !ext_arready) begin
+                ar_hold       <= 1'b1;
+                ar_hold_owner <= rd_req_owner;
             end else if (rd_busy && ext_rvalid && ext_rready && ext_rlast) begin
                 rd_busy <= 1'b0;
             end

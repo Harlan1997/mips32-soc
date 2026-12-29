@@ -1464,10 +1464,15 @@ module mips_soc_impl #(
             );
 
             // Transaction-level 2-to-1 AXI4 arbiter: Core 0 D-Cache (owner=0) vs SCU L2 Bridge (owner=1) -> m1
+            // Strictly holds AR/AW grant once VALID is presented until READY (AXI4 A3.2.1).
             reg m1_wr_busy, m1_wr_owner;
+            reg m1_aw_hold, m1_aw_hold_owner;
             reg m1_rd_busy, m1_rd_owner;
+            reg m1_ar_hold, m1_ar_hold_owner;
 
-            wire m1_wr_sel = m1_wr_busy ? m1_wr_owner : (scu_awvalid ? 1'b1 : 1'b0);
+            wire m1_wr_sel = m1_wr_busy ? m1_wr_owner :
+                             m1_aw_hold ? m1_aw_hold_owner :
+                             (scu_awvalid ? 1'b1 : 1'b0);
             assign m1_awid    = m1_wr_sel ? scu_awid    : c0d_m1_awid;
             assign m1_awaddr  = m1_wr_sel ? scu_awaddr  : c0d_m1_awaddr;
             assign m1_awlen   = m1_wr_sel ? scu_awlen   : c0d_m1_awlen;
@@ -1476,9 +1481,11 @@ module mips_soc_impl #(
             assign m1_awlock  = m1_wr_sel ? scu_awlock  : c0d_m1_awlock;
             assign m1_awcache = m1_wr_sel ? scu_awcache : c0d_m1_awcache;
             assign m1_awprot  = m1_wr_sel ? scu_awprot  : c0d_m1_awprot;
-            assign m1_awvalid = m1_wr_busy ? (m1_wr_owner ? scu_awvalid : c0d_m1_awvalid) : (scu_awvalid | c0d_m1_awvalid);
-            assign scu_awready    = m1_wr_busy ? (m1_wr_owner && m1_awready) : (scu_awvalid && m1_awready);
-            assign c0d_m1_awready = m1_wr_busy ? (!m1_wr_owner && m1_awready) : (!scu_awvalid && c0d_m1_awvalid && m1_awready);
+            assign m1_awvalid = m1_wr_busy ? (m1_wr_owner ? scu_awvalid : c0d_m1_awvalid) :
+                                m1_aw_hold ? (m1_aw_hold_owner ? scu_awvalid : c0d_m1_awvalid) :
+                                             (scu_awvalid | c0d_m1_awvalid);
+            assign scu_awready    = m1_wr_busy ? (m1_wr_owner && m1_awready) : (m1_wr_sel && scu_awvalid && m1_awready);
+            assign c0d_m1_awready = m1_wr_busy ? (!m1_wr_owner && m1_awready) : (!m1_wr_sel && c0d_m1_awvalid && m1_awready);
 
             assign m1_wdata   = m1_wr_sel ? scu_wdata  : c0d_m1_wdata;
             assign m1_wstrb   = m1_wr_sel ? scu_wstrb  : c0d_m1_wstrb;
@@ -1495,7 +1502,9 @@ module mips_soc_impl #(
             assign c0d_m1_bvalid = m1_wr_busy && !m1_wr_owner && m1_bvalid;
             assign m1_bready     = m1_wr_owner ? scu_bready : c0d_m1_bready;
 
-            wire m1_rd_sel = m1_rd_busy ? m1_rd_owner : (scu_arvalid ? 1'b1 : 1'b0);
+            wire m1_rd_sel = m1_rd_busy ? m1_rd_owner :
+                             m1_ar_hold ? m1_ar_hold_owner :
+                             (scu_arvalid ? 1'b1 : 1'b0);
             assign m1_arid    = m1_rd_sel ? scu_arid    : c0d_m1_arid;
             assign m1_araddr  = m1_rd_sel ? scu_araddr  : c0d_m1_araddr;
             assign m1_arlen   = m1_rd_sel ? scu_arlen   : c0d_m1_arlen;
@@ -1504,9 +1513,11 @@ module mips_soc_impl #(
             assign m1_arlock  = m1_rd_sel ? scu_arlock  : c0d_m1_arlock;
             assign m1_arcache = m1_rd_sel ? scu_arcache : c0d_m1_arcache;
             assign m1_arprot  = m1_rd_sel ? scu_arprot  : c0d_m1_arprot;
-            assign m1_arvalid = m1_rd_busy ? 1'b0 : (scu_arvalid | c0d_m1_arvalid);
-            assign scu_arready    = !m1_rd_busy && scu_arvalid && m1_arready;
-            assign c0d_m1_arready = !m1_rd_busy && !scu_arvalid && c0d_m1_arvalid && m1_arready;
+            assign m1_arvalid = m1_rd_busy ? 1'b0 :
+                                m1_ar_hold ? (m1_ar_hold_owner ? scu_arvalid : c0d_m1_arvalid) :
+                                             (scu_arvalid | c0d_m1_arvalid);
+            assign scu_arready    = !m1_rd_busy &&  m1_rd_sel && scu_arvalid    && m1_arready;
+            assign c0d_m1_arready = !m1_rd_busy && !m1_rd_sel && c0d_m1_arvalid && m1_arready;
 
             assign scu_rid       = m1_rid;
             assign scu_rdata     = m1_rdata;
@@ -1522,21 +1533,33 @@ module mips_soc_impl #(
 
             always @(posedge clk or negedge soc_rst_n) begin
                 if (!soc_rst_n) begin
-                    m1_wr_busy  <= 1'b0;
-                    m1_wr_owner <= 1'b0;
-                    m1_rd_busy  <= 1'b0;
-                    m1_rd_owner <= 1'b0;
+                    m1_wr_busy       <= 1'b0;
+                    m1_wr_owner      <= 1'b0;
+                    m1_aw_hold       <= 1'b0;
+                    m1_aw_hold_owner <= 1'b0;
+                    m1_rd_busy       <= 1'b0;
+                    m1_rd_owner      <= 1'b0;
+                    m1_ar_hold       <= 1'b0;
+                    m1_ar_hold_owner <= 1'b0;
                 end else begin
                     if (!m1_wr_busy && ((m1_awvalid && m1_awready) || (m1_wvalid && m1_wready))) begin
                         m1_wr_busy  <= 1'b1;
-                        m1_wr_owner <= scu_awvalid ? 1'b1 : 1'b0;
+                        m1_wr_owner <= m1_wr_sel;
+                        m1_aw_hold  <= 1'b0;
+                    end else if (!m1_wr_busy && (m1_awvalid || m1_wvalid)) begin
+                        m1_aw_hold       <= 1'b1;
+                        m1_aw_hold_owner <= m1_wr_sel;
                     end else if (m1_wr_busy && m1_bvalid && m1_bready) begin
                         m1_wr_busy <= 1'b0;
                     end
 
                     if (!m1_rd_busy && m1_arvalid && m1_arready) begin
                         m1_rd_busy  <= 1'b1;
-                        m1_rd_owner <= scu_arvalid ? 1'b1 : 1'b0;
+                        m1_rd_owner <= m1_rd_sel;
+                        m1_ar_hold  <= 1'b0;
+                    end else if (!m1_rd_busy && m1_arvalid && !m1_arready) begin
+                        m1_ar_hold       <= 1'b1;
+                        m1_ar_hold_owner <= m1_rd_sel;
                     end else if (m1_rd_busy && m1_rvalid && m1_rready && m1_rlast) begin
                         m1_rd_busy <= 1'b0;
                     end
@@ -2229,12 +2252,14 @@ module mips_soc_impl #(
 
 `ifndef SYNTHESIS
     // synopsys translate_off
+    // VCS coverage off
     task preload_sram_hex;
         input [4095:0] hex_path;
         begin
             u_memory_subsystem.preload_sram_hex(hex_path);
         end
     endtask
+    // VCS coverage on
     // synopsys translate_on
 `endif
 
